@@ -1,0 +1,432 @@
+// نموذج بيانات نظام التوظيف
+// Recruitment system data model
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ───────────── المستخدمون والدخول (Auth.js) ─────────────
+
+enum Role {
+  ADMIN
+  HR_MANAGER
+  RECRUITER
+  INTERVIEWER
+  CANDIDATE
+}
+
+enum Locale {
+  ar
+  en
+}
+
+model User {
+  id            String    @id @default(cuid())
+  email         String    @unique
+  emailVerified DateTime?
+  name          String?
+  image         String?
+  passwordHash  String?
+  role          Role      @default(CANDIDATE)
+  locale        Locale    @default(ar)
+  isActive      Boolean   @default(true)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts         Account[]
+  sessions         Session[]
+  candidateProfile CandidateProfile?
+  createdJobs      Job[]                    @relation("JobCreatedBy")
+  interviewers     InterviewerOnInterview[]
+  feedbacks        InterviewFeedback[]
+  notes            Note[]
+  activities       ActivityLog[]
+}
+
+model Account {
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String?
+  access_token      String?
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String?
+  session_state     String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([provider, providerAccountId])
+}
+
+model Session {
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String
+  expires    DateTime
+
+  @@id([identifier, token])
+}
+
+// ───────────── الوظائف ─────────────
+
+enum JobStatus {
+  DRAFT
+  PENDING_APPROVAL
+  PUBLISHED
+  CLOSED
+}
+
+enum EmploymentType {
+  FULL_TIME
+  PART_TIME
+  CONTRACT
+  INTERNSHIP
+}
+
+enum WorkplaceType {
+  ONSITE
+  HYBRID
+  REMOTE
+}
+
+model Department {
+  id        String   @id @default(cuid())
+  nameAr    String
+  nameEn    String
+  createdAt DateTime @default(now())
+
+  jobs Job[]
+}
+
+model Job {
+  id             String         @id @default(cuid())
+  slug           String         @unique
+  titleAr        String
+  titleEn        String
+  descriptionAr  String
+  descriptionEn  String
+  requirementsAr String?
+  requirementsEn String?
+  location       String
+  employmentType EmploymentType @default(FULL_TIME)
+  workplaceType  WorkplaceType  @default(ONSITE)
+  minExperience  Int?
+  salaryMin      Int?
+  salaryMax      Int?
+  salaryCurrency String?        @default("SAR")
+  showSalary     Boolean        @default(false)
+  status         JobStatus      @default(DRAFT)
+  publishedAt    DateTime?
+  closesAt       DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  departmentId String?
+  department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
+  createdById  String?
+  createdBy    User?       @relation("JobCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+
+  stages       PipelineStage[]
+  questions    ScreeningQuestion[]
+  applications Application[]
+
+  @@index([status, publishedAt])
+}
+
+enum StageKind {
+  SCREENING
+  INTERVIEW
+  OFFER
+  HIRED
+}
+
+model PipelineStage {
+  id     String    @id @default(cuid())
+  jobId  String
+  nameAr String
+  nameEn String
+  order  Int
+  kind   StageKind
+
+  job          Job           @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  applications Application[]
+
+  @@unique([jobId, order])
+}
+
+enum QuestionType {
+  YES_NO
+  NUMBER
+  SHORT_TEXT
+  SINGLE_CHOICE
+}
+
+model ScreeningQuestion {
+  id             String       @id @default(cuid())
+  jobId          String
+  textAr         String
+  textEn         String
+  type           QuestionType
+  options        String[]
+  // الإجابة المطلوبة للاجتياز (مثل "yes" أو حد أدنى رقمي)
+  requiredAnswer String?
+  isKnockout     Boolean      @default(false)
+  order          Int
+
+  job     Job               @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  answers ScreeningAnswer[]
+}
+
+// ───────────── المتقدمون والطلبات ─────────────
+
+model CandidateProfile {
+  id                String    @id @default(cuid())
+  userId            String    @unique
+  phone             String?
+  city              String?
+  yearsOfExperience Int?
+  linkedinUrl       String?
+  githubUrl         String?
+  portfolioUrl      String?
+  privacyConsentAt  DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resumes      Resume[]
+  applications Application[]
+}
+
+model Resume {
+  id            String   @id @default(cuid())
+  profileId     String
+  fileName      String
+  storageKey    String   @unique
+  mimeType      String
+  sizeBytes     Int
+  // النص المستخرج من السيرة للبحث الداخلي فقط
+  extractedText String?
+  createdAt     DateTime @default(now())
+
+  profile      CandidateProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  applications Application[]
+}
+
+enum ApplicationStatus {
+  ACTIVE
+  REJECTED
+  WITHDRAWN
+  HIRED
+}
+
+model Application {
+  id              String            @id @default(cuid())
+  jobId           String
+  profileId       String
+  resumeId        String?
+  stageId         String?
+  status          ApplicationStatus @default(ACTIVE)
+  rejectionReason String?
+  rating          Int?
+  source          String?
+  coverLetter     String?
+  submittedAt     DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  job        Job                @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  profile    CandidateProfile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  resume     Resume?            @relation(fields: [resumeId], references: [id], onDelete: SetNull)
+  stage      PipelineStage?     @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  answers    ScreeningAnswer[]
+  interviews Interview[]
+  notes      Note[]
+  tags       TagOnApplication[]
+  offer      Offer?
+
+  @@unique([jobId, profileId])
+  @@index([jobId, status])
+}
+
+model ScreeningAnswer {
+  id            String   @id @default(cuid())
+  applicationId String
+  questionId    String
+  value         String
+  passed        Boolean?
+
+  application Application       @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  question    ScreeningQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([applicationId, questionId])
+}
+
+// ───────────── المقابلات ─────────────
+
+enum InterviewType {
+  PHONE
+  TECHNICAL
+  ONSITE
+  FINAL
+}
+
+enum InterviewStatus {
+  SCHEDULED
+  CONFIRMED
+  RESCHEDULE_REQUESTED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+model Interview {
+  id              String          @id @default(cuid())
+  applicationId   String
+  type            InterviewType
+  scheduledAt     DateTime
+  durationMinutes Int             @default(60)
+  location        String?
+  meetingUrl      String?
+  status          InterviewStatus @default(SCHEDULED)
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+
+  application  Application              @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  interviewers InterviewerOnInterview[]
+  feedbacks    InterviewFeedback[]
+
+  @@index([scheduledAt])
+}
+
+model InterviewerOnInterview {
+  interviewId String
+  userId      String
+
+  interview Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([interviewId, userId])
+}
+
+enum Recommendation {
+  STRONG_YES
+  YES
+  NO
+  STRONG_NO
+}
+
+model InterviewFeedback {
+  id             String         @id @default(cuid())
+  interviewId    String
+  interviewerId  String
+  rating         Int
+  strengths      String?
+  weaknesses     String?
+  recommendation Recommendation
+  createdAt      DateTime       @default(now())
+
+  interview   Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  interviewer User      @relation(fields: [interviewerId], references: [id], onDelete: Cascade)
+
+  @@unique([interviewId, interviewerId])
+}
+
+// ───────────── الملاحظات والوسوم والعروض ─────────────
+
+model Note {
+  id            String   @id @default(cuid())
+  applicationId String
+  authorId      String
+  body          String
+  createdAt     DateTime @default(now())
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  author      User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+}
+
+model Tag {
+  id    String  @id @default(cuid())
+  name  String  @unique
+  color String?
+
+  applications TagOnApplication[]
+}
+
+model TagOnApplication {
+  applicationId String
+  tagId         String
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  tag         Tag         @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([applicationId, tagId])
+}
+
+enum OfferStatus {
+  DRAFT
+  SENT
+  ACCEPTED
+  DECLINED
+}
+
+model Offer {
+  id            String      @id @default(cuid())
+  applicationId String      @unique
+  salary        Int
+  currency      String      @default("SAR")
+  startDate     DateTime?
+  status        OfferStatus @default(DRAFT)
+  sentAt        DateTime?
+  respondedAt   DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+}
+
+// ───────────── السجل والقوالب ─────────────
+
+model ActivityLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  // نوع الحدث، مثل application.stage_changed أو resume.viewed
+  action     String
+  entityType String
+  entityId   String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model EmailTemplate {
+  id        String   @id @default(cuid())
+  // الحدث المرتبط، مثل application.received أو interview.scheduled
+  event     String   @unique
+  subjectAr String
+  subjectEn String
+  bodyAr    String
+  bodyEn    String
+  updatedAt DateTime @updatedAt
+}

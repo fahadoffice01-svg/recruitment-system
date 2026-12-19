@@ -1,36 +1,68 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+<div dir="rtl">
 
-## Getting Started
+# نظام التوظيف
 
-First, run the development server:
+نظام توظيف لشركة تقنية معلومات: نشر الوظائف، استقبال الطلبات والسير الذاتية، فرز المرشحين، جدولة المقابلات، ومتابعة حالة كل مرشح. يخدم فريق الموارد البشرية (لوحة تحكم) والمتقدمين (بوابة تقديم وحساب).
+
+## التقنيات
+
+| الطبقة | التقنية |
+| --- | --- |
+| الإطار | Next.js 16 مع TypeScript |
+| التصميم | Tailwind CSS 4 |
+| اللغات | next-intl (العربية افتراضيًا مع RTL، والإنجليزية) |
+| قاعدة البيانات | PostgreSQL 17 مع Prisma 7 |
+| تخزين السير الذاتية | SeaweedFS بواجهة S3 (داخل خوادمكم) |
+| البريد في التطوير | Mailpit |
+| التشغيل | Docker Compose وGitHub Actions |
+
+## التشغيل بأمر واحد (Docker)
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+cp .env.example .env   # ثم غيّر كلمات المرور
+docker compose up -d --build
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+- التطبيق: http://localhost:3000 (يحوّل إلى `/ar`)
+- فحص الصحة: http://localhost:3000/api/health
+- صندوق البريد التجريبي: http://localhost:8025
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## التطوير المحلي
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm install
+cp .env.example .env
+npm run services:up    # قاعدة البيانات والتخزين والبريد فقط
+npm run db:migrate     # تطبيق الـ migrations
+npm run dev
+```
 
-## Learn More
+## الأوامر
 
-To learn more about Next.js, take a look at the following resources:
+| الأمر | الوظيفة |
+| --- | --- |
+| `npm run dev` | تشغيل بيئة التطوير |
+| `npm run build` | بناء نسخة الإنتاج |
+| `npm run lint` | فحص الكود |
+| `npm run typecheck` | فحص الأنواع |
+| `npm run db:migrate` | إنشاء وتطبيق migration جديد |
+| `npm run db:deploy` | تطبيق الـ migrations في الإنتاج |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## هيكل المشروع
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+```
+prisma/schema.prisma      نموذج البيانات
+prisma/migrations/        ترحيلات قاعدة البيانات
+messages/ar.json, en.json نصوص الواجهة باللغتين
+src/app/[locale]/         الصفحات (كل لغة تحت مسارها)
+src/i18n/                 إعدادات اللغات والتوجيه
+src/proxy.ts              توجيه الزائر إلى لغته
+src/lib/db.ts             اتصال Prisma
+docker/                   سكربتات حاويات Docker
+```
 
-## Deploy on Vercel
+## الخصوصية
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+بيانات المتقدمين لا تغادر خوادم الشركة. حاوية السير الذاتية خاصة ولا تقبل أي طلب بدون مفاتيح، والأسرار تُحفظ في `.env` الذي لا يُرفع إلى المستودع.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+</div>

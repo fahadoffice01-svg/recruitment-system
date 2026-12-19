@@ -1,0 +1,54 @@
+import type { Metadata } from "next";
+import { IBM_Plex_Sans_Arabic } from "next/font/google";
+import { NextIntlClientProvider } from "next-intl";
+import { getTranslations } from "next-intl/server";
+import { locale as rootLocale } from "next/root-params";
+import { notFound } from "next/navigation";
+import { hasLocale } from "next-intl";
+import { routing, getDirection } from "@/i18n/routing";
+import { LocaleSwitcher } from "@/components/locale-switcher";
+import "../globals.css";
+
+const plexArabic = IBM_Plex_Sans_Arabic({
+  variable: "--font-plex-arabic",
+  subsets: ["arabic", "latin"],
+  weight: ["400", "500", "600", "700"],
+});
+
+export function generateStaticParams() {
+  return routing.locales.map((locale) => ({ locale }));
+}
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("Metadata");
+  return { title: t("title"), description: t("description") };
+}
+
+export default async function LocaleLayout({
+  children,
+}: LayoutProps<"/[locale]">) {
+  const locale = await rootLocale();
+  if (!hasLocale(routing.locales, locale)) notFound();
+
+  const t = await getTranslations("Header");
+
+  return (
+    <html
+      lang={locale}
+      dir={getDirection(locale)}
+      className={`${plexArabic.variable} h-full antialiased`}
+    >
+      <body className="flex min-h-full flex-col">
+        <NextIntlClientProvider>
+          <header className="border-b border-slate-200 dark:border-slate-800">
+            <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
+              <span className="text-lg font-semibold">{t("brand")}</span>
+              <LocaleSwitcher />
+            </div>
+          </header>
+          <main className="flex-1">{children}</main>
+        </NextIntlClientProvider>
+      </body>
+    </html>
+  );
+}

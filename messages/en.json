@@ -1,0 +1,23 @@
+{
+  "Metadata": {
+    "title": "Recruitment System",
+    "description": "Publish jobs, receive applications and track candidates"
+  },
+  "Header": {
+    "brand": "Recruitment System",
+    "switchLocale": "العربية"
+  },
+  "Home": {
+    "title": "Join our team",
+    "subtitle": "One platform for HR and applicants: from job posting to hiring.",
+    "careersTitle": "Open positions",
+    "careersBody": "Browse jobs, apply, and track your application from your account.",
+    "dashboardTitle": "HR dashboard",
+    "dashboardBody": "Manage jobs, screen candidates and schedule interviews.",
+    "comingSoon": "Coming soon"
+  },
+  "NotFound": {
+    "title": "Page not found",
+    "back": "Back to home"
+  }
+}
