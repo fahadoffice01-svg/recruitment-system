@@ -7,14 +7,16 @@ import { getOpenJob } from "@/lib/jobs";
 import { redirect, Link } from "@/i18n/navigation";
 import { buttonClass } from "@/components/ui";
 import { ApplyForm } from "@/components/candidate/apply-form";
+import { cleanSource } from "@/lib/source";
 
-export default async function ApplyPage({ params }: PageProps<"/[locale]/careers/[slug]/apply">) {
+export default async function ApplyPage({ params, searchParams }: PageProps<"/[locale]/careers/[slug]/apply">) {
   const { slug } = await params;
+  const source = cleanSource((await searchParams).source);
   const locale = await rootLocale();
 
   // الزائر يسجل الدخول أو ينشئ حسابًا ثم يعود إلى هنا
   const current = await getCurrentUser();
-  if (!current) redirect({ href: `/login?next=${encodeURIComponent(`/careers/${slug}/apply`)}`, locale });
+  if (!current) redirect({ href: `/login?next=${encodeURIComponent(`/careers/${slug}/apply${source ? `?source=${source}` : ""}`)}`, locale });
 
   const [{ profile }, job, t] = await Promise.all([
     requireCandidate(locale),
@@ -50,6 +52,7 @@ export default async function ApplyPage({ params }: PageProps<"/[locale]/careers
         ) : (
           <ApplyForm
             slug={job.slug}
+            source={source}
             resumes={resumes}
             questions={job.questions.map((q) => ({
               id: q.id,

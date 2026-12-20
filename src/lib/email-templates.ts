@@ -1,0 +1,122 @@
+/**
+ * قوالب البريد الافتراضية بلغتين. يمكن لفريق الموارد البشرية تعديل أي قالب
+ * من لوحة التحكم، ويُحفظ التعديل في جدول EmailTemplate ويأخذ الأولوية.
+ * المتغيرات تُكتب بالشكل {{name}} وتُستبدل بقيم مهرَّبة (escaped).
+ */
+export const EMAIL_EVENTS = {
+  "application.received": {
+    audience: "candidate",
+    vars: ["name", "job", "link"],
+    subjectAr: "استلمنا طلبك: {{job}}",
+    subjectEn: "We received your application: {{job}}",
+    bodyAr: "مرحبًا {{name}}،\n\nشكرًا لتقديمك على وظيفة {{job}}. سيراجع فريق التوظيف طلبك، ويمكنك متابعة حالته من حسابك في أي وقت.",
+    bodyEn: "Hello {{name}},\n\nThank you for applying for {{job}}. Our hiring team will review your application, and you can follow its status from your account at any time.",
+  },
+  "application.new": {
+    audience: "staff",
+    vars: ["candidate", "job", "link"],
+    subjectAr: "طلب جديد: {{candidate}} على {{job}}",
+    subjectEn: "New application: {{candidate}} for {{job}}",
+    bodyAr: "وصل طلب جديد من {{candidate}} على وظيفة {{job}}.",
+    bodyEn: "{{candidate}} applied for {{job}}.",
+  },
+  "application.rejected": {
+    audience: "candidate",
+    vars: ["name", "job", "link"],
+    subjectAr: "بخصوص طلبك على {{job}}",
+    subjectEn: "About your application for {{job}}",
+    bodyAr: "مرحبًا {{name}}،\n\nنشكرك على اهتمامك بوظيفة {{job}} والوقت الذي منحته لنا. بعد المراجعة قررنا عدم المضي في طلبك هذه المرة، ونتمنى أن نراك متقدمًا على وظائف أخرى لدينا.",
+    bodyEn: "Hello {{name}},\n\nThank you for your interest in {{job}} and for your time. After review, we decided not to move forward with your application this time. We hope to see you apply for other roles with us.",
+  },
+  "interview.scheduled": {
+    audience: "both",
+    vars: ["name", "job", "type", "when", "place", "link"],
+    subjectAr: "دعوة لمقابلة: {{job}}",
+    subjectEn: "Interview invitation: {{job}}",
+    bodyAr: "مرحبًا {{name}}،\n\nتمت جدولة {{type}} لوظيفة {{job}}.\nالموعد: {{when}}\nالمكان: {{place}}\n\nأرفقنا ملف تقويم لإضافة الموعد إلى تقويمك.",
+    bodyEn: "Hello {{name}},\n\nA {{type}} for {{job}} has been scheduled.\nTime: {{when}}\nWhere: {{place}}\n\nA calendar file is attached so you can add it to your calendar.",
+  },
+  "interview.cancelled": {
+    audience: "both",
+    vars: ["name", "job", "type", "when", "link"],
+    subjectAr: "إلغاء موعد المقابلة: {{job}}",
+    subjectEn: "Interview cancelled: {{job}}",
+    bodyAr: "مرحبًا {{name}}،\n\nأُلغيت {{type}} لوظيفة {{job}} التي كانت في {{when}}.",
+    bodyEn: "Hello {{name}},\n\nThe {{type}} for {{job}} on {{when}} has been cancelled.",
+  },
+  "interview.reminder": {
+    audience: "both",
+    vars: ["name", "job", "type", "when", "place", "link"],
+    subjectAr: "تذكير بموعد المقابلة: {{job}}",
+    subjectEn: "Reminder: upcoming interview for {{job}}",
+    bodyAr: "مرحبًا {{name}}،\n\nنذكّرك بموعد {{type}} لوظيفة {{job}}.\nالموعد: {{when}}\nالمكان: {{place}}",
+    bodyEn: "Hello {{name}},\n\nThis is a reminder of the {{type}} for {{job}}.\nTime: {{when}}\nWhere: {{place}}",
+  },
+  "interview.reschedule_requested": {
+    audience: "staff",
+    vars: ["candidate", "job", "when", "note", "link"],
+    subjectAr: "طلب تغيير موعد مقابلة: {{candidate}}",
+    subjectEn: "Reschedule request: {{candidate}}",
+    bodyAr: "طلب {{candidate}} تغيير موعد المقابلة على وظيفة {{job}} المقررة في {{when}}.\n\nملاحظته: {{note}}",
+    bodyEn: "{{candidate}} asked to reschedule the interview for {{job}} on {{when}}.\n\nTheir note: {{note}}",
+  },
+  "offer.sent": {
+    audience: "candidate",
+    vars: ["name", "job", "link"],
+    subjectAr: "لديك عرض وظيفي: {{job}}",
+    subjectEn: "You have a job offer: {{job}}",
+    bodyAr: "مرحبًا {{name}}،\n\nيسعدنا أن نقدم لك عرضًا لوظيفة {{job}}. تجد تفاصيل العرض في حسابك، ويمكنك قبوله أو رفضه من هناك.",
+    bodyEn: "Hello {{name}},\n\nWe're happy to offer you the {{job}} role. You can see the offer details in your account and accept or decline it there.",
+  },
+  "offer.responded": {
+    audience: "staff",
+    vars: ["candidate", "job", "answer", "link"],
+    subjectAr: "رد على العرض الوظيفي: {{candidate}}",
+    subjectEn: "Offer response: {{candidate}}",
+    bodyAr: "{{candidate}} {{answer}} العرض الوظيفي لوظيفة {{job}}.",
+    bodyEn: "{{candidate}} {{answer}} the offer for {{job}}.",
+  },
+} as const;
+
+export type EmailEvent = keyof typeof EMAIL_EVENTS;
+
+export function isEmailEvent(value: string): value is EmailEvent {
+  return Object.hasOwn(EMAIL_EVENTS, value);
+}
+
+export type TemplateText = { subject: string; body: string };
+
+function escapeHtml(text: string) {
+  return text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function fill(template: string, vars: Record<string, string>, escape: (s: string) => string) {
+  return template.replace(/\{\{\s*(\w+)\s*\}\}/g, (_, key: string) => escape(vars[key] ?? ""));
+}
+
+/** يحوّل القالب إلى موضوع ونص عادي وHTML بالاتجاه الصحيح للغة */
+export function renderEmail(
+  template: TemplateText,
+  vars: Record<string, string>,
+  locale: "ar" | "en",
+  opts: { company: string; linkLabel: string },
+) {
+  // الموضوع سطر واحد دائمًا، حتى لا يُحقن أي ترويسة بريد
+  const subject = fill(template.subject, vars, (s) => s).replace(/[\r\n]+/g, " ").slice(0, 200);
+  const text = fill(template.body, vars, (s) => s) + (vars.link ? `\n\n${opts.linkLabel}: ${vars.link}` : "");
+  const dir = locale === "ar" ? "rtl" : "ltr";
+  const paragraphs = fill(template.body, vars, escapeHtml)
+    .split(/\n{2,}/)
+    .map((p) => `<p style="margin:0 0 16px">${p.replace(/\n/g, "<br>")}</p>`)
+    .join("");
+  const button = vars.link
+    ? `<p style="margin:24px 0"><a href="${escapeHtml(vars.link)}" style="background:#0f172a;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none">${escapeHtml(opts.linkLabel)}</a></p>`
+    : "";
+  const html = `<!doctype html><html lang="${locale}" dir="${dir}"><body style="margin:0;background:#f8fafc;font-family:Tahoma,Arial,sans-serif;color:#0f172a"><div style="max-width:560px;margin:0 auto;padding:32px 24px;text-align:${dir === "rtl" ? "right" : "left"}"><h1 style="font-size:18px;margin:0 0 24px">${escapeHtml(opts.company)}</h1>${paragraphs}${button}</div></body></html>`;
+  return { subject, text, html };
+}

@@ -7,6 +7,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { logActivity } from "@/lib/activity";
 import { REJECTION_REASONS, zonedLocalToUtc } from "@/lib/pipeline";
+import { notifyInterview, notifyOfferSent, notifyRejected } from "@/lib/notify";
 import { JOB_APPROVERS, JOB_EDITORS, STAFF_ROLES } from "@/lib/roles";
 import { routing } from "@/i18n/routing";
 import type { StageKind } from "@/generated/prisma/enums";
@@ -75,6 +76,10 @@ export async function rejectAction(_prev: PipelineState, formData: FormData): Pr
   if (!app || app.status !== "ACTIVE") return { error: "notActive" };
   const parsed = rejectSchema.safeParse({ reason: str(formData, "reason"), note: str(formData, "note") || undefined });
   if (!parsed.success) return { error: "reasonRequired" };
+  const openInterviews = await db.interview.findMany({
+    where: { applicationId: app.id, status: { in: ["SCHEDULED", "CONFIRMED", "RESCHEDULE_REQUESTED"] } },
+    select: { id: true },
+  });
 
   await db.$transaction(async (tx) => {
     await tx.application.update({
@@ -97,6 +102,9 @@ export async function rejectAction(_prev: PipelineState, formData: FormData): Pr
     entityId: app.id,
     metadata: { reason: parsed.data.reason },
   });
+  // المتقدم يتلقى رسالة رفض لطيفة، والمقيّمون يُبلَّغون بإلغاء مقابلاتهم
+  await notifyRejected(app.id);
+  for (const iv of openInterviews) await notifyInterview(iv.id, "interview.cancelled", { candidate: false });
   refresh(app.id);
   return { ok: true };
 }
@@ -225,6 +233,7 @@ export async function scheduleInterviewAction(
     if (stage) await db.application.update({ where: { id: app.id }, data: { stageId: stage.id } });
   }
   await logActivity({ actorId: user.id, action: "interview.scheduled", entityType: "Interview", entityId: interview.id, metadata: { applicationId: app.id } });
+  await notifyInterview(interview.id, "interview.scheduled");
   refresh(app.id);
   return { ok: true };
 }
@@ -243,6 +252,7 @@ export async function interviewStatusAction(formData: FormData) {
   if (!status || !interview || ["COMPLETED", "CANCELLED", "NO_SHOW"].includes(interview.status)) return;
   await db.interview.update({ where: { id: interview.id }, data: { status } });
   await logActivity({ actorId: user.id, action: `interview.${transition}`, entityType: "Interview", entityId: interview.id });
+  if (status === "CANCELLED") await notifyInterview(interview.id, "interview.cancelled");
   refresh(interview.applicationId);
 }
 
@@ -338,5 +348,6 @@ export async function sendOfferAction(formData: FormData) {
     ...(stage ? [db.application.update({ where: { id: offer.application.id }, data: { stageId: stage.id } })] : []),
   ]);
   await logActivity({ actorId: user.id, action: "offer.sent", entityType: "Application", entityId: offer.application.id });
+  await notifyOfferSent(offer.application.id);
   refresh(offer.application.id);
 }

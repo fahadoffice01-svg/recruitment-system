@@ -1,3 +1,5 @@
+import { Suspense } from "react";
+import { ApplyLink } from "@/components/candidate/apply-link";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
@@ -116,7 +118,9 @@ export default async function CareerDetailPage({ params }: PageProps<"/[locale]/
       ) : null}
 
       <div className="mt-10 rounded-xl border border-slate-200 p-6 dark:border-slate-800">
-        <Link href={`/careers/${job.slug}/apply`} className={buttonClass}>{t("apply")}</Link>
+        <Suspense fallback={<Link href={`/careers/${job.slug}/apply`} className={buttonClass}>{t("apply")}</Link>}>
+          <ApplyLink slug={job.slug} label={t("apply")} className={buttonClass} />
+        </Suspense>
       </div>
     </article>
   );

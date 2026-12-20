@@ -50,7 +50,8 @@
       "weakPassword": "Password must be at least 10 characters.",
       "invalidInput": "Please check the information you entered.",
       "registrationFailed": "Could not create the account. If you already have one, sign in.",
-      "emailTaken": "This email is already in use."
+      "emailTaken": "This email is already in use.",
+      "tooManyRegistrations": "Too many accounts were created from this device. Try again in an hour."
     }
   },
   "Roles": {
@@ -67,11 +68,13 @@
       "jobs": "Jobs",
       "departments": "Departments",
       "candidates": "Candidates",
-      "interviews": "Interviews"
+      "interviews": "Interviews",
+      "reports": "Reports",
+      "emails": "Email templates"
     },
     "welcome": "Welcome, {name}",
     "roleLabel": "Your role: {role}",
-    "overviewBody": "Manage jobs, candidates and interviews from the menu above. Reports arrive in the next phase.",
+    "overviewBody": "Manage jobs, candidates, interviews and reports from the menu above.",
     "loading": "Loading..."
   },
   "Users": {
@@ -521,5 +524,73 @@
     "upcoming": "Upcoming",
     "past": "Past",
     "feedbackDue": "Feedback due"
+  },
+  "Settings": {
+    "emailsTitle": "Email templates",
+    "emailsIntro": "Edit each message in Arabic and English. Each message goes out in the recipient's language, and the variables listed under each template are filled in automatically.",
+    "events": {
+      "application_received": "Application received",
+      "application_new": "New application alert",
+      "application_rejected": "Not selected",
+      "interview_scheduled": "Interview invitation",
+      "interview_cancelled": "Interview cancelled",
+      "interview_reminder": "Interview reminder",
+      "interview_reschedule_requested": "Reschedule request",
+      "offer_sent": "Job offer sent",
+      "offer_responded": "Offer response"
+    },
+    "audience": {
+      "candidate": "To the candidate",
+      "staff": "To the hiring team",
+      "both": "To the candidate and interviewers"
+    },
+    "customized": "Customized",
+    "variables": "Variables",
+    "reset": "Restore default text",
+    "save": "Save template",
+    "saved": "Template saved.",
+    "subjectAr": "Subject (Arabic)",
+    "subjectEn": "Subject (English)",
+    "bodyAr": "Body (Arabic)",
+    "bodyEn": "Body (English)",
+    "errors": {
+      "invalidEvent": "Unknown template.",
+      "templateInvalid": "Subject needs 3+ characters and body 10+ characters."
+    }
+  },
+  "Reports": {
+    "title": "Reports",
+    "period": "Period",
+    "periods": {
+      "30": "Last 30 days",
+      "90": "Last 90 days",
+      "365": "Last year",
+      "all": "All time"
+    },
+    "applications": "Applications",
+    "active": "In review",
+    "hired": "Hired",
+    "rejected": "Rejected",
+    "openJobs": "Published jobs",
+    "avgDaysToHire": "Average time to hire",
+    "days": "{n} days",
+    "funnel": "Stage conversion",
+    "stage": "Stage",
+    "count": "Count",
+    "ofApplied": "Of all applications",
+    "fromPrevious": "From previous stage",
+    "funnelSteps": {
+      "applied": "Applied",
+      "screened": "Passed screening",
+      "interviewed": "Reached interviews",
+      "offered": "Received an offer",
+      "hired": "Hired"
+    },
+    "byJob": "Applicants per job",
+    "job": "Job",
+    "sources": "Applicant sources",
+    "directSource": "Careers page (direct)",
+    "sourceHint": "Add ?source=linkedin, for example, to a job link when you share it to track where applicants come from.",
+    "empty": "No data in this period."
   }
 }

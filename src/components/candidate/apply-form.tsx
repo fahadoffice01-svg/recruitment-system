@@ -15,10 +15,12 @@ export type ApplyQuestion = {
 
 export function ApplyForm({
   slug,
+  source,
   resumes,
   questions,
 }: {
   slug: string;
+  source: string | null;
   resumes: { id: string; fileName: string }[];
   questions: ApplyQuestion[];
 }) {
@@ -39,6 +41,7 @@ export function ApplyForm({
     >
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="slug" value={slug} />
+      {source ? <input type="hidden" name="source" value={source} /> : null}
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
 
       <Section title={t("resume")}>

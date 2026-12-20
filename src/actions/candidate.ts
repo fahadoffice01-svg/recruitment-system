@@ -7,7 +7,9 @@ import { signOut } from "@/auth";
 import { db } from "@/lib/db";
 import { requireCandidate } from "@/lib/dal";
 import { logActivity } from "@/lib/activity";
+import { notifyApplicationSubmitted, notifyInterview, notifyOfferResponded, notifyRescheduleRequested } from "@/lib/notify";
 import { saveResume } from "@/lib/resume";
+import { cleanSource } from "@/lib/source";
 import { answerPasses, isValidAnswer } from "@/lib/screening";
 import { deleteObjects } from "@/lib/storage";
 import { redirect } from "@/i18n/navigation";
@@ -162,7 +164,7 @@ export async function applyAction(
       profileId: profile.id,
       resumeId,
       coverLetter,
-      source: "careers",
+      source: cleanSource(formData.get("source")) ?? "careers",
       stageId: job.stages[0]?.id ?? null,
       status: knockedOut ? "REJECTED" : "ACTIVE",
       rejectionReason: knockedOut ? "knockout" : null,
@@ -177,6 +179,7 @@ export async function applyAction(
     entityId: application.id,
     metadata: { jobId: job.id },
   });
+  await notifyApplicationSubmitted(application.id, knockedOut);
 
   return redirect({ href: `/account?applied=${application.id}`, locale });
 }
@@ -188,6 +191,10 @@ export async function withdrawAction(formData: FormData) {
     select: { id: true },
   });
   if (!app) return;
+  const openInterviews = await db.interview.findMany({
+    where: { applicationId: app.id, status: { in: ["SCHEDULED", "CONFIRMED", "RESCHEDULE_REQUESTED"] } },
+    select: { id: true },
+  });
   await db.$transaction([
     db.application.update({ where: { id: app.id }, data: { status: "WITHDRAWN" } }),
     db.interview.updateMany({
@@ -196,6 +203,7 @@ export async function withdrawAction(formData: FormData) {
     }),
   ]);
   await logActivity({ actorId: user.id, action: "application.withdrawn", entityType: "Application", entityId: app.id });
+  for (const iv of openInterviews) await notifyInterview(iv.id, "interview.cancelled", { candidate: false });
   revalidatePath("/[locale]/account", "layout");
 }
 
@@ -251,6 +259,7 @@ export async function requestRescheduleAction(
   if (note.length < 3 || note.length > 500) return { error: "rescheduleNote" };
   await db.interview.update({ where: { id: interview.id }, data: { status: "RESCHEDULE_REQUESTED", candidateNote: note } });
   await logActivity({ actorId: user.id, action: "interview.reschedule_requested", entityType: "Interview", entityId: interview.id });
+  await notifyRescheduleRequested(interview.id);
   revalidatePath("/[locale]", "layout");
   return { ok: true };
 }
@@ -288,5 +297,6 @@ export async function respondOfferAction(formData: FormData) {
     entityType: "Application",
     entityId: offer.application.id,
   });
+  await notifyOfferResponded(offer.application.id, answer === "accept");
   revalidatePath("/[locale]", "layout");
 }

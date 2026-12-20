@@ -1,0 +1,14 @@
+# HTTPS تلقائي للنطاق (Let's Encrypt)، وتمرير الطلبات إلى التطبيق
+
+{$DOMAIN} {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=63072000; includeSubDomains"
+		-Server
+	}
+	# حجم الرفع: السيرة الذاتية حتى 5 ميغابايت مع بيانات النموذج
+	request_body {
+		max_size 8MB
+	}
+	reverse_proxy app:3000
+}
