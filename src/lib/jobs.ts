@@ -97,6 +97,11 @@ export async function getOpenJob(slug: string) {
       salaryMax: true,
       salaryCurrency: true,
       showSalary: true,
+      questions: {
+        orderBy: { order: "asc" },
+        // الإجابة المطلوبة لا تُرسل للمتصفح؛ التقييم يتم في الخادم فقط
+        select: { id: true, textAr: true, textEn: true, type: true, options: true },
+      },
     },
   });
 }

@@ -7,6 +7,10 @@ const nextConfig: NextConfig = {
   // مخرجات مستقلة لتشغيل خفيف داخل Docker
   output: "standalone",
   cacheComponents: true,
+  experimental: {
+    // السيرة الذاتية حتى 5 ميغابايت ترفع مع نموذج التقديم
+    serverActions: { bodySizeLimit: "6mb" },
+  },
   partialPrefetching: true,
   turbopack: {
     rules: {

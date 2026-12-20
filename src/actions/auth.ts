@@ -8,18 +8,29 @@ import { hashPassword } from "@/lib/password";
 import { homePathFor } from "@/lib/roles";
 import { loginSchema, registerSchema } from "@/lib/validation";
 import { logActivity } from "@/lib/activity";
-import { redirect } from "@/i18n/navigation";
+import { getPathname, redirect } from "@/i18n/navigation";
 import { hasLocale } from "next-intl";
 import { routing } from "@/i18n/routing";
 
-export type FormState = { error?: string } | undefined;
+export type FormState = { error?: string; redirectTo?: string } | undefined;
 
 function localeFrom(formData: FormData) {
   const value = String(formData.get("locale") ?? "");
   return hasLocale(routing.locales, value) ? value : routing.defaultLocale;
 }
 
-async function signInAndRoute(email: string, password: string, locale: string) {
+/** مسار داخلي آمن للعودة إليه بعد الدخول (يمنع التحويل إلى موقع خارجي) */
+function safeNext(formData: FormData): string | null {
+  const next = String(formData.get("next") ?? "");
+  return /^\/(?!\/)[\w\-/?=&%.]*$/.test(next) && next.length < 300 ? next : null;
+}
+
+async function signInAndRoute(
+  email: string,
+  password: string,
+  locale: string,
+  next: string | null = null,
+) {
   try {
     await signIn("credentials", { email, password, redirect: false });
   } catch (error) {
@@ -36,7 +47,11 @@ async function signInAndRoute(email: string, password: string, locale: string) {
     where: { email },
     select: { role: true },
   });
-  return redirect({ href: homePathFor(user.role), locale });
+  // صفحة العودة للمتقدمين فقط، والموظفون يذهبون إلى لوحة التحكم
+  const href = user.role === "CANDIDATE" && next ? next : homePathFor(user.role);
+  // انتقال كامل في المتصفح بعد الدخول: الطلب التالي يحمل ملف تعريف الجلسة الجديد،
+  // فلا تُعرض صفحة محمية بحالة الزائر المحفوظة سابقًا
+  return { redirectTo: getPathname({ href, locale }) };
 }
 
 export async function loginAction(
@@ -49,7 +64,7 @@ export async function loginAction(
     password: formData.get("password"),
   });
   if (!parsed.success) return { error: "invalidCredentials" };
-  return signInAndRoute(parsed.data.email, parsed.data.password, locale);
+  return signInAndRoute(parsed.data.email, parsed.data.password, locale, safeNext(formData));
 }
 
 export async function registerAction(
@@ -92,7 +107,7 @@ export async function registerAction(
     entityId: user.id,
   });
 
-  return signInAndRoute(email, password, locale);
+  return signInAndRoute(email, password, locale, safeNext(formData));
 }
 
 export async function logoutAction(formData: FormData) {

@@ -1,0 +1,135 @@
+"use client";
+
+import { startTransition, useActionState, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { applyAction } from "@/actions/candidate";
+import { FormError, buttonClass, inputClass } from "@/components/ui";
+import { Section } from "@/components/ui-extra";
+
+export type ApplyQuestion = {
+  id: string;
+  text: string;
+  type: "YES_NO" | "NUMBER" | "SHORT_TEXT" | "SINGLE_CHOICE";
+  options: string[];
+};
+
+export function ApplyForm({
+  slug,
+  resumes,
+  questions,
+}: {
+  slug: string;
+  resumes: { id: string; fileName: string }[];
+  questions: ApplyQuestion[];
+}) {
+  const t = useTranslations("Apply");
+  const locale = useLocale();
+  const [state, action, pending] = useActionState(applyAction, undefined);
+  const [resumeChoice, setResumeChoice] = useState(resumes[0]?.id ?? "new");
+
+  return (
+    <form
+      className="space-y-6"
+      // نرسل يدويًا حتى لا تُمسح الإجابات عند ظهور خطأ
+      onSubmit={(event) => {
+        event.preventDefault();
+        const formData = new FormData(event.currentTarget);
+        startTransition(() => action(formData));
+      }}
+    >
+      <input type="hidden" name="locale" value={locale} />
+      <input type="hidden" name="slug" value={slug} />
+      <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
+
+      <Section title={t("resume")}>
+        <div className="space-y-2">
+          {resumes.map((r) => (
+            <label key={r.id} className="flex items-center gap-2 text-sm">
+              <input
+                type="radio"
+                name="resumeId"
+                value={r.id}
+                checked={resumeChoice === r.id}
+                onChange={() => setResumeChoice(r.id)}
+              />
+              <span dir="auto">{t("useSaved", { name: r.fileName })}</span>
+            </label>
+          ))}
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name="resumeId"
+              value="new"
+              checked={resumeChoice === "new"}
+              onChange={() => setResumeChoice("new")}
+            />
+            {t("uploadNew")}
+          </label>
+        </div>
+        {resumeChoice === "new" ? (
+          <label className="block space-y-1.5">
+            <span className="text-sm font-medium">{t("file")}</span>
+            <input
+              type="file"
+              name="resume"
+              required
+              accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+              className="block text-sm"
+            />
+          </label>
+        ) : null}
+      </Section>
+
+      {questions.length > 0 ? (
+        <Section title={t("questions")}>
+          {questions.map((q) => (
+            <div key={q.id} className="space-y-1.5">
+              <span className="block text-sm font-medium">{q.text}</span>
+              {q.type === "YES_NO" ? (
+                <div className="flex gap-6 text-sm">
+                  <label className="flex items-center gap-2">
+                    <input type="radio" name={`q_${q.id}`} value="yes" required /> {t("yes")}
+                  </label>
+                  <label className="flex items-center gap-2">
+                    <input type="radio" name={`q_${q.id}`} value="no" /> {t("no")}
+                  </label>
+                </div>
+              ) : q.type === "SINGLE_CHOICE" ? (
+                <select name={`q_${q.id}`} required defaultValue="" className={inputClass}>
+                  <option value="" disabled>{t("choose")}</option>
+                  {q.options.map((o) => (
+                    <option key={o} value={o}>{o}</option>
+                  ))}
+                </select>
+              ) : (
+                <input
+                  name={`q_${q.id}`}
+                  required
+                  type={q.type === "NUMBER" ? "number" : "text"}
+                  min={q.type === "NUMBER" ? 0 : undefined}
+                  step={q.type === "NUMBER" ? "any" : undefined}
+                  maxLength={500}
+                  className={inputClass}
+                />
+              )}
+            </div>
+          ))}
+        </Section>
+      ) : null}
+
+      <label className="block space-y-1.5">
+        <span className="text-sm font-medium">{t("coverLetter")}</span>
+        <textarea name="coverLetter" maxLength={3000} className={`${inputClass} min-h-28`} />
+      </label>
+
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" name="consent" required className="mt-1" />
+        <span>{t("consent")}</span>
+      </label>
+
+      <button type="submit" disabled={pending} className={buttonClass}>
+        {pending ? t("pending") : t("submit")}
+      </button>
+    </form>
+  );
+}

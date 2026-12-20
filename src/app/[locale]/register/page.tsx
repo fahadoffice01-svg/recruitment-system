@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
 import { RegisterForm } from "@/components/auth-forms";
 
@@ -8,7 +9,9 @@ export default async function RegisterPage() {
       <h1 className="text-2xl font-bold">{t("registerTitle")}</h1>
       <p className="mt-2 text-slate-600 dark:text-slate-400">{t("registerSubtitle")}</p>
       <div className="mt-8">
-        <RegisterForm />
+        <Suspense fallback={null}>
+          <RegisterForm />
+        </Suspense>
       </div>
     </div>
   );
