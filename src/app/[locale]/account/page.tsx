@@ -1,6 +1,8 @@
 import { getFormatter, getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
-import { withdrawAction } from "@/actions/candidate";
+import { connection } from "next/server";
+import { respondOfferAction, withdrawAction } from "@/actions/candidate";
+import { InterviewActions } from "@/components/candidate/interview-actions";
 import { db } from "@/lib/db";
 import { requireCandidate } from "@/lib/dal";
 import { Link } from "@/i18n/navigation";
@@ -19,8 +21,11 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
   const locale = await rootLocale();
   const { user, profile } = await requireCandidate(locale);
   const { applied } = await searchParams;
-  const [t, format, applications] = await Promise.all([
+  await connection();
+  const now = new Date();
+  const [t, tEnums, format, applications] = await Promise.all([
     getTranslations("Account"),
+    getTranslations("Enums"),
     getFormatter(),
     db.application.findMany({
       where: { profileId: profile.id },
@@ -28,6 +33,13 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
       include: {
         job: { select: { titleAr: true, titleEn: true, slug: true } },
         stage: { select: { nameAr: true, nameEn: true } },
+        interviews: {
+          where: { scheduledAt: { gt: now }, status: { in: ["SCHEDULED", "CONFIRMED", "RESCHEDULE_REQUESTED"] } },
+          orderBy: { scheduledAt: "asc" },
+          select: { id: true, type: true, scheduledAt: true, durationMinutes: true, location: true, meetingUrl: true, status: true },
+        },
+        // المتقدم يرى العرض بعد اعتماده وإرساله فقط
+        offer: { where: { status: { in: ["SENT", "ACCEPTED", "DECLINED"] } } },
       },
     }),
   ]);
@@ -56,7 +68,8 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
         ) : (
           <ul className="space-y-3">
             {applications.map((a) => (
-              <li key={a.id} className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-200 p-5 dark:border-slate-800">
+              <li key={a.id} className="space-y-4 rounded-xl border border-slate-200 p-5 dark:border-slate-800">
+              <div className="flex flex-wrap items-center justify-between gap-4">
                 <div className="space-y-1">
                   <Link href={`/careers/${a.job.slug}`} className="font-semibold hover:underline">
                     {ar ? a.job.titleAr : a.job.titleEn}
@@ -83,6 +96,51 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
                     </form>
                   ) : null}
                 </div>
+              </div>
+              {a.status === "ACTIVE"
+                ? a.interviews.map((iv) => (
+                    <div key={iv.id} data-interview={iv.id} className="space-y-2 rounded-lg bg-slate-50 p-4 text-sm dark:bg-slate-900">
+                      <p className="font-medium">
+                        {t("interviewOn", {
+                          type: tEnums(`InterviewType.${iv.type}`),
+                          date: format.dateTime(iv.scheduledAt, { dateStyle: "full", timeStyle: "short" }),
+                        })}
+                      </p>
+                      <p className="text-slate-600 dark:text-slate-400">
+                        {t("duration", { count: iv.durationMinutes })}
+                        {iv.location ? <> · <span dir="auto">{iv.location}</span></> : null}
+                        {iv.meetingUrl ? <> · <a href={iv.meetingUrl} className="underline" rel="noreferrer noopener" target="_blank">{t("meetingLink")}</a></> : null}
+                      </p>
+                      <p className="text-slate-600 dark:text-slate-400">{tEnums(`InterviewStatus.${iv.status}`)}</p>
+                      <InterviewActions locale={locale} interviewId={iv.id} confirmed={iv.status === "CONFIRMED"} />
+                    </div>
+                  ))
+                : null}
+              {a.offer ? (
+                <div className="space-y-2 rounded-lg border border-green-200 bg-green-50 p-4 text-sm dark:border-green-900 dark:bg-green-950">
+                  <p className="font-semibold">{t("offerTitle")}</p>
+                  <p>
+                    {t("offerSalary", { amount: format.number(a.offer.salary), currency: a.offer.currency })}
+                    {a.offer.startDate ? ` · ${t("offerStart", { date: format.dateTime(a.offer.startDate, { dateStyle: "medium", timeZone: "UTC" }) })}` : ""}
+                  </p>
+                  {a.offer.status === "SENT" && a.status === "ACTIVE" ? (
+                    <div className="flex gap-2">
+                      {(["accept", "decline"] as const).map((answer) => (
+                        <form key={answer} action={respondOfferAction}>
+                          <input type="hidden" name="locale" value={locale} />
+                          <input type="hidden" name="applicationId" value={a.id} />
+                          <input type="hidden" name="answer" value={answer} />
+                          <button type="submit" className={answer === "accept" ? buttonClass : secondaryButtonClass}>
+                            {t(answer === "accept" ? "acceptOffer" : "declineOffer")}
+                          </button>
+                        </form>
+                      ))}
+                    </div>
+                  ) : (
+                    <p>{tEnums(`OfferStatus.${a.offer.status}`)}</p>
+                  )}
+                </div>
+              ) : null}
               </li>
             ))}
           </ul>

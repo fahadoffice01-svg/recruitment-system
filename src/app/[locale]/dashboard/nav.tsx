@@ -11,7 +11,11 @@ export async function DashboardNav() {
   const items: { href: string; label: string }[] = [
     { href: "/dashboard", label: t("overview") },
   ];
-  if (canEditJobs(user.role)) items.push({ href: "/dashboard/jobs", label: t("jobs") });
+  if (canEditJobs(user.role)) {
+    items.push({ href: "/dashboard/jobs", label: t("jobs") });
+    items.push({ href: "/dashboard/candidates", label: t("candidates") });
+  }
+  items.push({ href: "/dashboard/interviews", label: t("interviews") });
   if (canApproveJobs(user.role)) items.push({ href: "/dashboard/departments", label: t("departments") });
   if (user.role === "ADMIN") items.push({ href: "/dashboard/users", label: t("users") });
 

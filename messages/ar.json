@@ -65,11 +65,13 @@
       "overview": "نظرة عامة",
       "users": "المستخدمون",
       "jobs": "الوظائف",
-      "departments": "الأقسام"
+      "departments": "الأقسام",
+      "candidates": "المرشحون",
+      "interviews": "المقابلات"
     },
     "welcome": "مرحبًا {name}",
     "roleLabel": "دورك: {role}",
-    "overviewBody": "الوظائف والمرشحون والمقابلات تصل في المراحل القادمة.",
+    "overviewBody": "تابع الوظائف والمرشحين والمقابلات من القائمة أعلاه. لوحة التقارير تصل في المرحلة القادمة.",
     "loading": "جارٍ التحميل..."
   },
   "Users": {
@@ -113,7 +115,25 @@
       "HIRED": "تم التعيين"
     },
     "stage": "المرحلة: {stage}",
-    "knockoutNote": "إجاباتك لا تطابق متطلبات هذه الوظيفة."
+    "knockoutNote": "إجاباتك لا تطابق متطلبات هذه الوظيفة.",
+    "confirmInterview": "تأكيد الحضور",
+    "addToCalendar": "إضافة إلى التقويم",
+    "requestReschedule": "طلب تغيير الموعد",
+    "reschedulePlaceholder": "اذكر السبب والأوقات المناسبة لك",
+    "sendRequest": "إرسال الطلب",
+    "rescheduleSent": "أرسلنا طلبك لفريق التوظيف.",
+    "interviewOn": "{type}: {date}",
+    "duration": "المدة {count} دقيقة",
+    "meetingLink": "رابط الاجتماع",
+    "offerTitle": "لديك عرض وظيفي",
+    "offerSalary": "الراتب الشهري: {amount} {currency}",
+    "offerStart": "تاريخ البدء: {date}",
+    "acceptOffer": "قبول العرض",
+    "declineOffer": "رفض العرض",
+    "errors": {
+      "interviewUnavailable": "لا يمكن تعديل هذه المقابلة.",
+      "rescheduleNote": "اكتب السبب في 3 إلى 500 حرف."
+    }
   },
   "Enums": {
     "JobStatus": {
@@ -138,6 +158,38 @@
       "NUMBER": "رقم",
       "SHORT_TEXT": "نص قصير",
       "SINGLE_CHOICE": "اختيار من متعدد"
+    },
+    "ApplicationStatus": {
+      "ACTIVE": "نشط",
+      "REJECTED": "مرفوض",
+      "WITHDRAWN": "منسحب",
+      "HIRED": "تم التعيين"
+    },
+    "InterviewType": {
+      "PHONE": "مقابلة هاتفية",
+      "TECHNICAL": "مقابلة تقنية",
+      "ONSITE": "مقابلة حضورية",
+      "FINAL": "مقابلة نهائية"
+    },
+    "InterviewStatus": {
+      "SCHEDULED": "مجدولة",
+      "CONFIRMED": "مؤكدة",
+      "RESCHEDULE_REQUESTED": "طُلب تغيير الموعد",
+      "COMPLETED": "تمت",
+      "CANCELLED": "ملغاة",
+      "NO_SHOW": "لم يحضر"
+    },
+    "Recommendation": {
+      "STRONG_YES": "أوصي بشدة",
+      "YES": "أوصي",
+      "NO": "لا أوصي",
+      "STRONG_NO": "لا أوصي إطلاقًا"
+    },
+    "OfferStatus": {
+      "DRAFT": "مسودة",
+      "SENT": "أُرسل للمتقدم",
+      "ACCEPTED": "قبله المتقدم",
+      "DECLINED": "رفضه المتقدم"
     }
   },
   "Jobs": {
@@ -207,7 +259,8 @@
       "choiceNeedsOptions": "سؤال الاختيار يحتاج خيارين على الأقل.",
       "knockoutNeedsAnswer": "السؤال الإقصائي يحتاج إجابة مطلوبة.",
       "notFound": "الوظيفة غير موجودة."
-    }
+    },
+    "pipeline": "مسار المرشحين"
   },
   "Departments": {
     "title": "الأقسام",
@@ -304,5 +357,169 @@
       "resumeTooLarge": "حجم الملف أكبر من 5 ميغابايت.",
       "resumeType": "الملف يجب أن يكون PDF أو DOCX."
     }
+  },
+  "Pipeline": {
+    "title": "مسار المرشحين",
+    "closedCount": "المرفوضون والمنسحبون ({count})",
+    "jobDetails": "تفاصيل الوظيفة",
+    "interviewsCount": "{count, plural, one {مقابلة واحدة} two {مقابلتان} few {# مقابلات} many {# مقابلة} other {# مقابلة}}",
+    "failedAnswers": "{count, plural, one {إجابة لا تطابق} other {# إجابات لا تطابق}}",
+    "moveTo": "نقل إلى",
+    "errors": {
+      "notActive": "هذا الطلب لم يعد نشطًا.",
+      "invalidStage": "المرحلة غير صحيحة.",
+      "reasonRequired": "اختر سبب الرفض.",
+      "noteLength": "اكتب ملاحظة حتى 2000 حرف.",
+      "notFound": "الطلب غير موجود.",
+      "interviewersRequired": "اختر مقيّمًا واحدًا على الأقل.",
+      "meetingUrl": "رابط الاجتماع يجب أن يبدأ بـ https://",
+      "placeRequired": "أدخل المكان أو رابط الاجتماع.",
+      "invalidInput": "تحقق من بيانات المقابلة.",
+      "pastDate": "اختر موعدًا في المستقبل.",
+      "notAssigned": "لست مسندًا إلى هذه المقابلة.",
+      "feedbackInvalid": "اختر التقييم والتوصية.",
+      "offerLocked": "تم إرسال العرض ولا يمكن تعديله.",
+      "offerInvalid": "تحقق من الراتب وتاريخ البدء."
+    },
+    "notePlaceholder": "ملاحظة داخلية لا يراها المتقدم",
+    "addNote": "إضافة ملاحظة",
+    "rejectReason": "سبب الرفض",
+    "choose": "اختر",
+    "reasons": {
+      "notQualified": "المؤهلات غير مناسبة",
+      "experience": "الخبرة غير كافية",
+      "salary": "توقعات الراتب",
+      "culture": "التوافق مع الفريق",
+      "positionFilled": "شُغلت الوظيفة",
+      "other": "سبب آخر",
+      "knockout": "استبعاد تلقائي بأسئلة الفرز"
+    },
+    "rejectNote": "تفاصيل إضافية (اختياري، تُحفظ كملاحظة داخلية)",
+    "reject": "رفض المرشح",
+    "scheduled": "تمت جدولة المقابلة.",
+    "interviewType": "نوع المقابلة",
+    "when": "الموعد (بتوقيت {tz})",
+    "duration": "المدة",
+    "minutes": "{count} دقيقة",
+    "location": "المكان",
+    "meetingUrl": "رابط الاجتماع",
+    "interviewers": "المقيّمون",
+    "schedule": "جدولة المقابلة",
+    "editFeedback": "تعديل تقييمك",
+    "yourFeedback": "تقييمك للمقابلة",
+    "feedbackSaved": "تم حفظ التقييم.",
+    "rating": "التقييم",
+    "recommendation": "التوصية",
+    "strengths": "نقاط القوة",
+    "weaknesses": "نقاط التحسين",
+    "saveFeedback": "حفظ التقييم",
+    "salary": "الراتب الشهري",
+    "currency": "العملة",
+    "startDate": "تاريخ البدء",
+    "saveOffer": "حفظ مسودة العرض",
+    "stageLabel": "المرحلة: {stage}",
+    "submitted": "قدّم في {date}",
+    "rejectedFor": "سبب الرفض: {reason}",
+    "backToPipeline": "العودة إلى المسار",
+    "myInterviews": "مقابلاتي",
+    "profile": "بيانات المرشح",
+    "email": "البريد",
+    "phone": "الجوال",
+    "city": "المدينة",
+    "years": "سنوات الخبرة",
+    "portfolio": "معرض الأعمال",
+    "downloadResume": "تنزيل السيرة: {name}",
+    "noResume": "لا توجد سيرة مرفقة.",
+    "coverLetter": "الرسالة التعريفية",
+    "answers": "إجابات أسئلة الفرز",
+    "yes": "نعم",
+    "no": "لا",
+    "knockoutFailed": "لم يجتز (إقصائي)",
+    "notMatching": "لا تطابق",
+    "matching": "تطابق",
+    "interviews": "المقابلات",
+    "noInterviews": "لا توجد مقابلات.",
+    "meetingLink": "رابط الاجتماع",
+    "interviewersList": "المقيّمون: {names}",
+    "rescheduleNote": "طلب المتقدم تغيير الموعد: {note}",
+    "addToCalendar": "إضافة إلى التقويم",
+    "interviewActions": {
+      "complete": "تمت المقابلة",
+      "noShow": "لم يحضر",
+      "cancel": "إلغاء"
+    },
+    "strengthsLabel": "نقاط القوة: {text}",
+    "weaknessesLabel": "نقاط التحسين: {text}",
+    "scheduleTitle": "جدولة مقابلة جديدة",
+    "decision": "القرار",
+    "rateN": "تقييم {n} من 5",
+    "reopen": "إعادة الطلب إلى المسار",
+    "offer": "العرض الوظيفي",
+    "startsOn": "يبدأ في {date}",
+    "sendOffer": "اعتماد العرض وإرساله",
+    "offerNeedsApproval": "العرض بانتظار اعتماد مدير التوظيف.",
+    "tags": "الوسوم",
+    "removeTag": "إزالة الوسم {tag}",
+    "tagPlaceholder": "وسم جديد",
+    "add": "إضافة",
+    "notes": "الملاحظات الداخلية",
+    "delete": "حذف",
+    "activity": "سجل النشاط",
+    "system": "النظام",
+    "events": {
+      "application": {
+        "submitted": "قدّم الطلب",
+        "auto_rejected": "رُفض تلقائيًا بأسئلة الفرز",
+        "stage_changed": "نقل المرحلة",
+        "hired": "تم التعيين",
+        "rejected": "رفض الطلب",
+        "reopened": "أعاد الطلب إلى المسار",
+        "rated": "قيّم المرشح",
+        "tagged": "أضاف وسمًا",
+        "withdrawn": "سحب الطلب"
+      },
+      "interview": {
+        "scheduled": "جدول مقابلة",
+        "complete": "أنهى المقابلة",
+        "cancel": "ألغى المقابلة",
+        "noShow": "سجّل عدم الحضور",
+        "feedback": "كتب تقييم المقابلة",
+        "confirmed": "أكد موعد المقابلة",
+        "reschedule_requested": "طلب تغيير الموعد"
+      },
+      "offer": {
+        "saved": "جهّز العرض",
+        "sent": "اعتمد العرض وأرسله",
+        "accepted": "قبل العرض",
+        "declined": "رفض العرض"
+      }
+    },
+    "candidatesTitle": "المرشحون",
+    "searchPlaceholder": "ابحث بالاسم أو البريد أو كلمة في السيرة",
+    "filterJob": "الوظيفة",
+    "allJobs": "كل الوظائف",
+    "filterStatus": "الحالة",
+    "allStatuses": "كل الحالات",
+    "filterTag": "الوسم",
+    "allTags": "كل الوسوم",
+    "filterRating": "التقييم",
+    "anyRating": "أي تقييم",
+    "ratingAtLeast": "{n} نجوم فأكثر",
+    "search": "بحث",
+    "resultsCount": "{count} نتيجة",
+    "noResults": "لا توجد نتائج مطابقة.",
+    "colCandidate": "المرشح",
+    "colJob": "الوظيفة",
+    "colStage": "المرحلة",
+    "colDate": "تاريخ التقديم",
+    "yearsShort": "{n} سنوات خبرة",
+    "pagination": "الصفحات",
+    "prev": "السابق",
+    "next": "التالي",
+    "pageOf": "صفحة {page} من {pages}",
+    "interviewsTitle": "المقابلات",
+    "upcoming": "القادمة",
+    "past": "السابقة",
+    "feedbackDue": "بانتظار تقييمك"
   }
 }

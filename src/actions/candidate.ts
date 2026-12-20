@@ -188,7 +188,13 @@ export async function withdrawAction(formData: FormData) {
     select: { id: true },
   });
   if (!app) return;
-  await db.application.update({ where: { id: app.id }, data: { status: "WITHDRAWN" } });
+  await db.$transaction([
+    db.application.update({ where: { id: app.id }, data: { status: "WITHDRAWN" } }),
+    db.interview.updateMany({
+      where: { applicationId: app.id, status: { in: ["SCHEDULED", "CONFIRMED", "RESCHEDULE_REQUESTED"] } },
+      data: { status: "CANCELLED" },
+    }),
+  ]);
   await logActivity({ actorId: user.id, action: "application.withdrawn", entityType: "Application", entityId: app.id });
   revalidatePath("/[locale]/account", "layout");
 }
@@ -210,4 +216,77 @@ export async function deleteAccountAction(
 
   await signOut({ redirect: false });
   return redirect({ href: "/", locale });
+}
+
+/** مقابلة قادمة تخص المتقدم الحالي */
+async function ownUpcomingInterview(profileId: string, interviewId: string) {
+  return db.interview.findFirst({
+    where: {
+      id: interviewId,
+      application: { profileId, status: "ACTIVE" },
+      status: { in: ["SCHEDULED", "CONFIRMED", "RESCHEDULE_REQUESTED"] },
+      scheduledAt: { gt: new Date() },
+    },
+    select: { id: true },
+  });
+}
+
+export async function confirmInterviewAction(formData: FormData) {
+  const { user, profile } = await requireCandidate(localeFrom(formData));
+  const interview = await ownUpcomingInterview(profile.id, String(formData.get("interviewId") ?? ""));
+  if (!interview) return;
+  await db.interview.update({ where: { id: interview.id }, data: { status: "CONFIRMED", candidateNote: null } });
+  await logActivity({ actorId: user.id, action: "interview.confirmed", entityType: "Interview", entityId: interview.id });
+  revalidatePath("/[locale]", "layout");
+}
+
+export async function requestRescheduleAction(
+  _prev: CandidateFormState,
+  formData: FormData,
+): Promise<CandidateFormState> {
+  const { user, profile } = await requireCandidate(localeFrom(formData));
+  const interview = await ownUpcomingInterview(profile.id, String(formData.get("interviewId") ?? ""));
+  if (!interview) return { error: "interviewUnavailable" };
+  const note = String(formData.get("note") ?? "").trim();
+  if (note.length < 3 || note.length > 500) return { error: "rescheduleNote" };
+  await db.interview.update({ where: { id: interview.id }, data: { status: "RESCHEDULE_REQUESTED", candidateNote: note } });
+  await logActivity({ actorId: user.id, action: "interview.reschedule_requested", entityType: "Interview", entityId: interview.id });
+  revalidatePath("/[locale]", "layout");
+  return { ok: true };
+}
+
+/** قبول العرض الوظيفي أو رفضه */
+export async function respondOfferAction(formData: FormData) {
+  const { user, profile } = await requireCandidate(localeFrom(formData));
+  const answer = String(formData.get("answer") ?? "");
+  if (answer !== "accept" && answer !== "decline") return;
+  const offer = await db.offer.findFirst({
+    where: { applicationId: String(formData.get("applicationId") ?? ""), status: "SENT", application: { profileId: profile.id, status: "ACTIVE" } },
+    include: { application: { select: { id: true, jobId: true } } },
+  });
+  if (!offer) return;
+
+  if (answer === "accept") {
+    const hired = await db.pipelineStage.findFirst({
+      where: { jobId: offer.application.jobId, kind: "HIRED" },
+      orderBy: { order: "asc" },
+      select: { id: true },
+    });
+    await db.$transaction([
+      db.offer.update({ where: { id: offer.id }, data: { status: "ACCEPTED", respondedAt: new Date() } }),
+      db.application.update({
+        where: { id: offer.application.id },
+        data: { status: "HIRED", ...(hired ? { stageId: hired.id } : {}) },
+      }),
+    ]);
+  } else {
+    await db.offer.update({ where: { id: offer.id }, data: { status: "DECLINED", respondedAt: new Date() } });
+  }
+  await logActivity({
+    actorId: user.id,
+    action: answer === "accept" ? "offer.accepted" : "offer.declined",
+    entityType: "Application",
+    entityId: offer.application.id,
+  });
+  revalidatePath("/[locale]", "layout");
 }

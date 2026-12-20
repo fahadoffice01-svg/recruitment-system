@@ -36,10 +36,38 @@ export async function saveResume(
   const storageKey = `${profileId}/${randomUUID()}.${type}`;
   await putObject(storageKey, bytes, TYPES[type]);
 
+  const extractedText = await extractResumeText(bytes, type);
   const safeName = file.name.replace(/[^\p{L}\p{N}._ -]/gu, "_").slice(0, 120) || `resume.${type}`;
   const resume = await db.resume.create({
-    data: { profileId, fileName: safeName, storageKey, mimeType: TYPES[type], sizeBytes: file.size },
+    data: { profileId, fileName: safeName, storageKey, mimeType: TYPES[type], sizeBytes: file.size, extractedText },
     select: { id: true },
   });
   return resume;
+}
+
+const MAX_TEXT_CHARS = 100_000;
+
+/**
+ * استخراج نص السيرة داخل الخادم نفسه (بدون أي خدمة خارجية) لتمكين البحث.
+ * أي فشل في الاستخراج لا يمنع حفظ السيرة.
+ */
+export async function extractResumeText(
+  bytes: Uint8Array,
+  type: keyof typeof TYPES,
+): Promise<string | null> {
+  try {
+    let text: string;
+    if (type === "pdf") {
+      const { extractText, getDocumentProxy } = await import("unpdf");
+      const pdf = await getDocumentProxy(new Uint8Array(bytes));
+      text = (await extractText(pdf, { mergePages: true })).text;
+    } else {
+      const mammoth = await import("mammoth");
+      text = (await mammoth.extractRawText({ buffer: Buffer.from(bytes) })).value;
+    }
+    const clean = text.replace(/\u0000/g, "").replace(/\s+/g, " ").trim();
+    return clean ? clean.slice(0, MAX_TEXT_CHARS) : null;
+  } catch {
+    return null;
+  }
 }
