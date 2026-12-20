@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import { getTranslations } from "next-intl/server";
 import { LoginForm } from "@/components/auth-forms";
 
@@ -8,7 +9,9 @@ export default async function LoginPage() {
       <h1 className="text-2xl font-bold">{t("loginTitle")}</h1>
       <p className="mt-2 text-slate-600 dark:text-slate-400">{t("loginSubtitle")}</p>
       <div className="mt-8">
-        <LoginForm />
+        <Suspense fallback={null}>
+          <LoginForm />
+        </Suspense>
       </div>
     </div>
   );

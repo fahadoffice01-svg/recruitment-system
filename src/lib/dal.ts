@@ -46,3 +46,14 @@ export async function requireRole(
   }
   return user;
 }
+
+/** المتقدم الحالي مع ملفه، ويُنشأ الملف إن لم يكن موجودًا */
+export async function requireCandidate(locale: string) {
+  const user = await requireRole(locale, ["CANDIDATE"]);
+  const profile = await db.candidateProfile.upsert({
+    where: { userId: user.id },
+    update: {},
+    create: { userId: user.id },
+  });
+  return { user, profile };
+}

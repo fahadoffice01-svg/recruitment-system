@@ -1,0 +1,45 @@
+import "server-only";
+import { randomUUID } from "node:crypto";
+import { db } from "@/lib/db";
+import { putObject } from "@/lib/storage";
+
+export const MAX_RESUME_BYTES = 5 * 1024 * 1024;
+
+const TYPES = {
+  pdf: "application/pdf",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+} as const;
+
+/** نتحقق من محتوى الملف نفسه (magic bytes) ولا نثق بالاسم أو النوع الذي يرسله المتصفح */
+export function detectResumeType(bytes: Uint8Array, fileName: string): keyof typeof TYPES | null {
+  const isPdf = bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46; // %PDF
+  if (isPdf) return "pdf";
+  const isZip = bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04; // PK..
+  if (isZip && fileName.toLowerCase().endsWith(".docx")) return "docx";
+  return null;
+}
+
+export type ResumeUploadError = "resumeMissing" | "resumeTooLarge" | "resumeType";
+
+export async function saveResume(
+  profileId: string,
+  file: File,
+): Promise<{ id: string } | { error: ResumeUploadError }> {
+  if (!file || file.size === 0) return { error: "resumeMissing" };
+  if (file.size > MAX_RESUME_BYTES) return { error: "resumeTooLarge" };
+
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const type = detectResumeType(bytes, file.name);
+  if (!type) return { error: "resumeType" };
+
+  // اسم التخزين عشوائي ولا يحمل أي بيانات شخصية
+  const storageKey = `${profileId}/${randomUUID()}.${type}`;
+  await putObject(storageKey, bytes, TYPES[type]);
+
+  const safeName = file.name.replace(/[^\p{L}\p{N}._ -]/gu, "_").slice(0, 120) || `resume.${type}`;
+  const resume = await db.resume.create({
+    data: { profileId, fileName: safeName, storageKey, mimeType: TYPES[type], sizeBytes: file.size },
+    select: { id: true },
+  });
+  return resume;
+}

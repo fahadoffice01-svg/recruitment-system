@@ -1,0 +1,213 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { hasLocale } from "next-intl";
+import { z } from "zod";
+import { signOut } from "@/auth";
+import { db } from "@/lib/db";
+import { requireCandidate } from "@/lib/dal";
+import { logActivity } from "@/lib/activity";
+import { saveResume } from "@/lib/resume";
+import { answerPasses, isValidAnswer } from "@/lib/screening";
+import { deleteObjects } from "@/lib/storage";
+import { redirect } from "@/i18n/navigation";
+import { routing } from "@/i18n/routing";
+
+export type CandidateFormState = { error?: string; ok?: boolean } | undefined;
+
+function localeFrom(formData: FormData) {
+  const value = String(formData.get("locale") ?? "");
+  return hasLocale(routing.locales, value) ? value : routing.defaultLocale;
+}
+
+const optionalUrl = z.preprocess(
+  (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+  z.url({ protocol: /^https?$/ }).max(300).optional(),
+);
+const optionalText = (max: number) =>
+  z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    z.string().trim().max(max).optional(),
+  );
+
+const profileSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  phone: z.preprocess(
+    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    z.string().trim().regex(/^\+?[0-9 ]{7,20}$/).optional(),
+  ),
+  city: optionalText(100),
+  yearsOfExperience: z.preprocess(
+    (v) => (v === "" || v == null ? undefined : Number(v)),
+    z.number().int().min(0).max(60).optional(),
+  ),
+  linkedinUrl: optionalUrl,
+  githubUrl: optionalUrl,
+  portfolioUrl: optionalUrl,
+});
+
+export async function updateProfileAction(
+  _prev: CandidateFormState,
+  formData: FormData,
+): Promise<CandidateFormState> {
+  const { user, profile } = await requireCandidate(localeFrom(formData));
+  const parsed = profileSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) {
+    return { error: `field.${String(parsed.error.issues[0]?.path[0] ?? "name")}` };
+  }
+  const { name, ...rest } = parsed.data;
+  await db.$transaction([
+    db.user.update({ where: { id: user.id }, data: { name } }),
+    db.candidateProfile.update({
+      where: { id: profile.id },
+      data: {
+        phone: rest.phone ?? null,
+        city: rest.city ?? null,
+        yearsOfExperience: rest.yearsOfExperience ?? null,
+        linkedinUrl: rest.linkedinUrl ?? null,
+        githubUrl: rest.githubUrl ?? null,
+        portfolioUrl: rest.portfolioUrl ?? null,
+      },
+    }),
+  ]);
+  revalidatePath("/[locale]/account", "layout");
+  return { ok: true };
+}
+
+export async function uploadResumeAction(
+  _prev: CandidateFormState,
+  formData: FormData,
+): Promise<CandidateFormState> {
+  const { user, profile } = await requireCandidate(localeFrom(formData));
+  const count = await db.resume.count({ where: { profileId: profile.id } });
+  if (count >= 5) return { error: "tooManyResumes" };
+
+  const result = await saveResume(profile.id, formData.get("resume") as File);
+  if ("error" in result) return { error: result.error };
+  await logActivity({ actorId: user.id, action: "resume.uploaded", entityType: "Resume", entityId: result.id });
+  revalidatePath("/[locale]/account", "layout");
+  return { ok: true };
+}
+
+export async function deleteResumeAction(formData: FormData) {
+  const { user, profile } = await requireCandidate(localeFrom(formData));
+  const resume = await db.resume.findFirst({
+    where: { id: String(formData.get("resumeId") ?? ""), profileId: profile.id },
+    include: { applications: { where: { status: "ACTIVE" }, select: { id: true } } },
+  });
+  // السيرة المرفقة بطلب قائم تبقى حتى يُغلق الطلب
+  if (!resume || resume.applications.length > 0) return;
+
+  await deleteObjects([resume.storageKey]);
+  await db.resume.delete({ where: { id: resume.id } });
+  await logActivity({ actorId: user.id, action: "resume.deleted", entityType: "Resume", entityId: resume.id });
+  revalidatePath("/[locale]/account", "layout");
+}
+
+export async function applyAction(
+  _prev: CandidateFormState,
+  formData: FormData,
+): Promise<CandidateFormState> {
+  const locale = localeFrom(formData);
+  const { user, profile } = await requireCandidate(locale);
+  const slug = String(formData.get("slug") ?? "");
+
+  const job = await db.job.findFirst({
+    where: { slug, status: "PUBLISHED" },
+    include: {
+      questions: { orderBy: { order: "asc" } },
+      stages: { orderBy: { order: "asc" }, take: 1 },
+    },
+  });
+  const today = new Date();
+  today.setUTCHours(0, 0, 0, 0);
+  if (!job || (job.closesAt && job.closesAt < today)) return { error: "jobClosed" };
+
+  const existing = await db.application.findUnique({
+    where: { jobId_profileId: { jobId: job.id, profileId: profile.id } },
+    select: { id: true },
+  });
+  if (existing) return { error: "alreadyApplied" };
+
+  if (formData.get("consent") !== "on") return { error: "consentRequired" };
+
+  // الإجابات: نتحقق من كل سؤال ونحسب الاجتياز في الخادم
+  const answers: { questionId: string; value: string; passed: boolean | null }[] = [];
+  for (const q of job.questions) {
+    const value = String(formData.get(`q_${q.id}`) ?? "").trim();
+    if (!isValidAnswer(q, value)) return { error: "answerRequired" };
+    answers.push({ questionId: q.id, value, passed: answerPasses(q, value) });
+  }
+
+  const coverLetter = String(formData.get("coverLetter") ?? "").trim().slice(0, 3000) || null;
+
+  // السيرة: إما سيرة محفوظة للمتقدم أو ملف جديد
+  let resumeId = String(formData.get("resumeId") ?? "");
+  if (resumeId && resumeId !== "new") {
+    const own = await db.resume.findFirst({ where: { id: resumeId, profileId: profile.id }, select: { id: true } });
+    if (!own) return { error: "resumeMissing" };
+  } else {
+    const saved = await saveResume(profile.id, formData.get("resume") as File);
+    if ("error" in saved) return { error: saved.error };
+    resumeId = saved.id;
+  }
+
+  const knockedOut = job.questions.some(
+    (q, i) => q.isKnockout && answers[i]?.passed === false,
+  );
+
+  const application = await db.application.create({
+    data: {
+      jobId: job.id,
+      profileId: profile.id,
+      resumeId,
+      coverLetter,
+      source: "careers",
+      stageId: job.stages[0]?.id ?? null,
+      status: knockedOut ? "REJECTED" : "ACTIVE",
+      rejectionReason: knockedOut ? "knockout" : null,
+      answers: { create: answers },
+    },
+    select: { id: true },
+  });
+  await logActivity({
+    actorId: user.id,
+    action: knockedOut ? "application.auto_rejected" : "application.submitted",
+    entityType: "Application",
+    entityId: application.id,
+    metadata: { jobId: job.id },
+  });
+
+  return redirect({ href: `/account?applied=${application.id}`, locale });
+}
+
+export async function withdrawAction(formData: FormData) {
+  const { user, profile } = await requireCandidate(localeFrom(formData));
+  const app = await db.application.findFirst({
+    where: { id: String(formData.get("applicationId") ?? ""), profileId: profile.id, status: "ACTIVE" },
+    select: { id: true },
+  });
+  if (!app) return;
+  await db.application.update({ where: { id: app.id }, data: { status: "WITHDRAWN" } });
+  await logActivity({ actorId: user.id, action: "application.withdrawn", entityType: "Application", entityId: app.id });
+  revalidatePath("/[locale]/account", "layout");
+}
+
+export async function deleteAccountAction(
+  _prev: CandidateFormState,
+  formData: FormData,
+): Promise<CandidateFormState> {
+  const locale = localeFrom(formData);
+  const { user, profile } = await requireCandidate(locale);
+  if (String(formData.get("confirm") ?? "").trim() !== user.email) return { error: "confirmMismatch" };
+
+  const resumes = await db.resume.findMany({ where: { profileId: profile.id }, select: { storageKey: true } });
+  await deleteObjects(resumes.map((r) => r.storageKey));
+  // الحذف يتتابع على الملف والسير والطلبات والإجابات (onDelete: Cascade)
+  await db.user.delete({ where: { id: user.id } });
+  // نسجل الحدث بلا ربط بالمستخدم المحذوف وبلا بيانات شخصية
+  await logActivity({ actorId: null, action: "account.deleted", entityType: "User", entityId: user.id });
+
+  await signOut({ redirect: false });
+  return redirect({ href: "/", locale });
+}

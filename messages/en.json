@@ -97,7 +97,23 @@
     "title": "My account",
     "welcome": "Welcome, {name}",
     "applications": "My applications",
-    "noApplications": "You haven't applied to any job yet. The jobs page arrives in phase three."
+    "noApplications": "You haven't applied to any job yet.",
+    "browse": "Browse jobs",
+    "profileLink": "Profile and resumes",
+    "applied": "Your application was received.",
+    "colJob": "Job",
+    "colDate": "Applied on",
+    "colStatus": "Status",
+    "withdraw": "Withdraw",
+    "withdrawConfirm": "Withdraw",
+    "status": {
+      "ACTIVE": "Under review",
+      "REJECTED": "Not selected",
+      "WITHDRAWN": "Withdrawn",
+      "HIRED": "Hired"
+    },
+    "stage": "Stage: {stage}",
+    "knockoutNote": "Your answers don't match this job's requirements."
   },
   "Enums": {
     "JobStatus": {
@@ -222,7 +238,71 @@
     "salary": "Salary",
     "salaryRange": "{min} - {max} {currency} per month",
     "apply": "Apply now",
-    "applyNote": "Applying directly from this page arrives in the next phase. Create your account now to be ready.",
     "notFoundTitle": "This job is not available"
+  },
+  "Profile": {
+    "title": "Profile",
+    "save": "Save",
+    "saved": "Saved.",
+    "name": "Full name",
+    "phone": "Mobile number",
+    "city": "City",
+    "years": "Years of experience",
+    "linkedin": "LinkedIn URL",
+    "github": "GitHub URL",
+    "portfolio": "Portfolio URL",
+    "resumes": "Resumes",
+    "noResumes": "You haven't uploaded a resume yet.",
+    "upload": "Upload resume",
+    "uploadHint": "PDF or DOCX, up to 5 MB. You can keep up to 5 resumes.",
+    "uploaded": "Resume uploaded.",
+    "download": "Download",
+    "delete": "Delete",
+    "inUse": "Attached to an open application",
+    "deleteTitle": "Delete account",
+    "deleteBody": "Permanently deletes your account, profile, resumes and applications. This cannot be undone. Type your email to confirm.",
+    "deleteButton": "Delete my account permanently",
+    "errors": {
+      "field": {
+        "name": "Check your name.",
+        "phone": "Invalid mobile number.",
+        "city": "Check the city.",
+        "yearsOfExperience": "Years of experience must be a number between 0 and 60.",
+        "linkedinUrl": "Invalid LinkedIn URL.",
+        "githubUrl": "Invalid GitHub URL.",
+        "portfolioUrl": "Invalid portfolio URL."
+      },
+      "tooManyResumes": "You've reached the limit of 5 resumes. Delete an old one first.",
+      "resumeMissing": "Choose a resume file.",
+      "resumeTooLarge": "The file is larger than 5 MB.",
+      "resumeType": "The file must be PDF or DOCX.",
+      "confirmMismatch": "The email doesn't match your account."
+    }
+  },
+  "Apply": {
+    "title": "Apply for: {job}",
+    "resume": "Resume",
+    "useSaved": "{name}",
+    "uploadNew": "Upload a new resume",
+    "file": "Resume file (PDF or DOCX up to 5 MB)",
+    "coverLetter": "Cover letter (optional)",
+    "questions": "Job questions",
+    "yes": "Yes",
+    "no": "No",
+    "choose": "Choose",
+    "consent": "I agree that the company may use my data and resume for this recruitment only",
+    "submit": "Submit application",
+    "pending": "Submitting...",
+    "alreadyApplied": "You have already applied for this job.",
+    "viewApplications": "View my applications",
+    "errors": {
+      "jobClosed": "Applications for this job are closed.",
+      "alreadyApplied": "You have already applied for this job.",
+      "consentRequired": "You must agree to the use of your data.",
+      "answerRequired": "Answer every job question with a valid answer.",
+      "resumeMissing": "Choose a resume or upload a file.",
+      "resumeTooLarge": "The file is larger than 5 MB.",
+      "resumeType": "The file must be PDF or DOCX."
+    }
   }
 }

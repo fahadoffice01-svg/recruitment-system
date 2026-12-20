@@ -116,8 +116,7 @@ export default async function CareerDetailPage({ params }: PageProps<"/[locale]/
       ) : null}
 
       <div className="mt-10 rounded-xl border border-slate-200 p-6 dark:border-slate-800">
-        <Link href="/register" className={buttonClass}>{t("apply")}</Link>
-        <p className="mt-3 text-sm text-slate-600 dark:text-slate-400">{t("applyNote")}</p>
+        <Link href={`/careers/${job.slug}/apply`} className={buttonClass}>{t("apply")}</Link>
       </div>
     </article>
   );
