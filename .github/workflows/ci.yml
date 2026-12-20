@@ -28,6 +28,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://ci:ci@localhost:5432/recruitment?schema=public
       NEXT_TELEMETRY_DISABLED: 1
+      AUTH_SECRET: ci-only-secret-not-used-in-production
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

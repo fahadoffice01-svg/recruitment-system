@@ -5,7 +5,12 @@
   },
   "Header": {
     "brand": "نظام التوظيف",
-    "switchLocale": "English"
+    "switchLocale": "English",
+    "login": "تسجيل الدخول",
+    "register": "إنشاء حساب",
+    "logout": "تسجيل الخروج",
+    "dashboard": "لوحة التحكم",
+    "account": "حسابي"
   },
   "Home": {
     "title": "انضم إلى فريقنا",
@@ -19,5 +24,74 @@
   "NotFound": {
     "title": "الصفحة غير موجودة",
     "back": "العودة إلى الرئيسية"
+  },
+  "Auth": {
+    "loginTitle": "تسجيل الدخول",
+    "loginSubtitle": "للموظفين والمتقدمين",
+    "email": "البريد الإلكتروني",
+    "password": "كلمة المرور",
+    "name": "الاسم الكامل",
+    "submitLogin": "دخول",
+    "submitRegister": "إنشاء الحساب",
+    "registerTitle": "إنشاء حساب متقدم",
+    "registerSubtitle": "أنشئ حسابك لتتقدم على الوظائف وتتابع طلباتك.",
+    "passwordHint": "10 أحرف على الأقل",
+    "consent": "أوافق على سياسة الخصوصية وعلى استخدام بياناتي لأغراض التوظيف فقط",
+    "noAccount": "ليس لديك حساب؟",
+    "haveAccount": "لديك حساب؟",
+    "pending": "جارٍ التنفيذ...",
+    "errors": {
+      "invalidCredentials": "البريد أو كلمة المرور غير صحيحة.",
+      "tooManyAttempts": "محاولات كثيرة. حاول مجددًا بعد 15 دقيقة.",
+      "consentRequired": "يجب الموافقة على سياسة الخصوصية.",
+      "weakPassword": "كلمة المرور يجب أن تكون 10 أحرف على الأقل.",
+      "invalidInput": "تحقق من البيانات المدخلة.",
+      "registrationFailed": "تعذر إنشاء الحساب. إن كان لديك حساب فسجّل الدخول.",
+      "emailTaken": "هذا البريد مستخدم."
+    }
+  },
+  "Roles": {
+    "ADMIN": "مدير النظام",
+    "HR_MANAGER": "مدير التوظيف",
+    "RECRUITER": "أخصائي توظيف",
+    "INTERVIEWER": "مقيِّم",
+    "CANDIDATE": "متقدم"
+  },
+  "Dashboard": {
+    "nav": {
+      "overview": "نظرة عامة",
+      "users": "المستخدمون"
+    },
+    "welcome": "مرحبًا {name}",
+    "roleLabel": "دورك: {role}",
+    "overviewBody": "الوظائف والمرشحون والمقابلات تصل في المراحل القادمة.",
+    "loading": "جارٍ التحميل..."
+  },
+  "Users": {
+    "title": "إدارة المستخدمين",
+    "subtitle": "حسابات فريق العمل وأدوارهم. حسابات المتقدمين تُنشأ من صفحة التسجيل.",
+    "addTitle": "إضافة موظف",
+    "role": "الدور",
+    "add": "إضافة",
+    "added": "تمت إضافة المستخدم.",
+    "colName": "الاسم",
+    "colEmail": "البريد",
+    "colRole": "الدور",
+    "colStatus": "الحالة",
+    "colActions": "إجراءات",
+    "active": "نشط",
+    "inactive": "معطّل",
+    "save": "حفظ",
+    "deactivate": "تعطيل",
+    "activate": "تفعيل",
+    "you": "أنت",
+    "staff": "فريق العمل",
+    "candidates": "عدد المتقدمين المسجلين: {count}"
+  },
+  "Account": {
+    "title": "حسابي",
+    "welcome": "مرحبًا {name}",
+    "applications": "طلباتي",
+    "noApplications": "لم تتقدم على أي وظيفة بعد. صفحة الوظائف تصل في المرحلة الثالثة."
   }
 }

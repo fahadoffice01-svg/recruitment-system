@@ -7,6 +7,9 @@ import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
 import { routing, getDirection } from "@/i18n/routing";
 import { LocaleSwitcher } from "@/components/locale-switcher";
+import { UserMenu } from "@/components/user-menu";
+import { Link } from "@/i18n/navigation";
+import { Suspense } from "react";
 import "../globals.css";
 
 const plexArabic = IBM_Plex_Sans_Arabic({
@@ -42,8 +45,15 @@ export default async function LocaleLayout({
         <NextIntlClientProvider>
           <header className="border-b border-slate-200 dark:border-slate-800">
             <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
-              <span className="text-lg font-semibold">{t("brand")}</span>
-              <LocaleSwitcher />
+              <Link href="/" className="text-lg font-semibold">
+                {t("brand")}
+              </Link>
+              <div className="flex items-center gap-2">
+                <Suspense fallback={null}>
+                  <UserMenu />
+                </Suspense>
+                <LocaleSwitcher />
+              </div>
             </div>
           </header>
           <main className="flex-1">{children}</main>
