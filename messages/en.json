@@ -65,11 +65,13 @@
       "overview": "Overview",
       "users": "Users",
       "jobs": "Jobs",
-      "departments": "Departments"
+      "departments": "Departments",
+      "candidates": "Candidates",
+      "interviews": "Interviews"
     },
     "welcome": "Welcome, {name}",
     "roleLabel": "Your role: {role}",
-    "overviewBody": "Jobs, candidates and interviews arrive in the next phases.",
+    "overviewBody": "Manage jobs, candidates and interviews from the menu above. Reports arrive in the next phase.",
     "loading": "Loading..."
   },
   "Users": {
@@ -113,7 +115,25 @@
       "HIRED": "Hired"
     },
     "stage": "Stage: {stage}",
-    "knockoutNote": "Your answers don't match this job's requirements."
+    "knockoutNote": "Your answers don't match this job's requirements.",
+    "confirmInterview": "Confirm attendance",
+    "addToCalendar": "Add to calendar",
+    "requestReschedule": "Request another time",
+    "reschedulePlaceholder": "Tell us why and which times suit you",
+    "sendRequest": "Send request",
+    "rescheduleSent": "Your request was sent to the hiring team.",
+    "interviewOn": "{type}: {date}",
+    "duration": "{count} minutes",
+    "meetingLink": "Meeting link",
+    "offerTitle": "You have a job offer",
+    "offerSalary": "Monthly salary: {amount} {currency}",
+    "offerStart": "Start date: {date}",
+    "acceptOffer": "Accept offer",
+    "declineOffer": "Decline offer",
+    "errors": {
+      "interviewUnavailable": "This interview can't be changed.",
+      "rescheduleNote": "Write the reason in 3 to 500 characters."
+    }
   },
   "Enums": {
     "JobStatus": {
@@ -138,6 +158,38 @@
       "NUMBER": "Number",
       "SHORT_TEXT": "Short text",
       "SINGLE_CHOICE": "Single choice"
+    },
+    "ApplicationStatus": {
+      "ACTIVE": "Active",
+      "REJECTED": "Rejected",
+      "WITHDRAWN": "Withdrawn",
+      "HIRED": "Hired"
+    },
+    "InterviewType": {
+      "PHONE": "Phone interview",
+      "TECHNICAL": "Technical interview",
+      "ONSITE": "Onsite interview",
+      "FINAL": "Final interview"
+    },
+    "InterviewStatus": {
+      "SCHEDULED": "Scheduled",
+      "CONFIRMED": "Confirmed",
+      "RESCHEDULE_REQUESTED": "Reschedule requested",
+      "COMPLETED": "Completed",
+      "CANCELLED": "Cancelled",
+      "NO_SHOW": "No show"
+    },
+    "Recommendation": {
+      "STRONG_YES": "Strong yes",
+      "YES": "Yes",
+      "NO": "No",
+      "STRONG_NO": "Strong no"
+    },
+    "OfferStatus": {
+      "DRAFT": "Draft",
+      "SENT": "Sent to candidate",
+      "ACCEPTED": "Accepted",
+      "DECLINED": "Declined"
     }
   },
   "Jobs": {
@@ -207,7 +259,8 @@
       "choiceNeedsOptions": "A choice question needs at least two options.",
       "knockoutNeedsAnswer": "A knockout question needs a required answer.",
       "notFound": "Job not found."
-    }
+    },
+    "pipeline": "Candidate pipeline"
   },
   "Departments": {
     "title": "Departments",
@@ -304,5 +357,169 @@
       "resumeTooLarge": "The file is larger than 5 MB.",
       "resumeType": "The file must be PDF or DOCX."
     }
+  },
+  "Pipeline": {
+    "title": "Candidate pipeline",
+    "closedCount": "Rejected and withdrawn ({count})",
+    "jobDetails": "Job details",
+    "interviewsCount": "{count, plural, one {# interview} other {# interviews}}",
+    "failedAnswers": "{count, plural, one {# answer not matching} other {# answers not matching}}",
+    "moveTo": "Move to",
+    "errors": {
+      "notActive": "This application is no longer active.",
+      "invalidStage": "Invalid stage.",
+      "reasonRequired": "Choose a rejection reason.",
+      "noteLength": "Write a note up to 2000 characters.",
+      "notFound": "Application not found.",
+      "interviewersRequired": "Choose at least one interviewer.",
+      "meetingUrl": "The meeting link must start with https://",
+      "placeRequired": "Enter a location or a meeting link.",
+      "invalidInput": "Check the interview details.",
+      "pastDate": "Choose a time in the future.",
+      "notAssigned": "You are not assigned to this interview.",
+      "feedbackInvalid": "Choose a rating and a recommendation.",
+      "offerLocked": "The offer was sent and can no longer be edited.",
+      "offerInvalid": "Check the salary and start date."
+    },
+    "notePlaceholder": "Internal note, not visible to the candidate",
+    "addNote": "Add note",
+    "rejectReason": "Rejection reason",
+    "choose": "Choose",
+    "reasons": {
+      "notQualified": "Qualifications don't fit",
+      "experience": "Not enough experience",
+      "salary": "Salary expectations",
+      "culture": "Team fit",
+      "positionFilled": "Position filled",
+      "other": "Other reason",
+      "knockout": "Auto-rejected by screening questions"
+    },
+    "rejectNote": "More details (optional, saved as an internal note)",
+    "reject": "Reject candidate",
+    "scheduled": "Interview scheduled.",
+    "interviewType": "Interview type",
+    "when": "Time ({tz})",
+    "duration": "Duration",
+    "minutes": "{count} min",
+    "location": "Location",
+    "meetingUrl": "Meeting link",
+    "interviewers": "Interviewers",
+    "schedule": "Schedule interview",
+    "editFeedback": "Edit your feedback",
+    "yourFeedback": "Your interview feedback",
+    "feedbackSaved": "Feedback saved.",
+    "rating": "Rating",
+    "recommendation": "Recommendation",
+    "strengths": "Strengths",
+    "weaknesses": "Areas to improve",
+    "saveFeedback": "Save feedback",
+    "salary": "Monthly salary",
+    "currency": "Currency",
+    "startDate": "Start date",
+    "saveOffer": "Save offer draft",
+    "stageLabel": "Stage: {stage}",
+    "submitted": "Applied {date}",
+    "rejectedFor": "Rejection reason: {reason}",
+    "backToPipeline": "Back to pipeline",
+    "myInterviews": "My interviews",
+    "profile": "Candidate details",
+    "email": "Email",
+    "phone": "Phone",
+    "city": "City",
+    "years": "Years of experience",
+    "portfolio": "Portfolio",
+    "downloadResume": "Download resume: {name}",
+    "noResume": "No resume attached.",
+    "coverLetter": "Cover letter",
+    "answers": "Screening answers",
+    "yes": "Yes",
+    "no": "No",
+    "knockoutFailed": "Failed (knockout)",
+    "notMatching": "Not matching",
+    "matching": "Matching",
+    "interviews": "Interviews",
+    "noInterviews": "No interviews.",
+    "meetingLink": "Meeting link",
+    "interviewersList": "Interviewers: {names}",
+    "rescheduleNote": "Candidate asked to reschedule: {note}",
+    "addToCalendar": "Add to calendar",
+    "interviewActions": {
+      "complete": "Mark completed",
+      "noShow": "No show",
+      "cancel": "Cancel"
+    },
+    "strengthsLabel": "Strengths: {text}",
+    "weaknessesLabel": "Areas to improve: {text}",
+    "scheduleTitle": "Schedule a new interview",
+    "decision": "Decision",
+    "rateN": "Rate {n} of 5",
+    "reopen": "Return to pipeline",
+    "offer": "Job offer",
+    "startsOn": "Starts {date}",
+    "sendOffer": "Approve and send offer",
+    "offerNeedsApproval": "The offer is waiting for HR manager approval.",
+    "tags": "Tags",
+    "removeTag": "Remove tag {tag}",
+    "tagPlaceholder": "New tag",
+    "add": "Add",
+    "notes": "Internal notes",
+    "delete": "Delete",
+    "activity": "Activity",
+    "system": "System",
+    "events": {
+      "application": {
+        "submitted": "applied",
+        "auto_rejected": "auto-rejected by screening",
+        "stage_changed": "moved stage",
+        "hired": "hired",
+        "rejected": "rejected the application",
+        "reopened": "returned it to the pipeline",
+        "rated": "rated the candidate",
+        "tagged": "added a tag",
+        "withdrawn": "withdrew"
+      },
+      "interview": {
+        "scheduled": "scheduled an interview",
+        "complete": "completed the interview",
+        "cancel": "cancelled the interview",
+        "noShow": "marked no show",
+        "feedback": "submitted feedback",
+        "confirmed": "confirmed the interview",
+        "reschedule_requested": "asked to reschedule"
+      },
+      "offer": {
+        "saved": "prepared the offer",
+        "sent": "approved and sent the offer",
+        "accepted": "accepted the offer",
+        "declined": "declined the offer"
+      }
+    },
+    "candidatesTitle": "Candidates",
+    "searchPlaceholder": "Search by name, email or a word in the resume",
+    "filterJob": "Job",
+    "allJobs": "All jobs",
+    "filterStatus": "Status",
+    "allStatuses": "All statuses",
+    "filterTag": "Tag",
+    "allTags": "All tags",
+    "filterRating": "Rating",
+    "anyRating": "Any rating",
+    "ratingAtLeast": "{n}+ stars",
+    "search": "Search",
+    "resultsCount": "{count, plural, one {# result} other {# results}}",
+    "noResults": "No matching results.",
+    "colCandidate": "Candidate",
+    "colJob": "Job",
+    "colStage": "Stage",
+    "colDate": "Applied",
+    "yearsShort": "{n} yrs experience",
+    "pagination": "Pages",
+    "prev": "Previous",
+    "next": "Next",
+    "pageOf": "Page {page} of {pages}",
+    "interviewsTitle": "Interviews",
+    "upcoming": "Upcoming",
+    "past": "Past",
+    "feedbackDue": "Feedback due"
   }
 }

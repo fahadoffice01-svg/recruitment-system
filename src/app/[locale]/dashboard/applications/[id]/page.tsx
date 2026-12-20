@@ -1,0 +1,388 @@
+import { notFound, redirect as nextRedirect } from "next/navigation";
+import { getFormatter, getTranslations } from "next-intl/server";
+import { locale as rootLocale } from "next/root-params";
+import {
+  addTagAction,
+  deleteNoteAction,
+  interviewStatusAction,
+  rateAction,
+  removeTagAction,
+  reopenApplicationAction,
+  sendOfferAction,
+} from "@/actions/pipeline";
+import { db } from "@/lib/db";
+import { requireRole } from "@/lib/dal";
+import { APP_TIMEZONE, REJECTION_REASONS, applicationAccess, utcToZonedLocal } from "@/lib/pipeline";
+import { STAFF_ROLES, canApproveJobs } from "@/lib/roles";
+import { Link } from "@/i18n/navigation";
+import { inputClass, secondaryButtonClass } from "@/components/ui";
+import { Section, StatusBadge } from "@/components/ui-extra";
+import { FeedbackForm, NoteForm, OfferForm, RejectForm, ScheduleInterviewForm } from "@/components/pipeline/forms";
+
+const APP_STATUS_STYLE: Record<string, string> = {
+  ACTIVE: "PENDING_APPROVAL",
+  REJECTED: "CLOSED",
+  WITHDRAWN: "DRAFT",
+  HIRED: "PUBLISHED",
+};
+
+const OPEN_INTERVIEW = ["SCHEDULED", "CONFIRMED", "RESCHEDULE_REQUESTED"];
+
+export default async function ApplicationPage({ params }: PageProps<"/[locale]/dashboard/applications/[id]">) {
+  const locale = await rootLocale();
+  const user = await requireRole(locale, STAFF_ROLES);
+  const { id } = await params;
+  const access = await applicationAccess(user, id);
+  if (!access) nextRedirect(`/${locale}/dashboard`);
+  const full = access === "full";
+
+  const [t, tEnums, tRoles, format, app] = await Promise.all([
+    getTranslations("Pipeline"),
+    getTranslations("Enums"),
+    getTranslations("Roles"),
+    getFormatter(),
+    db.application.findUnique({
+      where: { id },
+      include: {
+        job: { select: { id: true, titleAr: true, titleEn: true } },
+        stage: { select: { nameAr: true, nameEn: true } },
+        resume: { select: { id: true, fileName: true } },
+        profile: { include: { user: { select: { name: true, email: true } } } },
+        answers: { include: { question: { select: { textAr: true, textEn: true, isKnockout: true, order: true } } } },
+        interviews: {
+          orderBy: { scheduledAt: "asc" },
+          include: {
+            interviewers: { include: { user: { select: { id: true, name: true, email: true } } } },
+            feedbacks: { include: { interviewer: { select: { id: true, name: true, email: true } } } },
+          },
+        },
+        notes: { orderBy: { createdAt: "desc" }, include: { author: { select: { id: true, name: true, email: true } } } },
+        tags: { include: { tag: true } },
+        offer: true,
+      },
+    }),
+  ]);
+  if (!app) notFound();
+
+  const [staff, activity] = full
+    ? await Promise.all([
+        db.user.findMany({
+          where: { isActive: true, role: { in: [...STAFF_ROLES] } },
+          orderBy: { name: "asc" },
+          select: { id: true, name: true, email: true, role: true },
+        }),
+        db.activityLog.findMany({
+          where: {
+            OR: [
+              { entityType: "Application", entityId: app.id },
+              { entityType: "Interview", entityId: { in: app.interviews.map((i) => i.id) } },
+            ],
+          },
+          orderBy: { createdAt: "desc" },
+          take: 30,
+          include: { actor: { select: { name: true, email: true } } },
+        }),
+      ])
+    : [[], []];
+
+  const ar = locale === "ar";
+  const who = (u: { name: string | null; email: string }) => u.name ?? u.email;
+  const dt = (d: Date) => format.dateTime(d, { dateStyle: "medium", timeStyle: "short" });
+  const p = app.profile;
+  const answers = [...app.answers].sort((a, b) => a.question.order - b.question.order);
+  // المقيّم يرى مقابلاته فقط
+  const interviews = full ? app.interviews : app.interviews.filter((i) => i.interviewers.some((x) => x.userId === user.id));
+  const isActive = app.status === "ACTIVE";
+  const hidden = (name: string, value: string) => (
+    <>
+      <input type="hidden" name="locale" value={locale} />
+      <input type="hidden" name={name} value={value} />
+    </>
+  );
+
+  return (
+    <div className="mx-auto max-w-6xl space-y-6 px-6 py-10">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-1">
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-3xl font-bold" dir="auto">{who(p.user)}</h1>
+            <StatusBadge status={APP_STATUS_STYLE[app.status]} label={tEnums(`ApplicationStatus.${app.status}`)} />
+          </div>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            {ar ? app.job.titleAr : app.job.titleEn}
+            {app.stage ? ` · ${t("stageLabel", { stage: ar ? app.stage.nameAr : app.stage.nameEn })}` : ""}
+            {` · ${t("submitted", { date: dt(app.submittedAt) })}`}
+          </p>
+          {full && app.status === "REJECTED" && app.rejectionReason ? (
+            <p className="text-sm text-red-700 dark:text-red-400">
+              {t("rejectedFor", { reason: app.rejectionReason === "knockout" ? t("reasons.knockout") : t(`reasons.${app.rejectionReason}`) })}
+            </p>
+          ) : null}
+        </div>
+        {full ? (
+          <Link href={`/dashboard/jobs/${app.job.id}/pipeline`} className={secondaryButtonClass}>{t("backToPipeline")}</Link>
+        ) : (
+          <Link href="/dashboard/interviews" className={secondaryButtonClass}>{t("myInterviews")}</Link>
+        )}
+      </div>
+
+      <div className="grid gap-6 lg:grid-cols-3">
+        <div className="space-y-6 lg:col-span-2">
+          <Section title={t("profile")}>
+            <dl className="grid gap-3 text-sm sm:grid-cols-2">
+              {full ? <Item label={t("email")} value={p.user.email} ltr /> : null}
+              {full ? <Item label={t("phone")} value={p.phone} ltr /> : null}
+              <Item label={t("city")} value={p.city} />
+              <Item label={t("years")} value={p.yearsOfExperience?.toString()} />
+              <Item label="LinkedIn" value={p.linkedinUrl} link />
+              <Item label="GitHub" value={p.githubUrl} link />
+              <Item label={t("portfolio")} value={p.portfolioUrl} link />
+            </dl>
+            {app.resume ? (
+              <a href={`/api/resumes/${app.resume.id}`} className={secondaryButtonClass}>
+                {t("downloadResume", { name: app.resume.fileName })}
+              </a>
+            ) : (
+              <p className="text-sm text-slate-500">{t("noResume")}</p>
+            )}
+            {app.coverLetter ? (
+              <div className="space-y-1">
+                <h3 className="text-sm font-medium">{t("coverLetter")}</h3>
+                <p className="whitespace-pre-line text-sm text-slate-700 dark:text-slate-300" dir="auto">{app.coverLetter}</p>
+              </div>
+            ) : null}
+          </Section>
+
+          {answers.length ? (
+            <Section title={t("answers")}>
+              <ul className="space-y-2 text-sm">
+                {answers.map((a) => (
+                  <li key={a.id} className="flex flex-wrap items-baseline justify-between gap-2">
+                    <span>{ar ? a.question.textAr : a.question.textEn}</span>
+                    <span className="flex items-center gap-2">
+                      <span className="font-medium" dir="auto">{a.value === "yes" ? t("yes") : a.value === "no" ? t("no") : a.value}</span>
+                      {a.passed === false ? (
+                        <span className="rounded bg-red-50 px-1.5 text-xs text-red-700 dark:bg-red-950 dark:text-red-300">
+                          {a.question.isKnockout ? t("knockoutFailed") : t("notMatching")}
+                        </span>
+                      ) : a.passed ? (
+                        <span className="rounded bg-green-50 px-1.5 text-xs text-green-700 dark:bg-green-950 dark:text-green-300">{t("matching")}</span>
+                      ) : null}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          ) : null}
+
+          <Section title={t("interviews")}>
+            {interviews.length === 0 ? <p className="text-sm text-slate-500">{t("noInterviews")}</p> : null}
+            <ul className="space-y-4">
+              {interviews.map((iv) => {
+                const mine = iv.feedbacks.find((f) => f.interviewerId === user.id);
+                const assigned = iv.interviewers.some((x) => x.userId === user.id);
+                const open = OPEN_INTERVIEW.includes(iv.status);
+                return (
+                  <li key={iv.id} data-interview={iv.id} className="space-y-3 rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <p className="font-medium">
+                        {tEnums(`InterviewType.${iv.type}`)} · {dt(iv.scheduledAt)} · {t("minutes", { count: iv.durationMinutes })}
+                      </p>
+                      <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs dark:bg-slate-800">{tEnums(`InterviewStatus.${iv.status}`)}</span>
+                    </div>
+                    <p className="text-sm text-slate-600 dark:text-slate-400">
+                      {iv.location ? <span dir="auto">{iv.location}</span> : null}
+                      {iv.location && iv.meetingUrl ? " · " : null}
+                      {iv.meetingUrl ? <a href={iv.meetingUrl} className="underline" dir="ltr" rel="noreferrer noopener" target="_blank">{t("meetingLink")}</a> : null}
+                    </p>
+                    <p className="text-sm">{t("interviewersList", { names: iv.interviewers.map((x) => who(x.user)).join("، ") })}</p>
+                    {iv.status === "RESCHEDULE_REQUESTED" && iv.candidateNote ? (
+                      <p className="rounded bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-300" dir="auto">
+                        {t("rescheduleNote", { note: iv.candidateNote })}
+                      </p>
+                    ) : null}
+                    <div className="flex flex-wrap gap-2">
+                      <a href={`/api/interviews/${iv.id}/ics`} className={secondaryButtonClass}>{t("addToCalendar")}</a>
+                      {full && open
+                        ? (["complete", "noShow", "cancel"] as const).map((tr) => (
+                            <form key={tr} action={interviewStatusAction}>
+                              {hidden("interviewId", iv.id)}
+                              <input type="hidden" name="transition" value={tr} />
+                              <button type="submit" className={secondaryButtonClass}>{t(`interviewActions.${tr}`)}</button>
+                            </form>
+                          ))
+                        : null}
+                    </div>
+                    {full && iv.feedbacks.length ? (
+                      <ul className="space-y-2">
+                        {iv.feedbacks.map((f) => (
+                          <li key={f.id} className="rounded bg-slate-50 p-3 text-sm dark:bg-slate-900">
+                            <p className="font-medium">
+                              {who(f.interviewer)} · {"★".repeat(f.rating)} · {tEnums(`Recommendation.${f.recommendation}`)}
+                            </p>
+                            {f.strengths ? <p dir="auto">{t("strengthsLabel", { text: f.strengths })}</p> : null}
+                            {f.weaknesses ? <p dir="auto">{t("weaknessesLabel", { text: f.weaknesses })}</p> : null}
+                          </li>
+                        ))}
+                      </ul>
+                    ) : null}
+                    {assigned && iv.status !== "CANCELLED" ? (
+                      <FeedbackForm
+                        locale={locale}
+                        interviewId={iv.id}
+                        existing={mine ? { rating: mine.rating, recommendation: mine.recommendation, strengths: mine.strengths, weaknesses: mine.weaknesses } : undefined}
+                      />
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+            {full && isActive ? (
+              <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+                <h3 className="text-sm font-semibold">{t("scheduleTitle")}</h3>
+                <ScheduleInterviewForm
+                  locale={locale}
+                  applicationId={app.id}
+                  staff={staff.map((s) => ({ id: s.id, name: `${who(s)} (${tRoles(s.role)})` }))}
+                  minLocal={utcToZonedLocal(new Date())}
+                  timeZone={APP_TIMEZONE}
+                />
+              </div>
+            ) : null}
+          </Section>
+        </div>
+
+        {full ? (
+          <div className="space-y-6">
+            <Section title={t("decision")}>
+              <form action={rateAction} className="space-y-2">
+                {hidden("applicationId", app.id)}
+                <p className="text-sm font-medium">{t("rating")}</p>
+                <div className="flex gap-1" role="group" aria-label={t("rating")}>
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <button
+                      key={n}
+                      type="submit"
+                      name="rating"
+                      value={n}
+                      aria-label={t("rateN", { n })}
+                      aria-pressed={app.rating === n}
+                      className={`text-2xl leading-none ${app.rating && n <= app.rating ? "text-amber-500" : "text-slate-300 dark:text-slate-700"}`}
+                    >
+                      ★
+                    </button>
+                  ))}
+                </div>
+              </form>
+              {isActive ? (
+                <RejectForm locale={locale} applicationId={app.id} reasons={REJECTION_REASONS} />
+              ) : app.status === "REJECTED" ? (
+                <form action={reopenApplicationAction}>
+                  {hidden("applicationId", app.id)}
+                  <button type="submit" className={secondaryButtonClass}>{t("reopen")}</button>
+                </form>
+              ) : null}
+            </Section>
+
+            <Section title={t("offer")}>
+              {app.offer ? (
+                <div className="space-y-1 text-sm">
+                  <p>
+                    <span className="font-medium">{format.number(app.offer.salary)} {app.offer.currency}</span>
+                    {app.offer.startDate ? ` · ${t("startsOn", { date: format.dateTime(app.offer.startDate, { dateStyle: "medium", timeZone: "UTC" }) })}` : ""}
+                  </p>
+                  <p className="text-slate-600 dark:text-slate-400">{tEnums(`OfferStatus.${app.offer.status}`)}</p>
+                </div>
+              ) : null}
+              {isActive && (!app.offer || app.offer.status === "DRAFT" || app.offer.status === "DECLINED") ? (
+                <OfferForm
+                  locale={locale}
+                  applicationId={app.id}
+                  existing={app.offer ? { salary: app.offer.salary, currency: app.offer.currency, startDate: app.offer.startDate?.toISOString().slice(0, 10) ?? "" } : undefined}
+                />
+              ) : null}
+              {isActive && app.offer?.status === "DRAFT" ? (
+                canApproveJobs(user.role) ? (
+                  <form action={sendOfferAction}>
+                    {hidden("applicationId", app.id)}
+                    <button type="submit" className={secondaryButtonClass}>{t("sendOffer")}</button>
+                  </form>
+                ) : (
+                  <p className="text-sm text-slate-500">{t("offerNeedsApproval")}</p>
+                )
+              ) : null}
+            </Section>
+
+            <Section title={t("tags")}>
+              <div className="flex flex-wrap gap-2">
+                {app.tags.map(({ tag }) => (
+                  <form key={tag.id} action={removeTagAction} className="flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs dark:bg-slate-800">
+                    {hidden("applicationId", app.id)}
+                    <input type="hidden" name="tagId" value={tag.id} />
+                    <span dir="auto">{tag.name}</span>
+                    <button type="submit" aria-label={t("removeTag", { tag: tag.name })} className="text-slate-500 hover:text-red-600">×</button>
+                  </form>
+                ))}
+              </div>
+              <form action={addTagAction} className="flex gap-2">
+                {hidden("applicationId", app.id)}
+                <input name="tag" required maxLength={40} placeholder={t("tagPlaceholder")} aria-label={t("tagPlaceholder")} className={inputClass} />
+                <button type="submit" className={secondaryButtonClass}>{t("add")}</button>
+              </form>
+            </Section>
+
+            <Section title={t("notes")}>
+              <NoteForm locale={locale} applicationId={app.id} />
+              <ul className="space-y-3">
+                {app.notes.map((n) => (
+                  <li key={n.id} className="space-y-1 text-sm">
+                    <p className="whitespace-pre-line" dir="auto">{n.body}</p>
+                    <p className="flex items-center gap-2 text-xs text-slate-500">
+                      {who(n.author)} · {dt(n.createdAt)}
+                      {n.authorId === user.id ? (
+                        <form action={deleteNoteAction}>
+                          {hidden("noteId", n.id)}
+                          <button type="submit" className="underline hover:text-red-600">{t("delete")}</button>
+                        </form>
+                      ) : null}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </Section>
+
+            <Section title={t("activity")}>
+              <ul className="space-y-2 text-xs text-slate-600 dark:text-slate-400">
+                {activity.map((a) => (
+                  <li key={a.id}>
+                    <span className="font-medium text-slate-800 dark:text-slate-200">{a.actor ? who(a.actor) : t("system")}</span>
+                    {" · "}
+                    {t.has(`events.${a.action}`) ? t(`events.${a.action}`) : a.action}
+                    {" · "}
+                    {dt(a.createdAt)}
+                  </li>
+                ))}
+              </ul>
+            </Section>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function Item({ label, value, ltr, link }: { label: string; value?: string | null; ltr?: boolean; link?: boolean }) {
+  if (!value) return null;
+  return (
+    <div>
+      <dt className="text-xs text-slate-500">{label}</dt>
+      <dd dir={ltr || link ? "ltr" : "auto"} className="text-start">
+        {link ? (
+          <a href={value} className="break-all underline" rel="noreferrer noopener" target="_blank">{value}</a>
+        ) : (
+          value
+        )}
+      </dd>
+    </div>
+  );
+}

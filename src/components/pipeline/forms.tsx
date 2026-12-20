@@ -1,0 +1,237 @@
+"use client";
+
+import { startTransition, useActionState, useEffect, useRef, type FormEvent } from "react";
+import { useTranslations } from "next-intl";
+import {
+  addNoteAction,
+  rejectAction,
+  saveOfferAction,
+  scheduleInterviewAction,
+  submitFeedbackAction,
+  type PipelineState,
+} from "@/actions/pipeline";
+import { FormError, buttonClass, inputClass } from "@/components/ui";
+
+type Action = (prev: PipelineState, formData: FormData) => Promise<PipelineState>;
+
+/**
+ * نموذج يعرض الخطأ برسالة مترجمة. الإرسال يدوي حتى لا تُمسح الحقول عند الخطأ،
+ * ويُفرَّغ النموذج بعد النجاح عند الطلب.
+ */
+function useForm(action: Action, resetOnOk = false) {
+  const [state, dispatch, pending] = useActionState(action, undefined);
+  const ref = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (resetOnOk && state?.ok) ref.current?.reset();
+  }, [state, resetOnOk]);
+  const onSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const formData = new FormData(event.currentTarget);
+    startTransition(() => dispatch(formData));
+  };
+  return { state, onSubmit, pending, ref };
+}
+
+function Hidden({ locale, name, value }: { locale: string; name: string; value: string }) {
+  return (
+    <>
+      <input type="hidden" name="locale" value={locale} />
+      <input type="hidden" name={name} value={value} />
+    </>
+  );
+}
+
+export function NoteForm({ locale, applicationId }: { locale: string; applicationId: string }) {
+  const t = useTranslations("Pipeline");
+  const { state, onSubmit, pending, ref } = useForm(addNoteAction, true);
+  return (
+    <form ref={ref} onSubmit={onSubmit} className="space-y-2">
+      <Hidden locale={locale} name="applicationId" value={applicationId} />
+      <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
+      <textarea name="body" required maxLength={2000} rows={3} className={inputClass} aria-label={t("notePlaceholder")} placeholder={t("notePlaceholder")} />
+      <button type="submit" disabled={pending} className={buttonClass}>{t("addNote")}</button>
+    </form>
+  );
+}
+
+export function RejectForm({ locale, applicationId, reasons }: { locale: string; applicationId: string; reasons: readonly string[] }) {
+  const t = useTranslations("Pipeline");
+  const { state, onSubmit, pending, ref } = useForm(rejectAction);
+  return (
+    <form ref={ref} onSubmit={onSubmit} className="space-y-2">
+      <Hidden locale={locale} name="applicationId" value={applicationId} />
+      <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
+      <label className="block space-y-1 text-sm">
+        <span className="font-medium">{t("rejectReason")}</span>
+        <select name="reason" required defaultValue="" className={inputClass}>
+          <option value="" disabled>{t("choose")}</option>
+          {reasons.map((r) => (
+            <option key={r} value={r}>{t(`reasons.${r}`)}</option>
+          ))}
+        </select>
+      </label>
+      <textarea name="note" maxLength={2000} rows={2} className={inputClass} aria-label={t("rejectNote")} placeholder={t("rejectNote")} />
+      <button type="submit" disabled={pending} className="inline-flex items-center justify-center rounded-md bg-red-700 px-4 py-2 text-sm font-medium text-white hover:bg-red-600 disabled:opacity-60">
+        {t("reject")}
+      </button>
+    </form>
+  );
+}
+
+export function ScheduleInterviewForm({
+  locale,
+  applicationId,
+  staff,
+  minLocal,
+  timeZone,
+}: {
+  locale: string;
+  applicationId: string;
+  staff: { id: string; name: string }[];
+  minLocal: string;
+  timeZone: string;
+}) {
+  const t = useTranslations("Pipeline");
+  const tEnums = useTranslations("Enums");
+  const { state, onSubmit, pending, ref } = useForm(scheduleInterviewAction, true);
+  return (
+    <form ref={ref} onSubmit={onSubmit} className="space-y-3">
+      <Hidden locale={locale} name="applicationId" value={applicationId} />
+      <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
+      {state?.ok ? <p role="status" className="text-sm text-green-700 dark:text-green-400">{t("scheduled")}</p> : null}
+      <div className="grid gap-3 sm:grid-cols-3">
+        <label className="block space-y-1 text-sm">
+          <span className="font-medium">{t("interviewType")}</span>
+          <select name="type" className={inputClass} defaultValue="PHONE">
+            {(["PHONE", "TECHNICAL", "ONSITE", "FINAL"] as const).map((v) => (
+              <option key={v} value={v}>{tEnums(`InterviewType.${v}`)}</option>
+            ))}
+          </select>
+        </label>
+        <label className="block space-y-1 text-sm">
+          <span className="font-medium">{t("when", { tz: timeZone })}</span>
+          <input type="datetime-local" name="scheduledAt" required min={minLocal} className={inputClass} dir="ltr" />
+        </label>
+        <label className="block space-y-1 text-sm">
+          <span className="font-medium">{t("duration")}</span>
+          <select name="durationMinutes" className={inputClass} defaultValue="60">
+            {[30, 45, 60, 90, 120].map((m) => (
+              <option key={m} value={m}>{t("minutes", { count: m })}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block space-y-1 text-sm">
+          <span className="font-medium">{t("location")}</span>
+          <input name="location" maxLength={200} className={inputClass} />
+        </label>
+        <label className="block space-y-1 text-sm">
+          <span className="font-medium">{t("meetingUrl")}</span>
+          <input name="meetingUrl" type="url" maxLength={500} placeholder="https://" className={inputClass} dir="ltr" />
+        </label>
+      </div>
+      <fieldset className="space-y-1 text-sm">
+        <legend className="font-medium">{t("interviewers")}</legend>
+        <div className="flex flex-wrap gap-x-4 gap-y-1">
+          {staff.map((s) => (
+            <label key={s.id} className="flex items-center gap-2">
+              <input type="checkbox" name="interviewerIds" value={s.id} />
+              <span dir="auto">{s.name}</span>
+            </label>
+          ))}
+        </div>
+      </fieldset>
+      <button type="submit" disabled={pending} className={buttonClass}>{t("schedule")}</button>
+    </form>
+  );
+}
+
+export function FeedbackForm({
+  locale,
+  interviewId,
+  existing,
+}: {
+  locale: string;
+  interviewId: string;
+  existing?: { rating: number; recommendation: string; strengths: string | null; weaknesses: string | null };
+}) {
+  const t = useTranslations("Pipeline");
+  const tEnums = useTranslations("Enums");
+  const { state, onSubmit, pending, ref } = useForm(submitFeedbackAction);
+  return (
+    <form ref={ref} onSubmit={onSubmit} className="space-y-3 rounded-lg bg-slate-50 p-4 dark:bg-slate-900">
+      <Hidden locale={locale} name="interviewId" value={interviewId} />
+      <p className="text-sm font-medium">{existing ? t("editFeedback") : t("yourFeedback")}</p>
+      <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
+      {state?.ok ? <p role="status" className="text-sm text-green-700 dark:text-green-400">{t("feedbackSaved")}</p> : null}
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="block space-y-1 text-sm">
+          <span className="font-medium">{t("rating")}</span>
+          <select name="rating" required defaultValue={existing?.rating ?? ""} className={inputClass}>
+            <option value="" disabled>{t("choose")}</option>
+            {[5, 4, 3, 2, 1].map((n) => (
+              <option key={n} value={n}>{`${n} ${"★".repeat(n)}`}</option>
+            ))}
+          </select>
+        </label>
+        <label className="block space-y-1 text-sm">
+          <span className="font-medium">{t("recommendation")}</span>
+          <select name="recommendation" required defaultValue={existing?.recommendation ?? ""} className={inputClass}>
+            <option value="" disabled>{t("choose")}</option>
+            {(["STRONG_YES", "YES", "NO", "STRONG_NO"] as const).map((r) => (
+              <option key={r} value={r}>{tEnums(`Recommendation.${r}`)}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <label className="block space-y-1 text-sm">
+        <span className="font-medium">{t("strengths")}</span>
+        <textarea name="strengths" rows={2} maxLength={3000} defaultValue={existing?.strengths ?? ""} className={inputClass} />
+      </label>
+      <label className="block space-y-1 text-sm">
+        <span className="font-medium">{t("weaknesses")}</span>
+        <textarea name="weaknesses" rows={2} maxLength={3000} defaultValue={existing?.weaknesses ?? ""} className={inputClass} />
+      </label>
+      <button type="submit" disabled={pending} className={buttonClass}>{t("saveFeedback")}</button>
+    </form>
+  );
+}
+
+export function OfferForm({
+  locale,
+  applicationId,
+  existing,
+}: {
+  locale: string;
+  applicationId: string;
+  existing?: { salary: number; currency: string; startDate: string };
+}) {
+  const t = useTranslations("Pipeline");
+  const { state, onSubmit, pending, ref } = useForm(saveOfferAction);
+  return (
+    <form ref={ref} onSubmit={onSubmit} className="space-y-3">
+      <Hidden locale={locale} name="applicationId" value={applicationId} />
+      <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
+      <div className="grid grid-cols-3 gap-2">
+        <label className="col-span-2 block space-y-1 text-sm">
+          <span className="font-medium">{t("salary")}</span>
+          <input name="salary" type="number" min={1} required defaultValue={existing?.salary} className={inputClass} dir="ltr" />
+        </label>
+        <label className="block space-y-1 text-sm">
+          <span className="font-medium">{t("currency")}</span>
+          <select name="currency" defaultValue={existing?.currency ?? "SAR"} className={inputClass}>
+            {["SAR", "USD", "AED", "EUR"].map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <label className="block space-y-1 text-sm">
+        <span className="font-medium">{t("startDate")}</span>
+        <input name="startDate" type="date" defaultValue={existing?.startDate} className={inputClass} dir="ltr" />
+      </label>
+      <button type="submit" disabled={pending} className={buttonClass}>{t("saveOffer")}</button>
+    </form>
+  );
+}

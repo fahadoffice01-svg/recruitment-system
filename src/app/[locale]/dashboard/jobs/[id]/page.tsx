@@ -73,7 +73,10 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
               .join(" · ")}
           </p>
         </div>
-        <Link href={`/dashboard/jobs/${job.id}/edit`} className={secondaryButtonClass}>{t("edit")}</Link>
+        <div className="flex gap-2">
+          <Link href={`/dashboard/jobs/${job.id}/pipeline`} className={buttonClass}>{t("pipeline")}</Link>
+          <Link href={`/dashboard/jobs/${job.id}/edit`} className={secondaryButtonClass}>{t("edit")}</Link>
+        </div>
       </div>
 
       <Section title={t("statusActions")}>

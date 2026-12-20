@@ -11,6 +11,8 @@ export default getRequestConfig(async ({ locale }) => {
 
   return {
     locale: resolved,
+    // كل المواعيد تُعرض بتوقيت الشركة
+    timeZone: process.env.APP_TIMEZONE || "Asia/Riyadh",
     messages: (await import(`../../messages/${resolved}.json`)).default,
   };
 });

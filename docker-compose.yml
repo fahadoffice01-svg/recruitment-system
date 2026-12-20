@@ -86,6 +86,7 @@ services:
       AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in .env}
       APP_URL: ${APP_URL:-http://localhost:3000}
       COMPANY_NAME: ${COMPANY_NAME:-}
+      APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Riyadh}
     ports:
       - "3000:3000"
     depends_on:

@@ -1,0 +1,79 @@
+import { notFound } from "next/navigation";
+import { getTranslations } from "next-intl/server";
+import { locale as rootLocale } from "next/root-params";
+import { db } from "@/lib/db";
+import { requireRole } from "@/lib/dal";
+import { JOB_EDITORS } from "@/lib/roles";
+import { Link } from "@/i18n/navigation";
+import { secondaryButtonClass } from "@/components/ui";
+import { KanbanBoard, type KanbanCard } from "@/components/pipeline/kanban-board";
+
+export default async function PipelinePage({ params }: PageProps<"/[locale]/dashboard/jobs/[id]/pipeline">) {
+  const locale = await rootLocale();
+  await requireRole(locale, JOB_EDITORS);
+  const { id } = await params;
+  const [t, job] = await Promise.all([
+    getTranslations("Pipeline"),
+    db.job.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        titleAr: true,
+        titleEn: true,
+        stages: { orderBy: { order: "asc" }, select: { id: true, nameAr: true, nameEn: true, kind: true } },
+        applications: {
+          where: { status: { in: ["ACTIVE", "HIRED"] } },
+          orderBy: { submittedAt: "asc" },
+          select: {
+            id: true,
+            stageId: true,
+            status: true,
+            rating: true,
+            submittedAt: true,
+            profile: { select: { user: { select: { name: true, email: true } } } },
+            tags: { select: { tag: { select: { name: true } } } },
+            answers: { where: { passed: false }, select: { id: true } },
+            _count: { select: { interviews: true } },
+          },
+        },
+        _count: { select: { applications: { where: { status: { in: ["REJECTED", "WITHDRAWN"] } } } } },
+      },
+    }),
+  ]);
+  if (!job) notFound();
+
+  const ar = locale === "ar";
+  const cards: KanbanCard[] = job.applications.map((a) => ({
+    id: a.id,
+    stageId: a.stageId ?? job.stages[0]?.id ?? "",
+    name: a.profile.user.name ?? a.profile.user.email,
+    hired: a.status === "HIRED",
+    rating: a.rating,
+    submittedAt: a.submittedAt.toISOString(),
+    tags: a.tags.map((x) => x.tag.name),
+    failedAnswers: a.answers.length,
+    interviews: a._count.interviews,
+  }));
+
+  return (
+    <div className="space-y-6 px-6 py-10">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4">
+        <div>
+          <p className="text-sm text-slate-500">{t("title")}</p>
+          <h1 className="text-2xl font-bold">{ar ? job.titleAr : job.titleEn}</h1>
+        </div>
+        <div className="flex flex-wrap gap-2">
+          <Link href={`/dashboard/candidates?job=${job.id}&status=REJECTED`} className={secondaryButtonClass}>
+            {t("closedCount", { count: job._count.applications })}
+          </Link>
+          <Link href={`/dashboard/jobs/${job.id}`} className={secondaryButtonClass}>{t("jobDetails")}</Link>
+        </div>
+      </div>
+      <KanbanBoard
+        locale={locale}
+        stages={job.stages.map((s) => ({ id: s.id, name: ar ? s.nameAr : s.nameEn, kind: s.kind }))}
+        cards={cards}
+      />
+    </div>
+  );
+}
