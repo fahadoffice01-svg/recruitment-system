@@ -11,6 +11,8 @@ import { logActivity } from "@/lib/activity";
 import { getPathname, redirect } from "@/i18n/navigation";
 import { hasLocale } from "next-intl";
 import { routing } from "@/i18n/routing";
+import { headers } from "next/headers";
+import { allowHit } from "@/lib/rate-limit";
 
 export type FormState = { error?: string; redirectTo?: string } | undefined;
 
@@ -85,6 +87,10 @@ export async function registerAction(
     return { error: "invalidInput" };
   }
   const { name, email, password } = parsed.data;
+
+  // حد لإنشاء الحسابات من عنوان واحد، لمنع الإغراق الآلي
+  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  if (!allowHit(`register:${ip}`, 20, 60 * 60 * 1000)) return { error: "tooManyRegistrations" };
 
   const existing = await db.user.findUnique({ where: { email }, select: { id: true } });
   // رسالة عامة لا تكشف إن كان البريد مسجلًا

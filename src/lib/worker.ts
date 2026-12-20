@@ -1,0 +1,117 @@
+import "server-only";
+import { db } from "@/lib/db";
+import { logActivity } from "@/lib/activity";
+import { EMAIL_EVENTS, renderEmail } from "@/lib/email-templates";
+import { interviewIcs } from "@/lib/interview-ics";
+import { getTransporter, mailFrom } from "@/lib/mailer";
+import { notifyInterview } from "@/lib/notify";
+import { EMAIL_QUEUE, REMINDER_QUEUE, RETENTION_QUEUE, getBoss, type EmailJob } from "@/lib/queue";
+import { deleteObjects } from "@/lib/storage";
+
+const LINK_LABEL = { ar: "فتح النظام", en: "Open" } as const;
+
+/** إرسال رسالة واحدة: القالب من قاعدة البيانات إن عُدّل، وإلا القالب الافتراضي */
+export async function sendEmailJob(job: EmailJob) {
+  const user = await db.user.findUnique({ where: { id: job.userId }, select: { email: true, locale: true, isActive: true } });
+  // المستخدم حُذف أو عُطّل بعد إضافة الرسالة
+  if (!user || !user.isActive) return;
+  const locale = user.locale;
+  const defaults = EMAIL_EVENTS[job.event];
+  const custom = await db.emailTemplate.findUnique({ where: { event: job.event } });
+  const template = {
+    subject: (locale === "ar" ? custom?.subjectAr : custom?.subjectEn) || (locale === "ar" ? defaults.subjectAr : defaults.subjectEn),
+    body: (locale === "ar" ? custom?.bodyAr : custom?.bodyEn) || (locale === "ar" ? defaults.bodyAr : defaults.bodyEn),
+  };
+  const company = process.env.COMPANY_NAME || (locale === "ar" ? "نظام التوظيف" : "Recruitment");
+  const message = renderEmail(template, job.vars, locale, { company, linkLabel: LINK_LABEL[locale] });
+
+  const attachments = [];
+  if (job.interviewId) {
+    const result = await interviewIcs(job.interviewId, !(await isStaff(job.userId)));
+    if (result) {
+      attachments.push({
+        filename: "interview.ics",
+        content: result.ics,
+        contentType: `text/calendar; charset=utf-8; method=${result.cancelled ? "CANCEL" : "PUBLISH"}`,
+      });
+    }
+  }
+
+  await getTransporter().sendMail({ from: mailFrom(), to: user.email, subject: message.subject, text: message.text, html: message.html, attachments });
+}
+
+async function isStaff(userId: string) {
+  const u = await db.user.findUnique({ where: { id: userId }, select: { role: true } });
+  return !!u && u.role !== "CANDIDATE";
+}
+
+/** تذكير قبل 24 ساعة من المقابلة، مرة واحدة لكل مقابلة */
+export async function sendDueReminders(now = new Date()) {
+  const due = await db.interview.findMany({
+    where: {
+      reminderSentAt: null,
+      status: { in: ["SCHEDULED", "CONFIRMED"] },
+      scheduledAt: { gt: now, lte: new Date(now.getTime() + 24 * 3600 * 1000) },
+      application: { status: "ACTIVE" },
+    },
+    select: { id: true },
+  });
+  for (const { id } of due) {
+    // نعلّم المقابلة أولًا حتى لا يتكرر التذكير عند تشغيل متزامن
+    const claimed = await db.interview.updateMany({ where: { id, reminderSentAt: null }, data: { reminderSentAt: now } });
+    if (claimed.count === 1) await notifyInterview(id, "interview.reminder");
+  }
+  return due.length;
+}
+
+/**
+ * سياسة الاحتفاظ: حذف الطلبات المرفوضة والمنسحبة بعد مدة (افتراضيًا 12 شهرًا)،
+ * والسير الذاتية القديمة غير المرتبطة بأي طلب، مع ملفاتها من التخزين.
+ */
+export async function applyRetention(now = new Date()) {
+  const months = Number(process.env.RETENTION_MONTHS || 12);
+  if (!Number.isFinite(months) || months <= 0) return { applications: 0, resumes: 0 };
+  const cutoff = new Date(now);
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - months);
+
+  const apps = await db.application.deleteMany({
+    where: { status: { in: ["REJECTED", "WITHDRAWN"] }, updatedAt: { lt: cutoff } },
+  });
+  const resumes = await db.resume.findMany({
+    where: { createdAt: { lt: cutoff }, applications: { none: {} } },
+    select: { id: true, storageKey: true },
+  });
+  if (resumes.length) {
+    await deleteObjects(resumes.map((r) => r.storageKey));
+    await db.resume.deleteMany({ where: { id: { in: resumes.map((r) => r.id) } } });
+  }
+  if (apps.count || resumes.length) {
+    await logActivity({
+      actorId: null,
+      action: "retention.applied",
+      entityType: "System",
+      entityId: "retention",
+      metadata: { applications: apps.count, resumes: resumes.length, months },
+    });
+  }
+  return { applications: apps.count, resumes: resumes.length };
+}
+
+/** تشغيل العمال والمهام المجدولة داخل خادم التطبيق نفسه */
+export async function startWorker() {
+  const boss = await getBoss();
+  // رسالة واحدة لكل مهمة، حتى لا تتكرر رسائل ناجحة عند إعادة محاولة رسالة فاشلة
+  await boss.work<EmailJob>(EMAIL_QUEUE, async ([job]) => {
+    await sendEmailJob(job.data);
+  });
+  await boss.work(REMINDER_QUEUE, async () => {
+    await sendDueReminders();
+  });
+  await boss.work(RETENTION_QUEUE, async () => {
+    await applyRetention();
+  });
+  const tz = process.env.APP_TIMEZONE || "Asia/Riyadh";
+  await boss.schedule(REMINDER_QUEUE, "*/15 * * * *", null, { tz });
+  await boss.schedule(RETENTION_QUEUE, "0 3 * * *", null, { tz });
+  console.log("[worker] started");
+}

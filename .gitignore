@@ -42,3 +42,10 @@ yarn-error.log*
 next-env.d.ts
 
 /src/generated/prisma
+
+# اختبارات Playwright
+/playwright-report
+/test-results
+
+# النسخ الاحتياطية على خادم الإنتاج
+/backups

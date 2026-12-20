@@ -1,0 +1,69 @@
+# الإنتاج على خادم الشركة:
+#   docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d --build
+# يضيف HTTPS تلقائيًا (Caddy) ونسخًا احتياطيًا يوميًا، ويستخدم SMTP الشركة بدل Mailpit،
+# ولا يفتح للإنترنت إلا المنفذين 80 و443.
+
+services:
+  db:
+    ports: !reset []
+
+  storage:
+    ports: !reset []
+
+  # Mailpit للتطوير فقط
+  mailpit:
+    profiles: ["dev"]
+
+  app:
+    ports: !reset []
+    environment:
+      SMTP_HOST: ${SMTP_HOST:?set SMTP_HOST in .env}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+      APP_URL: https://${DOMAIN:?set DOMAIN in .env}
+    expose:
+      - "3000"
+
+  # HTTPS بشهادة Let's Encrypt تُجدَّد تلقائيًا
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./docker/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+      - caddyconfig:/config
+    depends_on:
+      - app
+
+  # نسخة احتياطية يومية لقاعدة البيانات والسير الذاتية، تُحفظ 14 يومًا في ./backups
+  backup:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    entrypoint: ["/bin/sh", "/docker/backup.sh"]
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-recruit}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-recruitment}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+      BACKUP_HOUR: ${BACKUP_HOUR:-2}
+      TZ: ${APP_TIMEZONE:-Asia/Riyadh}
+    volumes:
+      - ./docker/backup.sh:/docker/backup.sh:ro
+      - ./backups:/backups
+      - storagedata:/storage:ro
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  caddydata:
+  caddyconfig:

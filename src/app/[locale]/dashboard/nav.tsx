@@ -16,7 +16,11 @@ export async function DashboardNav() {
     items.push({ href: "/dashboard/candidates", label: t("candidates") });
   }
   items.push({ href: "/dashboard/interviews", label: t("interviews") });
-  if (canApproveJobs(user.role)) items.push({ href: "/dashboard/departments", label: t("departments") });
+  if (canApproveJobs(user.role)) {
+    items.push({ href: "/dashboard/reports", label: t("reports") });
+    items.push({ href: "/dashboard/departments", label: t("departments") });
+    items.push({ href: "/dashboard/settings/emails", label: t("emails") });
+  }
   if (user.role === "ADMIN") items.push({ href: "/dashboard/users", label: t("users") });
 
   return (

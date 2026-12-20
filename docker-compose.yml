@@ -21,7 +21,7 @@ services:
 
   # تخزين السير الذاتية: SeaweedFS بواجهة متوافقة مع S3، داخل خوادمكم فقط
   storage:
-    image: chrislusf/seaweedfs:latest
+    image: chrislusf/seaweedfs:4.58
     restart: unless-stopped
     entrypoint: ["/bin/sh", "/docker/storage-entrypoint.sh"]
     environment:
@@ -40,7 +40,7 @@ services:
 
   # إنشاء حاوية الملفات الخاصة (private bucket) مرة واحدة
   storage-init:
-    image: chrislusf/seaweedfs:latest
+    image: chrislusf/seaweedfs:4.58
     # ينشئ الحاوية إن لم تكن موجودة، فيمكن تشغيله أكثر من مرة
     entrypoint: ["/bin/sh", "-c", "echo 's3.bucket.list' | weed shell -master=storage:9333 | grep -qw \"$${S3_BUCKET}\" || echo \"s3.bucket.create -name $${S3_BUCKET}\" | weed shell -master=storage:9333"]
     environment:
@@ -51,7 +51,7 @@ services:
 
   # بريد وهمي للتطوير: الواجهة على http://localhost:8025
   mailpit:
-    image: axllent/mailpit:latest
+    image: axllent/mailpit:v1.35.1
     restart: unless-stopped
     ports:
       - "127.0.0.1:1025:1025"
@@ -87,6 +87,7 @@ services:
       APP_URL: ${APP_URL:-http://localhost:3000}
       COMPANY_NAME: ${COMPANY_NAME:-}
       APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Riyadh}
+      RETENTION_MONTHS: ${RETENTION_MONTHS:-12}
     ports:
       - "3000:3000"
     depends_on:

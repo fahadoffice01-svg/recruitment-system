@@ -1,0 +1,100 @@
+import { expect, type Browser, type Page } from "@playwright/test";
+
+export const ADMIN = {
+  email: process.env.ADMIN_EMAIL || "admin@example.com",
+  password: process.env.ADMIN_PASSWORD || "change-me-admin",
+};
+export const MAILPIT = process.env.E2E_MAILPIT_URL || "http://localhost:8025";
+export const stamp = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
+
+export async function newPage(browser: Browser) {
+  const ctx = await browser.newContext({ acceptDownloads: true });
+  return ctx.newPage();
+}
+
+export async function login(page: Page, email: string, password: string, locale = "ar") {
+  await page.goto(`/${locale}/login`);
+  await page.fill("input[name=email]", email);
+  await page.fill("input[name=password]", password);
+  await page.click("button[type=submit]");
+  await page.waitForURL(/\/(dashboard|account)/);
+}
+
+export async function createUser(admin: Page, name: string, email: string, password: string, role: string) {
+  await admin.goto("/ar/dashboard/users");
+  await admin.fill("input[name=name]", name);
+  await admin.fill("input[name=email]", email);
+  await admin.fill("input[name=password]", password);
+  await admin.locator("select[name=role]").first().selectOption(role);
+  await admin.click('button:has-text("إضافة")');
+  await expect(admin.getByText(email).first()).toBeVisible();
+}
+
+/** وظيفة منشورة بسؤالين: إقامة (إقصائي، الإجابة نعم) وسنوات خبرة (حد أدنى 2) */
+export async function createPublishedJob(admin: Page, id: string) {
+  await admin.goto("/ar/dashboard/jobs/new");
+  await admin.fill("input[name=titleAr]", `مهندس DevOps ${id}`);
+  await admin.fill("input[name=titleEn]", `DevOps Engineer ${id}`);
+  await admin.fill("input[name=location]", "جدة");
+  await admin.fill("textarea[name=descriptionAr]", "نبحث عن مهندس DevOps لإدارة البنية التحتية وأنظمة النشر الآلي في الشركة.");
+  await admin.fill("textarea[name=descriptionEn]", "We are looking for a DevOps engineer to run our infrastructure and CI/CD.");
+  await admin.click('button:has-text("إضافة سؤال")');
+  await admin.click('button:has-text("إضافة سؤال")');
+  const f = admin.locator("fieldset");
+  await f.nth(0).locator("input").nth(0).fill("هل تقيم في السعودية؟");
+  await f.nth(0).locator("input").nth(1).fill("Do you live in Saudi Arabia?");
+  await f.nth(0).locator("input").nth(2).fill("yes");
+  await f.nth(0).locator("input[type=checkbox]").check();
+  await f.nth(1).locator("input").nth(0).fill("كم سنة خبرتك في Kubernetes؟");
+  await f.nth(1).locator("input").nth(1).fill("Years of Kubernetes experience?");
+  await f.nth(1).locator("select").selectOption("NUMBER");
+  await f.nth(1).locator("input").nth(2).fill("2");
+  await admin.click('button:has-text("حفظ")');
+  await admin.waitForURL(/dashboard\/jobs\/(?!new)[a-z0-9]+$/);
+  const jobId = admin.url().split("/").pop()!;
+  await admin.click('button:has-text("اعتماد ونشر")');
+  const link = admin.getByText("عرض صفحة الوظيفة العامة");
+  await expect(link).toBeVisible();
+  const slug = (await link.getAttribute("href"))!.split("/careers/")[1];
+  return { jobId, slug };
+}
+
+/** تسجيل متقدم جديد من رابط التقديم ثم إرسال الطلب */
+export async function registerAndApply(
+  browser: Browser,
+  opts: { slug: string; name: string; email: string; resume: string; resident: "yes" | "no"; years: string; source?: string },
+) {
+  const page = await newPage(browser);
+  const apply = `/careers/${opts.slug}/apply${opts.source ? `?source=${opts.source}` : ""}`;
+  await page.goto(`/ar/register?next=${encodeURIComponent(apply)}`);
+  await page.fill("input[name=name]", opts.name);
+  await page.fill("input[name=email]", opts.email);
+  await page.fill("input[name=password]", "candidate-pass-1");
+  await page.check("input[name=consent]");
+  await page.click("button[type=submit]");
+  await page.waitForURL(/\/careers\/[^?]+\/apply/);
+  await page.setInputFiles("input[name=resume]", opts.resume);
+  await page.check(`input[name^="q_"][value=${opts.resident}]`);
+  await page.fill('input[type=number][name^="q_"]', opts.years);
+  await page.check("input[name=consent]");
+  await page.click('button:has-text("إرسال الطلب")');
+  await page.waitForURL(/account\?applied=/);
+  return page;
+}
+
+type MailSummary = { ID: string; Subject: string; To: { Address: string }[]; Attachments: number };
+
+/** ينتظر رسالة في Mailpit إلى عنوان معين ويطابق موضوعها */
+export async function waitForMail(page: Page, to: string, subject: RegExp, timeoutMs = 30_000): Promise<MailSummary> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const res = await page.request.get(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`);
+    if (res.ok()) {
+      const body = (await res.json()) as { messages: MailSummary[] };
+      const found = body.messages.find((m) => subject.test(m.Subject));
+      if (found) return found;
+    }
+    await page.waitForTimeout(1000);
+  }
+  throw new Error(`no mail to ${to} matching ${subject}`);
+}

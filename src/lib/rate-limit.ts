@@ -31,3 +31,19 @@ export function recordFailure(key: string, now = Date.now()): void {
 export function clearFailures(key: string): void {
   failures.delete(key);
 }
+
+const hits = new Map<string, { count: number; resetAt: number }>();
+
+/**
+ * حد عام لعدد العمليات في نافذة زمنية (مثل إنشاء الحسابات من عنوان IP واحد).
+ * يعيد false إذا تجاوز المفتاح الحد.
+ */
+export function allowHit(key: string, max: number, windowMs: number, now = Date.now()): boolean {
+  const entry = hits.get(key);
+  if (!entry || entry.resetAt <= now) {
+    hits.set(key, { count: 1, resetAt: now + windowMs });
+    return true;
+  }
+  entry.count += 1;
+  return entry.count <= max;
+}

@@ -308,6 +308,8 @@ model Interview {
   status          InterviewStatus @default(SCHEDULED)
   // ملاحظة المتقدم عند طلب تغيير الموعد
   candidateNote   String?
+  // وقت إرسال تذكير البريد قبل الموعد
+  reminderSentAt  DateTime?
   createdAt       DateTime        @default(now())
   updatedAt       DateTime        @updatedAt
 
