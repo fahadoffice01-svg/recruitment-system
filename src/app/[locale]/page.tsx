@@ -1,11 +1,12 @@
 import { getTranslations } from "next-intl/server";
+import { Link } from "@/i18n/navigation";
 
 export default async function HomePage() {
   const t = await getTranslations("Home");
 
   const cards = [
-    { title: t("careersTitle"), body: t("careersBody") },
-    { title: t("dashboardTitle"), body: t("dashboardBody") },
+    { title: t("careersTitle"), body: t("careersBody"), href: "/careers", cta: t("browseJobs") },
+    { title: t("dashboardTitle"), body: t("dashboardBody"), href: "/dashboard", cta: t("openDashboard") },
   ];
 
   return (
@@ -23,13 +24,14 @@ export default async function HomePage() {
           >
             <div className="flex items-center justify-between gap-4">
               <h2 className="text-xl font-semibold">{card.title}</h2>
-              <span className="rounded-full bg-slate-100 px-3 py-1 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                {t("comingSoon")}
-              </span>
+
             </div>
             <p className="mt-3 text-slate-600 dark:text-slate-400">
               {card.body}
             </p>
+            <Link href={card.href} className="mt-4 inline-block text-sm font-medium underline">
+              {card.cta}
+            </Link>
           </section>
         ))}
       </div>

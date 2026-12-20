@@ -1,0 +1,251 @@
+"use client";
+
+import { startTransition, useActionState, useState } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { saveJobAction } from "@/actions/jobs";
+import { Link } from "@/i18n/navigation";
+import { Field, FormError, buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
+import { Section, Select, TextArea } from "@/components/ui-extra";
+
+type QuestionType = "YES_NO" | "NUMBER" | "SHORT_TEXT" | "SINGLE_CHOICE";
+
+export type QuestionDraft = {
+  textAr: string;
+  textEn: string;
+  type: QuestionType;
+  options: string[];
+  requiredAnswer?: string;
+  isKnockout: boolean;
+};
+
+export type JobFormValues = {
+  id?: string;
+  titleAr: string;
+  titleEn: string;
+  descriptionAr: string;
+  descriptionEn: string;
+  requirementsAr: string;
+  requirementsEn: string;
+  location: string;
+  departmentId: string;
+  employmentType: string;
+  workplaceType: string;
+  minExperience: string;
+  salaryMin: string;
+  salaryMax: string;
+  showSalary: boolean;
+  closesAt: string;
+  questions: QuestionDraft[];
+};
+
+export const EMPTY_JOB: JobFormValues = {
+  titleAr: "",
+  titleEn: "",
+  descriptionAr: "",
+  descriptionEn: "",
+  requirementsAr: "",
+  requirementsEn: "",
+  location: "",
+  departmentId: "",
+  employmentType: "FULL_TIME",
+  workplaceType: "ONSITE",
+  minExperience: "",
+  salaryMin: "",
+  salaryMax: "",
+  showSalary: false,
+  closesAt: "",
+  questions: [],
+};
+
+const EMPLOYMENT = ["FULL_TIME", "PART_TIME", "CONTRACT", "INTERNSHIP"] as const;
+const WORKPLACE = ["ONSITE", "HYBRID", "REMOTE"] as const;
+const QUESTION_TYPES: QuestionType[] = ["YES_NO", "NUMBER", "SHORT_TEXT", "SINGLE_CHOICE"];
+
+export function JobForm({
+  initial,
+  departments,
+  questionsLocked = false,
+}: {
+  initial: JobFormValues;
+  departments: { id: string; name: string }[];
+  questionsLocked?: boolean;
+}) {
+  const t = useTranslations("Jobs");
+  const tEnums = useTranslations("Enums");
+  const locale = useLocale();
+  const [state, action, pending] = useActionState(saveJobAction, undefined);
+  const [questions, setQuestions] = useState<QuestionDraft[]>(initial.questions);
+  // نص الخيارات كما يكتبه المستخدم، ويُحوَّل إلى قائمة عند الإرسال
+  const [optionsText, setOptionsText] = useState<string[]>(
+    initial.questions.map((q) => q.options.join(", ")),
+  );
+
+  const update = (i: number, patch: Partial<QuestionDraft>) =>
+    setQuestions((qs) => qs.map((q, j) => (j === i ? { ...q, ...patch } : q)));
+
+  const payload = questions.map((q, i) => ({
+    ...q,
+    options:
+      q.type === "SINGLE_CHOICE"
+        ? (optionsText[i] ?? "").split(/[,،]/).map((o) => o.trim()).filter(Boolean)
+        : [],
+    requiredAnswer: q.requiredAnswer?.trim() || undefined,
+  }));
+
+  const fieldLabel = (field?: string) => {
+    if (!field) return "";
+    const last = field.split(".").at(-1) ?? field;
+    const map: Record<string, string> = { textAr: "questionAr", textEn: "questionEn", type: "questionType" };
+    const key = map[last] ?? last;
+    return t.has(key) ? t(key) : key;
+  };
+
+  const errorMessage = state?.error
+    ? state.error === "invalidField"
+      ? t("errors.invalidField", { field: fieldLabel(state.field) })
+      : t(`errors.${state.error}`)
+    : undefined;
+
+  return (
+    <form
+      className="space-y-6"
+      // نرسل يدويًا حتى لا يمسح React الحقول عند ظهور خطأ تحقق
+      onSubmit={(event) => {
+        event.preventDefault();
+        const formData = new FormData(event.currentTarget);
+        startTransition(() => action(formData));
+      }}
+    >
+      <input type="hidden" name="locale" value={locale} />
+      {initial.id ? <input type="hidden" name="jobId" value={initial.id} /> : null}
+      <input type="hidden" name="questions" value={JSON.stringify(payload)} />
+      <FormError message={errorMessage} />
+
+      <Section title={t("sectionBasics")}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={t("titleAr")} name="titleAr" defaultValue={initial.titleAr} required minLength={2} maxLength={150} dir="rtl" />
+          <Field label={t("titleEn")} name="titleEn" defaultValue={initial.titleEn} required minLength={2} maxLength={150} dir="ltr" />
+          <Field label={t("location")} name="location" defaultValue={initial.location} required minLength={2} maxLength={100} />
+          <Select label={t("department")} name="departmentId" defaultValue={initial.departmentId}>
+            <option value="">{t("noDepartment")}</option>
+            {departments.map((d) => (
+              <option key={d.id} value={d.id}>{d.name}</option>
+            ))}
+          </Select>
+        </div>
+      </Section>
+
+      <Section title={t("sectionDescription")}>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <TextArea label={t("descriptionAr")} name="descriptionAr" defaultValue={initial.descriptionAr} required minLength={20} maxLength={10000} dir="rtl" />
+          <TextArea label={t("descriptionEn")} name="descriptionEn" defaultValue={initial.descriptionEn} required minLength={20} maxLength={10000} dir="ltr" />
+          <TextArea label={t("requirementsAr")} name="requirementsAr" defaultValue={initial.requirementsAr} maxLength={10000} dir="rtl" />
+          <TextArea label={t("requirementsEn")} name="requirementsEn" defaultValue={initial.requirementsEn} maxLength={10000} dir="ltr" />
+        </div>
+      </Section>
+
+      <Section title={t("sectionDetails")}>
+        <div className="grid gap-4 sm:grid-cols-3">
+          <Select label={t("employmentType")} name="employmentType" defaultValue={initial.employmentType}>
+            {EMPLOYMENT.map((v) => (
+              <option key={v} value={v}>{tEnums(`EmploymentType.${v}`)}</option>
+            ))}
+          </Select>
+          <Select label={t("workplaceType")} name="workplaceType" defaultValue={initial.workplaceType}>
+            {WORKPLACE.map((v) => (
+              <option key={v} value={v}>{tEnums(`WorkplaceType.${v}`)}</option>
+            ))}
+          </Select>
+          <Field label={t("minExperience")} name="minExperience" type="number" min={0} max={50} defaultValue={initial.minExperience} />
+          <Field label={t("salaryMin")} name="salaryMin" type="number" min={0} defaultValue={initial.salaryMin} />
+          <Field label={t("salaryMax")} name="salaryMax" type="number" min={0} defaultValue={initial.salaryMax} />
+          <Field label={t("closesAt")} name="closesAt" type="date" defaultValue={initial.closesAt} />
+        </div>
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="showSalary" defaultChecked={initial.showSalary} />
+          {t("showSalary")}
+        </label>
+      </Section>
+
+      <Section title={t("sectionQuestions")}>
+        <p className="text-sm text-slate-600 dark:text-slate-400">
+          {questionsLocked ? t("questionsLocked") : t("questionsHint")}
+        </p>
+        {questions.map((q, i) => (
+          <fieldset key={i} disabled={questionsLocked} className="space-y-3 rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block space-y-1.5">
+                <span className="text-sm font-medium">{t("questionAr")}</span>
+                <input className={inputClass} dir="rtl" value={q.textAr} onChange={(e) => update(i, { textAr: e.target.value })} required />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-sm font-medium">{t("questionEn")}</span>
+                <input className={inputClass} dir="ltr" value={q.textEn} onChange={(e) => update(i, { textEn: e.target.value })} required />
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-sm font-medium">{t("questionType")}</span>
+                <select className={inputClass} value={q.type} onChange={(e) => update(i, { type: e.target.value as QuestionType })}>
+                  {QUESTION_TYPES.map((type) => (
+                    <option key={type} value={type}>{tEnums(`QuestionType.${type}`)}</option>
+                  ))}
+                </select>
+              </label>
+              <label className="block space-y-1.5">
+                <span className="text-sm font-medium">{t("requiredAnswer")}</span>
+                <input className={inputClass} value={q.requiredAnswer ?? ""} onChange={(e) => update(i, { requiredAnswer: e.target.value })} />
+                <span className="block text-xs text-slate-500">{t("requiredAnswerHint")}</span>
+              </label>
+              {q.type === "SINGLE_CHOICE" ? (
+                <label className="block space-y-1.5 sm:col-span-2">
+                  <span className="text-sm font-medium">{t("options")}</span>
+                  <input
+                    className={inputClass}
+                    value={optionsText[i] ?? ""}
+                    onChange={(e) => setOptionsText((o) => o.map((v, j) => (j === i ? e.target.value : v)))}
+                  />
+                </label>
+              ) : null}
+            </div>
+            <div className="flex items-center justify-between">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={q.isKnockout} onChange={(e) => update(i, { isKnockout: e.target.checked })} />
+                {t("knockout")}
+              </label>
+              <button
+                type="button"
+                className={secondaryButtonClass}
+                onClick={() => {
+                  setQuestions((qs) => qs.filter((_, j) => j !== i));
+                  setOptionsText((o) => o.filter((_, j) => j !== i));
+                }}
+              >
+                {t("removeQuestion")}
+              </button>
+            </div>
+          </fieldset>
+        ))}
+        {questionsLocked ? null : (
+          <button
+            type="button"
+            className={secondaryButtonClass}
+            onClick={() => {
+              setQuestions((qs) => [...qs, { textAr: "", textEn: "", type: "YES_NO", options: [], isKnockout: false }]);
+              setOptionsText((o) => [...o, ""]);
+            }}
+          >
+            {t("addQuestion")}
+          </button>
+        )}
+      </Section>
+
+      <div className="flex gap-3">
+        <button type="submit" disabled={pending} className={buttonClass}>
+          {t("save")}
+        </button>
+        <Link href={initial.id ? `/dashboard/jobs/${initial.id}` : "/dashboard/jobs"} className={secondaryButtonClass}>
+          {t("cancel")}
+        </Link>
+      </div>
+    </form>
+  );
+}

@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { getCurrentUser } from "@/lib/dal";
+import { canApproveJobs, canEditJobs } from "@/lib/roles";
 
 /** روابط لوحة التحكم حسب الدور */
 export async function DashboardNav() {
@@ -10,6 +11,8 @@ export async function DashboardNav() {
   const items: { href: string; label: string }[] = [
     { href: "/dashboard", label: t("overview") },
   ];
+  if (canEditJobs(user.role)) items.push({ href: "/dashboard/jobs", label: t("jobs") });
+  if (canApproveJobs(user.role)) items.push({ href: "/dashboard/departments", label: t("departments") });
   if (user.role === "ADMIN") items.push({ href: "/dashboard/users", label: t("users") });
 
   return (

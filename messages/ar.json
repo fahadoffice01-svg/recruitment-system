@@ -10,7 +10,8 @@
     "register": "إنشاء حساب",
     "logout": "تسجيل الخروج",
     "dashboard": "لوحة التحكم",
-    "account": "حسابي"
+    "account": "حسابي",
+    "careers": "الوظائف"
   },
   "Home": {
     "title": "انضم إلى فريقنا",
@@ -19,7 +20,9 @@
     "careersBody": "تصفّح الوظائف وقدّم طلبك، ثم تابع حالته من حسابك.",
     "dashboardTitle": "لوحة الموارد البشرية",
     "dashboardBody": "إدارة الوظائف وفرز المرشحين وجدولة المقابلات.",
-    "comingSoon": "قريبًا"
+    "comingSoon": "قريبًا",
+    "browseJobs": "تصفّح الوظائف",
+    "openDashboard": "فتح لوحة التحكم"
   },
   "NotFound": {
     "title": "الصفحة غير موجودة",
@@ -60,7 +63,9 @@
   "Dashboard": {
     "nav": {
       "overview": "نظرة عامة",
-      "users": "المستخدمون"
+      "users": "المستخدمون",
+      "jobs": "الوظائف",
+      "departments": "الأقسام"
     },
     "welcome": "مرحبًا {name}",
     "roleLabel": "دورك: {role}",
@@ -93,5 +98,131 @@
     "welcome": "مرحبًا {name}",
     "applications": "طلباتي",
     "noApplications": "لم تتقدم على أي وظيفة بعد. صفحة الوظائف تصل في المرحلة الثالثة."
+  },
+  "Enums": {
+    "JobStatus": {
+      "DRAFT": "مسودة",
+      "PENDING_APPROVAL": "بانتظار الاعتماد",
+      "PUBLISHED": "منشورة",
+      "CLOSED": "مغلقة"
+    },
+    "EmploymentType": {
+      "FULL_TIME": "دوام كامل",
+      "PART_TIME": "دوام جزئي",
+      "CONTRACT": "عقد",
+      "INTERNSHIP": "تدريب"
+    },
+    "WorkplaceType": {
+      "ONSITE": "من المكتب",
+      "HYBRID": "هجين",
+      "REMOTE": "عن بُعد"
+    },
+    "QuestionType": {
+      "YES_NO": "نعم أو لا",
+      "NUMBER": "رقم",
+      "SHORT_TEXT": "نص قصير",
+      "SINGLE_CHOICE": "اختيار من متعدد"
+    }
+  },
+  "Jobs": {
+    "title": "الوظائف",
+    "newJob": "وظيفة جديدة",
+    "editJob": "تعديل الوظيفة",
+    "all": "الكل",
+    "empty": "لا توجد وظائف بعد.",
+    "colTitle": "المسمى",
+    "colDepartment": "القسم",
+    "colStatus": "الحالة",
+    "colApplications": "الطلبات",
+    "colUpdated": "آخر تحديث",
+    "sectionBasics": "البيانات الأساسية",
+    "sectionDescription": "الوصف والمتطلبات",
+    "sectionDetails": "التفاصيل",
+    "sectionQuestions": "أسئلة الفرز",
+    "titleAr": "المسمى بالعربية",
+    "titleEn": "المسمى بالإنجليزية",
+    "descriptionAr": "الوصف بالعربية",
+    "descriptionEn": "الوصف بالإنجليزية",
+    "requirementsAr": "المتطلبات بالعربية",
+    "requirementsEn": "المتطلبات بالإنجليزية",
+    "location": "الموقع",
+    "department": "القسم",
+    "noDepartment": "بدون قسم",
+    "employmentType": "نوع الدوام",
+    "workplaceType": "مكان العمل",
+    "minExperience": "الحد الأدنى لسنوات الخبرة",
+    "salaryMin": "الراتب من",
+    "salaryMax": "الراتب إلى",
+    "showSalary": "إظهار الراتب في صفحة الوظيفة",
+    "closesAt": "آخر موعد للتقديم",
+    "save": "حفظ",
+    "cancel": "إلغاء",
+    "edit": "تعديل",
+    "questionsHint": "أسئلة تظهر للمتقدم عند التقديم. السؤال الإقصائي يرفض الطلب تلقائيًا إن لم تطابق الإجابة المطلوبة.",
+    "questionsLocked": "أسئلة الفرز مقفلة لأن الوظيفة استقبلت طلبات.",
+    "addQuestion": "إضافة سؤال",
+    "removeQuestion": "حذف",
+    "questionAr": "السؤال بالعربية",
+    "questionEn": "السؤال بالإنجليزية",
+    "questionType": "نوع الإجابة",
+    "options": "الخيارات (افصل بينها بفاصلة)",
+    "requiredAnswer": "الإجابة المطلوبة",
+    "requiredAnswerHint": "نعم أو لا: اكتب yes أو no. رقم: الحد الأدنى. اختيار: أحد الخيارات.",
+    "knockout": "سؤال إقصائي",
+    "statusActions": "حالة الوظيفة",
+    "submit": "إرسال للاعتماد",
+    "approve": "اعتماد ونشر",
+    "reject": "إعادة إلى المسودة",
+    "close": "إغلاق التقديم",
+    "reopen": "إعادة النشر",
+    "awaitingApproval": "بانتظار اعتماد مدير التوظيف.",
+    "viewPublic": "عرض صفحة الوظيفة العامة",
+    "stages": "مراحل المسار",
+    "questions": "أسئلة الفرز",
+    "noQuestions": "لا توجد أسئلة فرز.",
+    "createdBy": "أنشأها {name}",
+    "publishedAt": "نُشرت في {date}",
+    "closesOn": "يغلق التقديم في {date}",
+    "knockoutBadge": "إقصائي",
+    "requiredBadge": "المطلوب: {answer}",
+    "errors": {
+      "invalidField": "تحقق من الحقل: {field}",
+      "salaryRange": "الحد الأدنى للراتب أكبر من الحد الأعلى.",
+      "choiceNeedsOptions": "سؤال الاختيار يحتاج خيارين على الأقل.",
+      "knockoutNeedsAnswer": "السؤال الإقصائي يحتاج إجابة مطلوبة.",
+      "notFound": "الوظيفة غير موجودة."
+    }
+  },
+  "Departments": {
+    "title": "الأقسام",
+    "add": "إضافة قسم",
+    "nameAr": "الاسم بالعربية",
+    "nameEn": "الاسم بالإنجليزية",
+    "added": "تمت إضافة القسم.",
+    "empty": "لا توجد أقسام بعد.",
+    "jobsCount": "{count} وظيفة"
+  },
+  "Careers": {
+    "title": "الوظائف المتاحة",
+    "subtitle": "انضم إلى فريقنا. تصفّح الوظائف وقدّم على ما يناسبك.",
+    "search": "ابحث بالمسمى",
+    "allDepartments": "كل الأقسام",
+    "allWorkplaces": "كل أماكن العمل",
+    "allTypes": "كل أنواع الدوام",
+    "filter": "بحث",
+    "reset": "مسح",
+    "empty": "لا توجد وظائف مطابقة حاليًا.",
+    "count": "{count} وظيفة",
+    "experience": "{years}+ سنوات خبرة",
+    "posted": "نُشرت {date}",
+    "deadline": "آخر موعد {date}",
+    "back": "كل الوظائف",
+    "description": "عن الوظيفة",
+    "requirements": "المتطلبات",
+    "salary": "الراتب",
+    "salaryRange": "{min} - {max} {currency} شهريًا",
+    "apply": "قدّم الآن",
+    "applyNote": "التقديم المباشر من هذه الصفحة يتاح في المرحلة القادمة. أنشئ حسابك الآن لتكون جاهزًا.",
+    "notFoundTitle": "هذه الوظيفة غير متاحة"
   }
 }
