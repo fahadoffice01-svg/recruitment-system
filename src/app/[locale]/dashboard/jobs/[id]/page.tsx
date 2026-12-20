@@ -1,0 +1,136 @@
+import { notFound } from "next/navigation";
+import { getFormatter, getTranslations } from "next-intl/server";
+import { locale as rootLocale } from "next/root-params";
+import { changeJobStatusAction } from "@/actions/jobs";
+import { db } from "@/lib/db";
+import { requireRole } from "@/lib/dal";
+import { JOB_EDITORS, canApproveJobs } from "@/lib/roles";
+import { Link } from "@/i18n/navigation";
+import { buttonClass, secondaryButtonClass } from "@/components/ui";
+import { Section, StatusBadge } from "@/components/ui-extra";
+
+export default async function JobDetailPage({ params }: PageProps<"/[locale]/dashboard/jobs/[id]">) {
+  const locale = await rootLocale();
+  const user = await requireRole(locale, JOB_EDITORS);
+  const { id } = await params;
+  const [t, tEnums, format, job] = await Promise.all([
+    getTranslations("Jobs"),
+    getTranslations("Enums"),
+    getFormatter(),
+    db.job.findUnique({
+      where: { id },
+      include: {
+        department: true,
+        createdBy: { select: { name: true, email: true } },
+        stages: { orderBy: { order: "asc" } },
+        questions: { orderBy: { order: "asc" } },
+      },
+    }),
+  ]);
+  if (!job) notFound();
+
+  const ar = locale === "ar";
+  const approver = canApproveJobs(user.role);
+  const actions: { transition: string; label: string; primary?: boolean }[] = [];
+  if (job.status === "DRAFT") {
+    if (approver) actions.push({ transition: "approve", label: t("approve"), primary: true });
+    else actions.push({ transition: "submit", label: t("submit"), primary: true });
+  }
+  if (job.status === "PENDING_APPROVAL" && approver) {
+    actions.push({ transition: "approve", label: t("approve"), primary: true });
+    actions.push({ transition: "reject", label: t("reject") });
+  }
+  if (job.status === "PUBLISHED" && approver) actions.push({ transition: "close", label: t("close") });
+  if (job.status === "CLOSED" && approver) actions.push({ transition: "reopen", label: t("reopen") });
+
+  const date = (d: Date) => format.dateTime(d, { dateStyle: "medium" });
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-6 px-6 py-12">
+      <div className="flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-2">
+          <div className="flex items-center gap-3">
+            <h1 className="text-3xl font-bold">{ar ? job.titleAr : job.titleEn}</h1>
+            <StatusBadge status={job.status} label={tEnums(`JobStatus.${job.status}`)} />
+          </div>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            {[
+              job.department ? (ar ? job.department.nameAr : job.department.nameEn) : null,
+              job.location,
+              tEnums(`EmploymentType.${job.employmentType}`),
+              tEnums(`WorkplaceType.${job.workplaceType}`),
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+          <p className="text-xs text-slate-500">
+            {[
+              job.createdBy ? t("createdBy", { name: job.createdBy.name ?? job.createdBy.email }) : null,
+              job.publishedAt ? t("publishedAt", { date: date(job.publishedAt) }) : null,
+              job.closesAt ? t("closesOn", { date: date(job.closesAt) }) : null,
+            ]
+              .filter(Boolean)
+              .join(" · ")}
+          </p>
+        </div>
+        <Link href={`/dashboard/jobs/${job.id}/edit`} className={secondaryButtonClass}>{t("edit")}</Link>
+      </div>
+
+      <Section title={t("statusActions")}>
+        {job.status === "PENDING_APPROVAL" && !approver ? (
+          <p className="text-sm text-slate-600 dark:text-slate-400">{t("awaitingApproval")}</p>
+        ) : null}
+        <div className="flex flex-wrap gap-3">
+          {actions.map((a) => (
+            <form key={a.transition} action={changeJobStatusAction}>
+              <input type="hidden" name="locale" value={locale} />
+              <input type="hidden" name="jobId" value={job.id} />
+              <input type="hidden" name="transition" value={a.transition} />
+              <button type="submit" className={a.primary ? buttonClass : secondaryButtonClass}>{a.label}</button>
+            </form>
+          ))}
+          {job.status === "PUBLISHED" ? (
+            <Link href={`/careers/${job.slug}`} className={secondaryButtonClass}>{t("viewPublic")}</Link>
+          ) : null}
+        </div>
+      </Section>
+
+      <Section title={t("sectionDescription")}>
+        <p className="whitespace-pre-line text-slate-700 dark:text-slate-300">{ar ? job.descriptionAr : job.descriptionEn}</p>
+        {(ar ? job.requirementsAr : job.requirementsEn) ? (
+          <p className="whitespace-pre-line text-slate-700 dark:text-slate-300">{ar ? job.requirementsAr : job.requirementsEn}</p>
+        ) : null}
+      </Section>
+
+      <div className="grid gap-6 sm:grid-cols-2">
+        <Section title={t("stages")}>
+          <ol className="list-decimal space-y-1 ps-5 text-sm">
+            {job.stages.map((s) => (
+              <li key={s.id}>{ar ? s.nameAr : s.nameEn}</li>
+            ))}
+          </ol>
+        </Section>
+        <Section title={t("questions")}>
+          {job.questions.length === 0 ? (
+            <p className="text-sm text-slate-500">{t("noQuestions")}</p>
+          ) : (
+            <ul className="space-y-2 text-sm">
+              {job.questions.map((q) => (
+                <li key={q.id}>
+                  <span>{ar ? q.textAr : q.textEn}</span>
+                  <span className="ms-2 text-xs text-slate-500">{tEnums(`QuestionType.${q.type}`)}</span>
+                  {q.isKnockout ? (
+                    <span className="ms-2 rounded bg-red-50 px-1.5 text-xs text-red-700 dark:bg-red-950 dark:text-red-300">{t("knockoutBadge")}</span>
+                  ) : null}
+                  {q.requiredAnswer ? (
+                    <span className="ms-2 text-xs text-slate-500">{t("requiredBadge", { answer: q.requiredAnswer })}</span>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+      </div>
+    </div>
+  );
+}

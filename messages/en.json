@@ -10,7 +10,8 @@
     "register": "Create account",
     "logout": "Sign out",
     "dashboard": "Dashboard",
-    "account": "My account"
+    "account": "My account",
+    "careers": "Careers"
   },
   "Home": {
     "title": "Join our team",
@@ -19,7 +20,9 @@
     "careersBody": "Browse jobs, apply, and track your application from your account.",
     "dashboardTitle": "HR dashboard",
     "dashboardBody": "Manage jobs, screen candidates and schedule interviews.",
-    "comingSoon": "Coming soon"
+    "comingSoon": "Coming soon",
+    "browseJobs": "Browse jobs",
+    "openDashboard": "Open dashboard"
   },
   "NotFound": {
     "title": "Page not found",
@@ -60,7 +63,9 @@
   "Dashboard": {
     "nav": {
       "overview": "Overview",
-      "users": "Users"
+      "users": "Users",
+      "jobs": "Jobs",
+      "departments": "Departments"
     },
     "welcome": "Welcome, {name}",
     "roleLabel": "Your role: {role}",
@@ -93,5 +98,131 @@
     "welcome": "Welcome, {name}",
     "applications": "My applications",
     "noApplications": "You haven't applied to any job yet. The jobs page arrives in phase three."
+  },
+  "Enums": {
+    "JobStatus": {
+      "DRAFT": "Draft",
+      "PENDING_APPROVAL": "Pending approval",
+      "PUBLISHED": "Published",
+      "CLOSED": "Closed"
+    },
+    "EmploymentType": {
+      "FULL_TIME": "Full-time",
+      "PART_TIME": "Part-time",
+      "CONTRACT": "Contract",
+      "INTERNSHIP": "Internship"
+    },
+    "WorkplaceType": {
+      "ONSITE": "On-site",
+      "HYBRID": "Hybrid",
+      "REMOTE": "Remote"
+    },
+    "QuestionType": {
+      "YES_NO": "Yes / No",
+      "NUMBER": "Number",
+      "SHORT_TEXT": "Short text",
+      "SINGLE_CHOICE": "Single choice"
+    }
+  },
+  "Jobs": {
+    "title": "Jobs",
+    "newJob": "New job",
+    "editJob": "Edit job",
+    "all": "All",
+    "empty": "No jobs yet.",
+    "colTitle": "Title",
+    "colDepartment": "Department",
+    "colStatus": "Status",
+    "colApplications": "Applications",
+    "colUpdated": "Updated",
+    "sectionBasics": "Basics",
+    "sectionDescription": "Description and requirements",
+    "sectionDetails": "Details",
+    "sectionQuestions": "Screening questions",
+    "titleAr": "Title (Arabic)",
+    "titleEn": "Title (English)",
+    "descriptionAr": "Description (Arabic)",
+    "descriptionEn": "Description (English)",
+    "requirementsAr": "Requirements (Arabic)",
+    "requirementsEn": "Requirements (English)",
+    "location": "Location",
+    "department": "Department",
+    "noDepartment": "No department",
+    "employmentType": "Employment type",
+    "workplaceType": "Workplace",
+    "minExperience": "Minimum years of experience",
+    "salaryMin": "Salary from",
+    "salaryMax": "Salary to",
+    "showSalary": "Show salary on the job page",
+    "closesAt": "Application deadline",
+    "save": "Save",
+    "cancel": "Cancel",
+    "edit": "Edit",
+    "questionsHint": "Questions shown to applicants. A knockout question rejects the application automatically if the answer doesn't match.",
+    "questionsLocked": "Screening questions are locked because this job has applications.",
+    "addQuestion": "Add question",
+    "removeQuestion": "Remove",
+    "questionAr": "Question (Arabic)",
+    "questionEn": "Question (English)",
+    "questionType": "Answer type",
+    "options": "Options (comma-separated)",
+    "requiredAnswer": "Required answer",
+    "requiredAnswerHint": "Yes/No: type yes or no. Number: the minimum. Choice: one of the options.",
+    "knockout": "Knockout question",
+    "statusActions": "Job status",
+    "submit": "Submit for approval",
+    "approve": "Approve and publish",
+    "reject": "Send back to draft",
+    "close": "Close applications",
+    "reopen": "Republish",
+    "awaitingApproval": "Waiting for an HR manager to approve.",
+    "viewPublic": "View public job page",
+    "stages": "Pipeline stages",
+    "questions": "Screening questions",
+    "noQuestions": "No screening questions.",
+    "createdBy": "Created by {name}",
+    "publishedAt": "Published on {date}",
+    "closesOn": "Applications close on {date}",
+    "knockoutBadge": "Knockout",
+    "requiredBadge": "Required: {answer}",
+    "errors": {
+      "invalidField": "Check the field: {field}",
+      "salaryRange": "Minimum salary is greater than the maximum.",
+      "choiceNeedsOptions": "A choice question needs at least two options.",
+      "knockoutNeedsAnswer": "A knockout question needs a required answer.",
+      "notFound": "Job not found."
+    }
+  },
+  "Departments": {
+    "title": "Departments",
+    "add": "Add department",
+    "nameAr": "Name (Arabic)",
+    "nameEn": "Name (English)",
+    "added": "Department added.",
+    "empty": "No departments yet.",
+    "jobsCount": "{count, plural, one {# job} other {# jobs}}"
+  },
+  "Careers": {
+    "title": "Open positions",
+    "subtitle": "Join our team. Browse the jobs and apply for the one that fits you.",
+    "search": "Search by title",
+    "allDepartments": "All departments",
+    "allWorkplaces": "All workplaces",
+    "allTypes": "All employment types",
+    "filter": "Search",
+    "reset": "Clear",
+    "empty": "No matching jobs right now.",
+    "count": "{count, plural, one {# job} other {# jobs}}",
+    "experience": "{years}+ years of experience",
+    "posted": "Posted {date}",
+    "deadline": "Deadline {date}",
+    "back": "All jobs",
+    "description": "About the role",
+    "requirements": "Requirements",
+    "salary": "Salary",
+    "salaryRange": "{min} - {max} {currency} per month",
+    "apply": "Apply now",
+    "applyNote": "Applying directly from this page arrives in the next phase. Create your account now to be ready.",
+    "notFoundTitle": "This job is not available"
   }
 }

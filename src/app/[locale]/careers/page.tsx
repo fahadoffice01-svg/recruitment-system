@@ -1,0 +1,118 @@
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import { getFormatter, getTranslations } from "next-intl/server";
+import { locale as rootLocale } from "next/root-params";
+import { listDepartments, listOpenJobs, type CareersFilters } from "@/lib/jobs";
+import { Link } from "@/i18n/navigation";
+import { buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
+import type { EmploymentType, WorkplaceType } from "@/generated/prisma/enums";
+
+const WORKPLACES: WorkplaceType[] = ["ONSITE", "HYBRID", "REMOTE"];
+const TYPES: EmploymentType[] = ["FULL_TIME", "PART_TIME", "CONTRACT", "INTERNSHIP"];
+
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations("Careers");
+  return { title: t("title"), description: t("subtitle") };
+}
+
+export default async function CareersPage({ searchParams }: PageProps<"/[locale]/careers">) {
+  const t = await getTranslations("Careers");
+  return (
+    <div className="mx-auto max-w-5xl px-6 py-12">
+      <h1 className="text-3xl font-bold">{t("title")}</h1>
+      <p className="mt-2 text-slate-600 dark:text-slate-400">{t("subtitle")}</p>
+      <Suspense fallback={<p className="mt-8 text-slate-500">...</p>}>
+        <JobsList searchParams={searchParams} />
+      </Suspense>
+    </div>
+  );
+}
+
+function one(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+async function JobsList({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const params = await searchParams;
+  const filters: CareersFilters = {
+    q: one(params.q)?.slice(0, 100) || undefined,
+    department: one(params.department) || undefined,
+    workplace: WORKPLACES.find((w) => w === one(params.workplace)),
+    type: TYPES.find((v) => v === one(params.type)),
+  };
+
+  const locale = await rootLocale();
+  const [t, tEnums, format, departments, jobs] = await Promise.all([
+    getTranslations("Careers"),
+    getTranslations("Enums"),
+    getFormatter(),
+    listDepartments(),
+    listOpenJobs(filters),
+  ]);
+  const ar = locale === "ar";
+
+  return (
+    <>
+      <form method="get" className="mt-8 grid gap-3 rounded-xl border border-slate-200 p-4 sm:grid-cols-5 dark:border-slate-800">
+        <input name="q" defaultValue={filters.q} placeholder={t("search")} aria-label={t("search")} className={`${inputClass} sm:col-span-2`} />
+        <select name="department" defaultValue={filters.department ?? ""} aria-label={t("allDepartments")} className={inputClass}>
+          <option value="">{t("allDepartments")}</option>
+          {departments.map((d) => (
+            <option key={d.id} value={d.id}>{ar ? d.nameAr : d.nameEn}</option>
+          ))}
+        </select>
+        <select name="workplace" defaultValue={filters.workplace ?? ""} aria-label={t("allWorkplaces")} className={inputClass}>
+          <option value="">{t("allWorkplaces")}</option>
+          {WORKPLACES.map((w) => (
+            <option key={w} value={w}>{tEnums(`WorkplaceType.${w}`)}</option>
+          ))}
+        </select>
+        <select name="type" defaultValue={filters.type ?? ""} aria-label={t("allTypes")} className={inputClass}>
+          <option value="">{t("allTypes")}</option>
+          {TYPES.map((v) => (
+            <option key={v} value={v}>{tEnums(`EmploymentType.${v}`)}</option>
+          ))}
+        </select>
+        <div className="flex gap-2 sm:col-span-5">
+          <button type="submit" className={buttonClass}>{t("filter")}</button>
+          <Link href="/careers" className={secondaryButtonClass}>{t("reset")}</Link>
+        </div>
+      </form>
+
+      <p className="mt-6 text-sm text-slate-500">{t("count", { count: jobs.length })}</p>
+
+      {jobs.length === 0 ? (
+        <p className="mt-4 rounded-xl border border-dashed border-slate-300 p-6 text-slate-600 dark:border-slate-700">{t("empty")}</p>
+      ) : (
+        <ul className="mt-4 space-y-3">
+          {jobs.map((job) => (
+            <li key={job.id}>
+              <Link href={`/careers/${job.slug}`} className="block rounded-xl border border-slate-200 p-5 hover:border-slate-400 dark:border-slate-800 dark:hover:border-slate-600">
+                <h2 className="text-lg font-semibold">{ar ? job.titleAr : job.titleEn}</h2>
+                <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
+                  {[
+                    job.department ? (ar ? job.department.nameAr : job.department.nameEn) : null,
+                    job.location,
+                    tEnums(`EmploymentType.${job.employmentType}`),
+                    tEnums(`WorkplaceType.${job.workplaceType}`),
+                    job.minExperience != null ? t("experience", { years: job.minExperience }) : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+                <p className="mt-2 text-xs text-slate-500">
+                  {[
+                    job.publishedAt ? t("posted", { date: format.dateTime(job.publishedAt, { dateStyle: "medium" }) }) : null,
+                    job.closesAt ? t("deadline", { date: format.dateTime(job.closesAt, { dateStyle: "medium" }) }) : null,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
+  );
+}

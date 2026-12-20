@@ -85,6 +85,7 @@ services:
       SMTP_FROM: ${SMTP_FROM:-Recruitment <no-reply@example.com>}
       AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in .env}
       APP_URL: ${APP_URL:-http://localhost:3000}
+      COMPANY_NAME: ${COMPANY_NAME:-}
     ports:
       - "3000:3000"
     depends_on:

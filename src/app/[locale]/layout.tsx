@@ -49,10 +49,16 @@ export default async function LocaleLayout({
                 {t("brand")}
               </Link>
               <div className="flex items-center gap-2">
+                <Link href="/careers" className="px-2 text-sm hover:underline">
+                  {t("careers")}
+                </Link>
                 <Suspense fallback={null}>
                   <UserMenu />
                 </Suspense>
-                <LocaleSwitcher />
+                {/* يقرأ المسار الحالي، فيُعرض داخل Suspense في الصفحات الديناميكية */}
+                <Suspense fallback={null}>
+                  <LocaleSwitcher />
+                </Suspense>
               </div>
             </div>
           </header>
