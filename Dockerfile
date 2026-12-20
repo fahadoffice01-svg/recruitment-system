@@ -22,9 +22,11 @@ RUN DATABASE_URL=postgresql://build:build@localhost:5432/build npx prisma genera
 # ── أداة الترحيل (migrations) ──
 FROM base AS migrator
 COPY --from=deps /app/node_modules ./node_modules
+COPY --from=deps /app/src/generated ./src/generated
 COPY package.json prisma.config.ts ./
 COPY prisma ./prisma
-CMD ["npx", "prisma", "migrate", "deploy"]
+# تطبيق الـ migrations ثم إنشاء أول مدير إن لم يكن موجودًا
+CMD ["sh", "-c", "npx prisma migrate deploy && npx prisma db seed"]
 
 # ── التشغيل ──
 FROM base AS runner

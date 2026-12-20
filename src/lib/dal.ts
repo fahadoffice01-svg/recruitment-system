@@ -1,0 +1,48 @@
+import "server-only";
+import { cache } from "react";
+import { io } from "next/cache";
+import { auth } from "@/auth";
+import { db } from "@/lib/db";
+import { redirect } from "@/i18n/navigation";
+import type { Role } from "@/generated/prisma/enums";
+import { homePathFor } from "./roles";
+
+export type CurrentUser = {
+  id: string;
+  name: string | null;
+  email: string;
+  role: Role;
+};
+
+/**
+ * طبقة الوصول للبيانات (DAL): المصدر الوحيد لمعرفة المستخدم الحالي.
+ * تقرأ الجلسة ثم تتحقق من قاعدة البيانات، فالحساب المعطّل أو الدور المعدّل يسري فورًا.
+ */
+export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
+  // Auth.js يولّد قيمًا عشوائية؛ نؤجل القراءة إلى وقت الطلب بدل التصيير المسبق
+  await io();
+  const session = await auth();
+  const id = session?.user?.id;
+  if (!id) return null;
+
+  const user = await db.user.findUnique({
+    where: { id },
+    select: { id: true, name: true, email: true, role: true, isActive: true },
+  });
+  if (!user || !user.isActive) return null;
+
+  return { id: user.id, name: user.name, email: user.email, role: user.role };
+});
+
+/** يطلب دخولًا بأحد الأدوار المسموحة، وإلا يحوّل المستخدم */
+export async function requireRole(
+  locale: string,
+  roles: readonly Role[],
+): Promise<CurrentUser> {
+  const user = await getCurrentUser();
+  if (!user) return redirect({ href: "/login", locale });
+  if (!roles.includes(user.role)) {
+    return redirect({ href: homePathFor(user.role), locale });
+  }
+  return user;
+}

@@ -11,12 +11,15 @@
     "typecheck": "next typegen && tsc --noEmit",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
-    "services:up": "docker compose up -d db storage storage-init mailpit"
+    "services:up": "docker compose up -d db storage storage-init mailpit",
+    "db:seed": "prisma db seed"
   },
   "dependencies": {
+    "@node-rs/argon2": "^2.2.2",
     "@prisma/adapter-pg": "^7.10.1",
     "@prisma/client": "^7.10.1",
     "next": "16.5.3",
+    "next-auth": "^5.0.0-beta.32",
     "next-intl": "^4.17.4",
     "pg": "^8.23.1",
     "react": "19.3.1",
@@ -35,6 +38,7 @@
     "eslint-config-next": "16.5.3",
     "prisma": "^7.10.1",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.16",
     "typescript": "^5"
   }
 }

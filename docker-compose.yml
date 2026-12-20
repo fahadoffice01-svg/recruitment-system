@@ -41,7 +41,8 @@ services:
   # إنشاء حاوية الملفات الخاصة (private bucket) مرة واحدة
   storage-init:
     image: chrislusf/seaweedfs:latest
-    entrypoint: ["/bin/sh", "-c", "echo \"s3.bucket.create -name $${S3_BUCKET}\" | weed shell -master=storage:9333"]
+    # ينشئ الحاوية إن لم تكن موجودة، فيمكن تشغيله أكثر من مرة
+    entrypoint: ["/bin/sh", "-c", "echo 's3.bucket.list' | weed shell -master=storage:9333 | grep -qw \"$${S3_BUCKET}\" || echo \"s3.bucket.create -name $${S3_BUCKET}\" | weed shell -master=storage:9333"]
     environment:
       S3_BUCKET: ${S3_BUCKET:-resumes}
     depends_on:
@@ -62,6 +63,8 @@ services:
       target: migrator
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-recruit}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-recruitment}?schema=public
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
     depends_on:
       db:
         condition: service_healthy
@@ -80,7 +83,7 @@ services:
       SMTP_HOST: mailpit
       SMTP_PORT: 1025
       SMTP_FROM: ${SMTP_FROM:-Recruitment <no-reply@example.com>}
-      AUTH_SECRET: ${AUTH_SECRET:-}
+      AUTH_SECRET: ${AUTH_SECRET:?set AUTH_SECRET in .env}
       APP_URL: ${APP_URL:-http://localhost:3000}
     ports:
       - "3000:3000"

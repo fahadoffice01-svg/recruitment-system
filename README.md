@@ -23,6 +23,10 @@ cp .env.example .env   # ثم غيّر كلمات المرور
 docker compose up -d --build
 ```
 
+قبل التشغيل الأول عدّل في `.env`:
+- `AUTH_SECRET`: مفتاح تشفير الجلسات، ولّده بالأمر `openssl rand -base64 32`.
+- `ADMIN_EMAIL` و`ADMIN_PASSWORD`: أول مدير للنظام، يُنشأ تلقائيًا إن لم يكن موجودًا (كلمة المرور 10 أحرف على الأقل).
+
 - التطبيق: http://localhost:3000 (يحوّل إلى `/ar`)
 - فحص الصحة: http://localhost:3000/api/health
 - صندوق البريد التجريبي: http://localhost:8025
@@ -34,6 +38,7 @@ npm install
 cp .env.example .env
 npm run services:up    # قاعدة البيانات والتخزين والبريد فقط
 npm run db:migrate     # تطبيق الـ migrations
+npm run db:seed        # إنشاء أول مدير
 npm run dev
 ```
 
@@ -47,6 +52,20 @@ npm run dev
 | `npm run typecheck` | فحص الأنواع |
 | `npm run db:migrate` | إنشاء وتطبيق migration جديد |
 | `npm run db:deploy` | تطبيق الـ migrations في الإنتاج |
+| `npm run db:seed` | إنشاء أول مدير من `ADMIN_EMAIL` و`ADMIN_PASSWORD` |
+
+## الأدوار والصلاحيات
+
+| الدور | الوصول |
+| --- | --- |
+| مدير النظام (ADMIN) | لوحة التحكم وإدارة المستخدمين |
+| مدير التوظيف وأخصائي التوظيف والمقيِّم | لوحة التحكم |
+| المتقدم (CANDIDATE) | صفحة حسابي فقط |
+
+- الدخول بالبريد وكلمة المرور (Auth.js)، وكلمات المرور مشفرة بـ Argon2id.
+- خمس محاولات فاشلة لنفس البريد تقفل الدخول 15 دقيقة.
+- الصلاحية تُفحص على الخادم في كل صفحة وكل إجراء (`src/lib/dal.ts`)، والحساب المعطّل يفقد الوصول فورًا.
+- المتقدمون ينشئون حساباتهم بأنفسهم مع موافقة صريحة على الخصوصية، وحسابات الموظفين ينشئها المدير فقط.
 
 ## هيكل المشروع
 
@@ -58,6 +77,10 @@ src/app/[locale]/         الصفحات (كل لغة تحت مسارها)
 src/i18n/                 إعدادات اللغات والتوجيه
 src/proxy.ts              توجيه الزائر إلى لغته
 src/lib/db.ts             اتصال Prisma
+src/lib/dal.ts            المستخدم الحالي وفحص الصلاحيات
+src/auth.ts               إعداد Auth.js
+src/actions/              إجراءات الخادم (الدخول وإدارة المستخدمين)
+prisma/seed.ts            إنشاء أول مدير
 docker/                   سكربتات حاويات Docker
 ```
 

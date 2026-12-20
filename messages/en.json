@@ -5,7 +5,12 @@
   },
   "Header": {
     "brand": "Recruitment System",
-    "switchLocale": "العربية"
+    "switchLocale": "العربية",
+    "login": "Sign in",
+    "register": "Create account",
+    "logout": "Sign out",
+    "dashboard": "Dashboard",
+    "account": "My account"
   },
   "Home": {
     "title": "Join our team",
@@ -19,5 +24,74 @@
   "NotFound": {
     "title": "Page not found",
     "back": "Back to home"
+  },
+  "Auth": {
+    "loginTitle": "Sign in",
+    "loginSubtitle": "For staff and applicants",
+    "email": "Email",
+    "password": "Password",
+    "name": "Full name",
+    "submitLogin": "Sign in",
+    "submitRegister": "Create account",
+    "registerTitle": "Create an applicant account",
+    "registerSubtitle": "Create your account to apply for jobs and track your applications.",
+    "passwordHint": "At least 10 characters",
+    "consent": "I agree to the privacy policy and to my data being used for recruitment only",
+    "noAccount": "No account yet?",
+    "haveAccount": "Already have an account?",
+    "pending": "Working...",
+    "errors": {
+      "invalidCredentials": "Incorrect email or password.",
+      "tooManyAttempts": "Too many attempts. Try again in 15 minutes.",
+      "consentRequired": "You must accept the privacy policy.",
+      "weakPassword": "Password must be at least 10 characters.",
+      "invalidInput": "Please check the information you entered.",
+      "registrationFailed": "Could not create the account. If you already have one, sign in.",
+      "emailTaken": "This email is already in use."
+    }
+  },
+  "Roles": {
+    "ADMIN": "Admin",
+    "HR_MANAGER": "HR manager",
+    "RECRUITER": "Recruiter",
+    "INTERVIEWER": "Interviewer",
+    "CANDIDATE": "Candidate"
+  },
+  "Dashboard": {
+    "nav": {
+      "overview": "Overview",
+      "users": "Users"
+    },
+    "welcome": "Welcome, {name}",
+    "roleLabel": "Your role: {role}",
+    "overviewBody": "Jobs, candidates and interviews arrive in the next phases.",
+    "loading": "Loading..."
+  },
+  "Users": {
+    "title": "User management",
+    "subtitle": "Staff accounts and roles. Applicant accounts are created from the sign-up page.",
+    "addTitle": "Add staff member",
+    "role": "Role",
+    "add": "Add",
+    "added": "User added.",
+    "colName": "Name",
+    "colEmail": "Email",
+    "colRole": "Role",
+    "colStatus": "Status",
+    "colActions": "Actions",
+    "active": "Active",
+    "inactive": "Disabled",
+    "save": "Save",
+    "deactivate": "Disable",
+    "activate": "Enable",
+    "you": "You",
+    "staff": "Staff",
+    "candidates": "Registered applicants: {count}"
+  },
+  "Account": {
+    "title": "My account",
+    "welcome": "Welcome, {name}",
+    "applications": "My applications",
+    "noApplications": "You haven't applied to any job yet. The jobs page arrives in phase three."
   }
 }
