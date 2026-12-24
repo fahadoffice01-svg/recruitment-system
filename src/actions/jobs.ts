@@ -6,7 +6,8 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { logActivity } from "@/lib/activity";
 import { notifyApprovalNeeded } from "@/lib/notify";
-import { DEFAULT_STAGES, DEPARTMENTS_TAG, JOBS_TAG, makeSlug } from "@/lib/jobs";
+import { DEPARTMENTS_TAG, JOBS_TAG, makeSlug } from "@/lib/jobs";
+import { inTransaction } from "@/lib/transaction";
 import { JOB_APPROVERS, JOB_EDITORS, canApproveJobs } from "@/lib/roles";
 import { departmentSchema, jobSchema } from "@/lib/validation";
 import { redirect } from "@/i18n/navigation";
@@ -52,6 +53,7 @@ export async function saveJobAction(
     salaryMax: formData.get("salaryMax"),
     showSalary: formData.get("showSalary"),
     closesAt: formData.get("closesAt"),
+    stageTemplateId: formData.get("stageTemplateId"),
     questions: parseList(formData.get("questions")),
     criteria: parseList(formData.get("criteria")),
   });
@@ -64,12 +66,22 @@ export async function saveJobAction(
       field,
     };
   }
-  const { questions, criteria, closesAt, departmentId, ...fields } = parsed.data;
+  const { questions, criteria, closesAt, departmentId, stageTemplateId, ...fields } = parsed.data;
 
   if (departmentId) {
     const dept = await db.department.findUnique({ where: { id: departmentId }, select: { id: true } });
     if (!dept) return { error: "invalidField", field: "departmentId" };
   }
+
+  // الوظيفة الجديدة بلا اختيار تأخذ القالب الافتراضي، والقائمة بلا اختيار تبقي مراحلها
+  const template =
+    stageTemplateId || !jobId
+      ? await db.stageTemplate.findFirst({
+          where: stageTemplateId ? { id: stageTemplateId } : { isDefault: true },
+          select: { stages: { orderBy: { order: "asc" }, select: { nameAr: true, nameEn: true, order: true, kind: true } } },
+        })
+      : null;
+  if ((stageTemplateId || !jobId) && !template) return { error: "templateMissing" };
 
   const data = {
     ...fields,
@@ -91,7 +103,6 @@ export async function saveJobAction(
       select: {
         id: true,
         criteria: { orderBy: { order: "asc" }, select: { nameAr: true, nameEn: true } },
-        _count: { select: { applications: true } },
       },
     });
     if (!existing) return { error: "notFound" };
@@ -99,10 +110,18 @@ export async function saveJobAction(
     // التقييمات السابقة تحتفظ بأسماء معاييرها ودرجاتها
     const criteriaChanged = JSON.stringify(existing.criteria.map((c) => [c.nameAr, c.nameEn])) !== JSON.stringify(criteria.map((c) => [c.nameAr, c.nameEn]));
 
-    await db.$transaction(async (tx) => {
+    const saved = await inTransaction(async (tx) => {
+      // قفل الوظيفة يؤخر أي طلب جديد حتى تنتهي المعاملة، فلا يصل طلب إلى مرحلة تُستبدل الآن
+      await tx.$queryRaw`SELECT "id" FROM "Job" WHERE "id" = ${jobId} FOR UPDATE`;
+      const applications = await tx.application.count({ where: { jobId } });
+      if (template && applications > 0) return false;
       await tx.job.update({ where: { id: jobId }, data });
+      if (template) {
+        await tx.pipelineStage.deleteMany({ where: { jobId } });
+        await tx.pipelineStage.createMany({ data: template.stages.map((s) => ({ ...s, jobId })) });
+      }
       // أسئلة الفرز تُقفل بعد وصول أول طلب، حتى لا تختلف الإجابات عن الأسئلة
-      if (existing._count.applications === 0) {
+      if (applications === 0) {
         await tx.screeningQuestion.deleteMany({ where: { jobId } });
         if (questionRows.length) {
           await tx.screeningQuestion.createMany({
@@ -114,7 +133,9 @@ export async function saveJobAction(
         await tx.jobCriterion.deleteMany({ where: { jobId } });
         await tx.jobCriterion.createMany({ data: criterionRows.map((c) => ({ ...c, jobId })) });
       }
+      return true;
     });
+    if (!saved) return { error: "stagesLocked" };
     id = jobId;
     await logActivity({ actorId: user.id, action: "job.updated", entityType: "Job", entityId: id });
   } else {
@@ -123,7 +144,7 @@ export async function saveJobAction(
         ...data,
         slug: makeSlug(fields.titleEn),
         createdById: user.id,
-        stages: { create: DEFAULT_STAGES.map((s, order) => ({ ...s, order })) },
+        stages: { create: template!.stages },
         questions: { create: questionRows },
         criteria: { create: criterionRows },
       },

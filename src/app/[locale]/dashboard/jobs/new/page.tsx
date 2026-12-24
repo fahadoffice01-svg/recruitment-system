@@ -2,18 +2,18 @@ import { getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
 import { requireRole } from "@/lib/dal";
 import { JOB_EDITORS } from "@/lib/roles";
-import { departmentOptions } from "@/lib/job-admin";
+import { departmentOptions, stageTemplateOptions } from "@/lib/job-admin";
 import { EMPTY_JOB, JobForm } from "@/components/jobs/job-form";
 
 export default async function NewJobPage() {
   const locale = await rootLocale();
   await requireRole(locale, JOB_EDITORS);
-  const [t, departments] = await Promise.all([getTranslations("Jobs"), departmentOptions(locale)]);
+  const [t, departments, templates] = await Promise.all([getTranslations("Jobs"), departmentOptions(locale), stageTemplateOptions(locale)]);
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-6 py-12">
       <h1 className="text-3xl font-bold">{t("newJob")}</h1>
-      <JobForm initial={EMPTY_JOB} departments={departments} />
+      <JobForm initial={EMPTY_JOB} departments={departments} templates={templates} />
     </div>
   );
 }

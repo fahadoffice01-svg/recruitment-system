@@ -3,24 +3,25 @@ import { getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
 import { requireRole } from "@/lib/dal";
 import { JOB_EDITORS } from "@/lib/roles";
-import { departmentOptions, getJobForEdit } from "@/lib/job-admin";
+import { departmentOptions, getJobForEdit, stageTemplateOptions } from "@/lib/job-admin";
 import { JobForm } from "@/components/jobs/job-form";
 
 export default async function EditJobPage({ params }: PageProps<"/[locale]/dashboard/jobs/[id]/edit">) {
   const locale = await rootLocale();
   await requireRole(locale, JOB_EDITORS);
   const { id } = await params;
-  const [t, job, departments] = await Promise.all([
+  const [t, job, departments, templates] = await Promise.all([
     getTranslations("Jobs"),
     getJobForEdit(id),
     departmentOptions(locale),
+    stageTemplateOptions(locale),
   ]);
   if (!job) notFound();
 
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-6 py-12">
       <h1 className="text-3xl font-bold">{t("editJob")}</h1>
-      <JobForm initial={job.values} departments={departments} questionsLocked={job.applicationCount > 0} />
+      <JobForm initial={job.values} departments={departments} templates={templates} hasApplications={job.applicationCount > 0} />
     </div>
   );
 }

@@ -119,7 +119,6 @@ export async function applyAction(
     where: { slug, status: "PUBLISHED" },
     include: {
       questions: { orderBy: { order: "asc" } },
-      stages: { orderBy: { order: "asc" }, take: 1 },
     },
   });
   const today = new Date();
@@ -159,20 +158,36 @@ export async function applyAction(
     (q, i) => q.isKnockout && answers[i]?.passed === false,
   );
 
-  const application = await db.application.create({
-    data: {
-      jobId: job.id,
-      profileId: profile.id,
-      resumeId,
-      coverLetter,
-      source: cleanSource(formData.get("source")) ?? "careers",
-      stageId: job.stages[0]?.id ?? null,
-      status: knockedOut ? "REJECTED" : "ACTIVE",
-      rejectionReason: knockedOut ? "knockout" : null,
-      answers: { create: answers },
-    },
-    select: { id: true },
+  const application = await db.$transaction(async (tx) => {
+    // قد تتغير مراحل الوظيفة أو أسئلتها أثناء رفع السيرة، فنقفلها ونقرأ الحالي منها
+    await tx.$queryRaw`SELECT "id" FROM "Job" WHERE "id" = ${job.id} FOR SHARE`;
+    const current = await tx.job.findUnique({
+      where: { id: job.id },
+      select: {
+        status: true,
+        questions: { select: { id: true } },
+        stages: { orderBy: { order: "asc" }, take: 1, select: { id: true } },
+      },
+    });
+    const asked = new Set(job.questions.map((q) => q.id));
+    const sameQuestions = current?.questions.length === asked.size && current.questions.every((q) => asked.has(q.id));
+    if (!current || current.status !== "PUBLISHED" || !sameQuestions) return null;
+    return tx.application.create({
+      data: {
+        jobId: job.id,
+        profileId: profile.id,
+        resumeId,
+        coverLetter,
+        source: cleanSource(formData.get("source")) ?? "careers",
+        stageId: current.stages[0]?.id ?? null,
+        status: knockedOut ? "REJECTED" : "ACTIVE",
+        rejectionReason: knockedOut ? "knockout" : null,
+        answers: { create: answers },
+      },
+      select: { id: true },
+    });
   });
+  if (!application) return { error: "jobChanged" };
   await logActivity({
     actorId: user.id,
     action: knockedOut ? "application.auto_rejected" : "application.submitted",

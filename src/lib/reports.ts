@@ -22,10 +22,16 @@ export async function getReport(period: Period, now = new Date()) {
         rejectionReason: true,
         source: true,
         submittedAt: true,
-        stage: { select: { kind: true } },
+        stage: { select: { kind: true, order: true } },
         offer: { select: { status: true } },
         _count: { select: { interviews: true } },
-        job: { select: { titleAr: true, titleEn: true } },
+        job: {
+          select: {
+            titleAr: true,
+            titleEn: true,
+            stages: { where: { kind: "INTERVIEW" }, orderBy: { order: "asc" }, take: 1, select: { order: true } },
+          },
+        },
       },
     }),
     db.job.count({ where: { status: "PUBLISHED" } }),
@@ -41,7 +47,11 @@ export async function getReport(period: Period, now = new Date()) {
   for (const log of hiredLogs) if (!hiredAt.has(log.entityId)) hiredAt.set(log.entityId, log.createdAt);
 
   const reachedInterview = (a: (typeof apps)[number]) =>
-    a._count.interviews > 0 || ["INTERVIEW", "OFFER", "HIRED"].includes(a.stage?.kind ?? "") || a.status === "HIRED";
+    a._count.interviews > 0 ||
+    // قد تأتي مرحلة مراجعة بعد المقابلات، فنقارن بالترتيب لا بالنوع
+    (a.stage?.order ?? -1) >= (a.job.stages[0]?.order ?? Infinity) ||
+    ["OFFER", "HIRED"].includes(a.stage?.kind ?? "") ||
+    a.status === "HIRED";
   const reachedOffer = (a: (typeof apps)[number]) =>
     (!!a.offer && a.offer.status !== "DRAFT") || a.stage?.kind === "OFFER" || a.status === "HIRED";
 

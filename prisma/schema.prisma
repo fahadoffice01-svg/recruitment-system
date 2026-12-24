@@ -176,6 +176,31 @@ model PipelineStage {
   @@unique([jobId, order])
 }
 
+// قالب مراحل يُنسخ إلى الوظيفة عند إنشائها، فتعديله لا يغيّر الوظائف القائمة
+model StageTemplate {
+  id        String   @id @default(cuid())
+  nameAr    String
+  nameEn    String
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  stages StageTemplateStage[]
+}
+
+model StageTemplateStage {
+  id         String    @id @default(cuid())
+  templateId String
+  nameAr     String
+  nameEn     String
+  order      Int
+  kind       StageKind
+
+  template StageTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
+
+  @@unique([templateId, order])
+}
+
 enum QuestionType {
   YES_NO
   NUMBER

@@ -35,7 +35,7 @@ test("candidate portal: validation, knockout, resume privacy, withdraw and accou
   await c1.click('button:has-text("إرسال الطلب")');
   await c1.waitForURL(/account\?applied=/);
   await expect(c1.getByText("قيد المراجعة")).toBeVisible();
-  await expect(c1.getByText("المرحلة: جديد")).toBeVisible();
+  await expect(c1.getByText("المرحلة: مراجعة الطلب")).toBeVisible();
   await waitForMail(admin, ADMIN.email, /طلب جديد/);
 
   await c1.goto(`/ar/careers/${slug}/apply`);
