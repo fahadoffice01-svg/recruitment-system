@@ -3,12 +3,13 @@ import { db } from "@/lib/db";
 import type { CurrentUser } from "@/lib/dal";
 import { canApproveJobs, canEditJobs } from "@/lib/roles";
 import { isHiringDone, remainingWhere } from "@/lib/jobs";
+import { decidableSteps } from "@/lib/approvals";
 import { slaCutoff } from "@/lib/sla";
 import type { Prisma } from "@/generated/prisma/client";
 
 const TOP = 5;
 
-export type QueueKey = "feedbackDue" | "jobsToApprove" | "offersToSend" | "automation" | "wrapUp" | "reschedules" | "stuck" | "newApplications" | "upcoming";
+export type QueueKey = "feedbackDue" | "approvals" | "jobsToApprove" | "offersToSend" | "automation" | "wrapUp" | "reschedules" | "stuck" | "newApplications" | "upcoming";
 export type QueueItem = { id: string; href: string; title: string; jobAr: string; jobEn: string; date: Date };
 export type Queue = { key: QueueKey; count: number; items: QueueItem[]; allHref?: string };
 
@@ -24,7 +25,7 @@ export function candidateQueueWhere(queue: CandidateQueue, now: Date): Prisma.Ap
       // لم يبدأ أحد بمراجعتها: في المرحلة الأولى وبلا تقييم، ولم تصبح متأخرة بعد
       return { status: "ACTIVE", rating: null, stage: { order: 0 }, stageEnteredAt: { gte: slaCutoff(now) } };
     case "offers":
-      return { status: "ACTIVE", offer: { status: "DRAFT" } };
+      return { status: "ACTIVE", offer: { status: "DRAFT" }, approvals: { none: { status: "PENDING" } } };
   }
 }
 
@@ -102,11 +103,34 @@ export async function getWorkQueues(user: CurrentUser, now = new Date()): Promis
       editor,
       "/dashboard/interviews?view=feedback",
     ),
+    (async (): Promise<Queue> => {
+      const where = await decidableSteps(user, "mine");
+      const [count, rows] = await Promise.all([
+        db.approvalStep.count({ where }),
+        db.approvalStep.findMany({
+          where,
+          orderBy: { activatedAt: "asc" },
+          take: TOP,
+          select: { id: true, activatedAt: true, request: { select: { job: jobTitle, application: { select: { job: jobTitle, profile: person } } } } },
+        }),
+      ]);
+      return {
+        key: "approvals",
+        count,
+        allHref: "/dashboard/approvals",
+        items: rows.map(({ id, activatedAt, request }) => {
+          const job = (request.job ?? request.application?.job)!;
+          const candidate = request.application?.profile.user;
+          return { id, href: "/dashboard/approvals", title: candidate ? (candidate.name ?? candidate.email) : "", jobAr: job.titleAr, jobEn: job.titleEn, date: activatedAt! };
+        }),
+      };
+    })(),
   ];
   if (approver) {
     tasks.push(
       (async (): Promise<Queue> => {
-        const where = { status: "PENDING_APPROVAL" } as const;
+        // ما له سلسلة يظهر في قائمة الاعتمادات لمعتمد خطوته
+        const where = { status: "PENDING_APPROVAL", approvals: { none: { status: "PENDING" } } } satisfies Prisma.JobWhereInput;
         const [count, rows] = await Promise.all([
           db.job.count({ where }),
           db.job.findMany({ where, orderBy: { updatedAt: "asc" }, take: TOP, select: { id: true, titleAr: true, titleEn: true, updatedAt: true } }),

@@ -1,26 +1,35 @@
 import type { AutomationMode } from "@/generated/prisma/enums";
 
 /**
- * القواعد الجاهزة: لكل قاعدة أوضاعها المسموحة وإعداداتها الافتراضية وحدودها.
+ * القواعد الجاهزة: لكل قاعدة حدث وشرط (في findMatches)، وإجراء، وأوضاعها المسموحة وإعداداتها الافتراضية وحدودها.
  * الشركة تعدّلها من لوحة التحكم، ويُحفظ التعديل في جدول AutomationRule.
  */
 export const AUTOMATION_RULES = {
   job_expired: {
+    action: "close_job",
     modes: ["OFF", "SUGGEST", "DELAYED", "AUTO"],
     mode: "AUTO",
     params: { delayHours: { value: 24, min: 1, max: 720 } },
   },
   job_filled: {
+    action: "close_job",
     modes: ["OFF", "SUGGEST", "DELAYED", "AUTO"],
     mode: "AUTO",
     params: { delayHours: { value: 24, min: 1, max: 720 } },
   },
   job_low_applications: {
+    action: "alert_low_applications",
     modes: ["OFF", "AUTO"],
     mode: "AUTO",
     params: { days: { value: 3, min: 1, max: 30 }, minApplications: { value: 5, min: 1, max: 1000 } },
   },
-} as const satisfies Record<string, { modes: AutomationMode[]; mode: AutomationMode; params: Record<string, { value: number; min: number; max: number }> }>;
+  approval_overdue: {
+    action: "chase_approval",
+    modes: ["OFF", "AUTO"],
+    mode: "AUTO",
+    params: { remindHours: { value: 24, min: 1, max: 720 }, escalateHours: { value: 72, min: 1, max: 1440 } },
+  },
+} as const satisfies Record<string, { action: string; modes: AutomationMode[]; mode: AutomationMode; params: Record<string, { value: number; min: number; max: number }> }>;
 
 export type RuleKey = keyof typeof AUTOMATION_RULES;
 export const RULE_KEYS = Object.keys(AUTOMATION_RULES) as RuleKey[];

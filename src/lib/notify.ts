@@ -286,3 +286,81 @@ export async function notifyApprovalNeeded(kind: "job" | "offer", id: string, re
     })),
   );
 }
+
+type StepEvent = "requested" | "reminder" | "escalated";
+
+/**
+ * بريد لمن ينتظر منه قرار في الخطوة الحالية: المعتمد ومن أنابه، أو من صُعّدت إليه.
+ * إن لم يوجد أحد نشط يستطيع البت فيها يصل إلى مدراء النظام. بلا ذكر الراتب.
+ */
+export async function notifyApprovalStep(requestId: string, event: StepEvent) {
+  const now = new Date();
+  const person = { select: { id: true, locale: true, isActive: true, delegateUntil: true, delegate: { select: { id: true, locale: true, isActive: true } } } } as const;
+  const request = await db.approvalRequest.findUnique({
+    where: { id: requestId },
+    select: {
+      jobId: true,
+      applicationId: true,
+      submitterIds: true,
+      job: { select: { titleAr: true, titleEn: true } },
+      steps: { where: { status: "PENDING" }, select: { id: true, type: true, approver: person, escalatedTo: person } },
+    },
+  });
+  const step = request?.steps[0];
+  if (!request || !step) return;
+
+  const owners =
+    event === "escalated"
+      ? step.escalatedTo ? [step.escalatedTo] : []
+      : step.type === "HR_MANAGER" && !step.approver
+        ? await db.user.findMany({ where: { role: "HR_MANAGER" }, ...person })
+        : step.approver ? [step.approver] : [];
+  const reach = (list: typeof owners) => {
+    const all = list.filter((u) => u.isActive && !request.submitterIds.includes(u.id)).flatMap((u) => [u, ...(u.delegate?.isActive && u.delegateUntil && u.delegateUntil > now ? [u.delegate] : [])]);
+    return [...new Map(all.filter((u) => !request.submitterIds.includes(u.id)).map((u) => [u.id, { id: u.id, locale: u.locale }])).values()];
+  };
+  let to = reach(owners);
+  if (to.length === 0) {
+    to = await db.user.findMany({ where: { role: "ADMIN", isActive: true }, select: { id: true, locale: true } });
+    // يظهر الطلب عندهم ضمن ما ينتظر قرارهم، دون انتظار مهلة التصعيد
+    await db.approvalStep.updateMany({ where: { id: step.id, escalatedAt: null }, data: { escalatedAt: now } });
+  }
+
+  const link = (l: Loc) => `${appUrl()}/${l}/dashboard/approvals`;
+  const app = request.applicationId ? await loadApplication(request.applicationId) : null;
+  const job = app?.job ?? request.job;
+  if (!job) return;
+  const candidate = app ? (app.profile.user.name ?? app.profile.user.email) : "";
+  if (event === "requested") {
+    await enqueueEmails(
+      app
+        ? jobsFor("offer.approval_requested", to, (l) => ({ candidate, job: title(job, l), link: link(l) }))
+        : jobsFor("job.approval_requested", to, (l) => ({ job: title(job, l), link: link(l) })),
+    );
+    return;
+  }
+  await enqueueEmails(jobsFor(event === "reminder" ? "approval.reminder" : "approval.escalated", to, (l) => ({ item: approvalItem(job, candidate, l), link: link(l) })));
+}
+
+const approvalItem = (job: { titleAr: string; titleEn: string }, candidate: string, l: Loc) =>
+  candidate ? (l === "ar" ? `عرض ${candidate}، ${job.titleAr}` : `Offer for ${candidate}, ${job.titleEn}`) : title(job, l);
+
+/** نتيجة السلسلة لكل من قدّم الطلب. سبب الرفض يبقى داخل النظام */
+export async function notifyApprovalDecided(requestId: string, approved: boolean) {
+  const request = await db.approvalRequest.findUnique({
+    where: { id: requestId },
+    select: { jobId: true, applicationId: true, job: { select: { titleAr: true, titleEn: true } }, submitterIds: true },
+  });
+  if (!request) return;
+  const submitters = await db.user.findMany({ where: { id: { in: request.submitterIds }, isActive: true }, select: { id: true, locale: true } });
+  const app = request.applicationId ? await loadApplication(request.applicationId) : null;
+  const job = app?.job ?? request.job;
+  if (!job) return;
+  const candidate = app ? (app.profile.user.name ?? app.profile.user.email) : "";
+  await enqueueEmails(
+    jobsFor(approved ? "approval.approved" : "approval.rejected", submitters, (l) => ({
+      item: approvalItem(job, candidate, l),
+      link: `${appUrl()}/${l}/dashboard/${app ? `applications/${app.id}` : `jobs/${request.jobId}`}`,
+    })),
+  );
+}

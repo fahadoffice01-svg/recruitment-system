@@ -7,6 +7,8 @@ import { changeJobStatusAction, rejectRemainingAction } from "@/actions/jobs";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { JOB_EDITORS, canApproveJobs } from "@/lib/roles";
+import { findPolicy, jobFacts } from "@/lib/approvals";
+import { ApprovalProgress, latestApproval } from "@/components/approval-progress";
 import { isHiringDone, remainingWhere } from "@/lib/jobs";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Link } from "@/i18n/navigation";
@@ -28,6 +30,8 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
       include: {
         department: true,
         createdBy: { select: { name: true, email: true } },
+        hiringManager: { select: { name: true, email: true } },
+        approvals: latestApproval,
         stages: { orderBy: { order: "asc" } },
         questions: { orderBy: { order: "asc" } },
         criteria: { orderBy: { order: "asc" } },
@@ -43,15 +47,21 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
 
   const ar = locale === "ar";
   const approver = canApproveJobs(user.role);
+  const approval = job.approvals[0];
+  const chainPending = job.status === "PENDING_APPROVAL" && approval?.status === "PENDING";
+  const policy = job.status === "DRAFT" || (job.status === "PENDING_APPROVAL" && !chainPending) ? await findPolicy("JOB", jobFacts(job)) : null;
+  const managerMissing = !job.hiringManagerId && !!policy?.steps.some((s) => s.type === "HIRING_MANAGER");
   const actions: { transition: string; label: string; primary?: boolean }[] = [];
-  if (job.status === "DRAFT") {
-    if (approver) actions.push({ transition: "approve", label: t(waitsForDate ? "approveScheduled" : "approve"), primary: true });
+  if (job.status === "DRAFT" && !managerMissing) {
+    if (approver && !policy) actions.push({ transition: "approve", label: t(waitsForDate ? "approveScheduled" : "approve"), primary: true });
     else actions.push({ transition: "submit", label: t("submit"), primary: true });
   }
   if (job.status === "PENDING_APPROVAL" && approver) {
-    actions.push({ transition: "approve", label: t(waitsForDate ? "approveScheduled" : "approve"), primary: true });
-    actions.push({ transition: "reject", label: t("reject") });
+    if (!chainPending && !policy) actions.push({ transition: "approve", label: t(waitsForDate ? "approveScheduled" : "approve"), primary: true });
+    if (!chainPending) actions.push({ transition: "reject", label: t("reject") });
   }
+  if (job.status === "PENDING_APPROVAL" && policy && !managerMissing) actions.push({ transition: "submit", label: t("submit"), primary: true });
+  if (chainPending && approval.submitterIds.includes(user.id)) actions.push({ transition: "withdraw", label: t("withdraw") });
   if (job.status === "SCHEDULED" && approver) {
     actions.push({ transition: "publishNow", label: t("publishNow"), primary: true });
     actions.push({ transition: "unschedule", label: t("reject") });
@@ -84,6 +94,7 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
             {[
               job.createdBy ? t("createdBy", { name: job.createdBy.name ?? job.createdBy.email }) : null,
               job.publishedAt ? t("publishedAt", { date: date(job.publishedAt) }) : null,
+              job.hiringManager ? t("managedBy", { name: job.hiringManager.name ?? job.hiringManager.email }) : null,
               job.openings ? t("hiredOf", { hired, openings: job.openings }) : null,
               job.closesAt ? t("closesOn", { date: date(job.closesAt) }) : null,
             ]
@@ -98,7 +109,13 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
       </div>
 
       <Section title={t("statusActions")}>
-        {job.status === "PENDING_APPROVAL" && !approver ? (
+        {policy ? (
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            {t(managerMissing ? "chainNeedsManager" : "chainApplies", { policy: ar ? policy.nameAr : policy.nameEn })}
+          </p>
+        ) : null}
+        {approval && (chainPending || approval.status === "REJECTED") ? <ApprovalProgress request={approval} /> : null}
+        {job.status === "PENDING_APPROVAL" && !approver && !chainPending ? (
           <p className="text-sm text-slate-600 dark:text-slate-400">{t("awaitingApproval")}</p>
         ) : null}
         {waitsForDate && job.publishAt && job.status !== "PUBLISHED" && job.status !== "CLOSED" ? (

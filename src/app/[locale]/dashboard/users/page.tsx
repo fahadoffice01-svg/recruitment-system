@@ -1,6 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
-import { toggleActiveAction, updateRoleAction } from "@/actions/users";
+import { setManagerAction, toggleActiveAction, updateRoleAction } from "@/actions/users";
 import { secondaryButtonClass, inputClass } from "@/components/ui";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
@@ -16,7 +16,7 @@ export default async function UsersPage() {
     db.user.findMany({
       where: { role: { in: [...STAFF_ROLES] } },
       orderBy: { createdAt: "asc" },
-      select: { id: true, name: true, email: true, role: true, isActive: true },
+      select: { id: true, name: true, email: true, role: true, isActive: true, managerId: true },
     }),
     db.user.count({ where: { role: "CANDIDATE" } }),
   ]);
@@ -38,6 +38,7 @@ export default async function UsersPage() {
               <th className="px-4 py-3 text-start font-medium">{t("colName")}</th>
               <th className="px-4 py-3 text-start font-medium">{t("colEmail")}</th>
               <th className="px-4 py-3 text-start font-medium">{t("colRole")}</th>
+              <th className="px-4 py-3 text-start font-medium">{t("colManager")}</th>
               <th className="px-4 py-3 text-start font-medium">{t("colStatus")}</th>
               <th className="px-4 py-3 text-start font-medium">{t("colActions")}</th>
             </tr>
@@ -67,6 +68,19 @@ export default async function UsersPage() {
                         <button type="submit" className={secondaryButtonClass}>{t("save")}</button>
                       </form>
                     )}
+                  </td>
+                  <td className="px-4 py-3">
+                    <form action={setManagerAction} className="flex items-center gap-2">
+                      <input type="hidden" name="locale" value={locale} />
+                      <input type="hidden" name="userId" value={user.id} />
+                      <select name="managerId" defaultValue={user.managerId ?? ""} aria-label={t("colManager")} className={`${inputClass} w-auto`}>
+                        <option value="">{t("noManager")}</option>
+                        {staff.filter((m) => m.id !== user.id && (m.isActive || m.id === user.managerId)).map((m) => (
+                          <option key={m.id} value={m.id}>{m.name ?? m.email}</option>
+                        ))}
+                      </select>
+                      <button type="submit" className={secondaryButtonClass}>{t("setManager")}</button>
+                    </form>
                   </td>
                   <td className="px-4 py-3">
                     <span className={user.isActive ? "text-green-700 dark:text-green-400" : "text-slate-500"}>

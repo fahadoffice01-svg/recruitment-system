@@ -11,6 +11,8 @@ import {
 } from "@/actions/pipeline";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
+import { findPolicy } from "@/lib/approvals";
+import { ApprovalProgress, latestApproval } from "@/components/approval-progress";
 import { APP_TIMEZONE, REJECTION_REASONS, applicationAccess, utcToZonedLocal } from "@/lib/pipeline";
 import { STAFF_ROLES, canApproveJobs } from "@/lib/roles";
 import { criterionAverage, isFeedbackLocked, summarizeScores, visibleFeedbacks } from "@/lib/scorecard";
@@ -44,7 +46,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
     db.application.findUnique({
       where: { id },
       include: {
-        job: { select: { id: true, titleAr: true, titleEn: true, criteria: { orderBy: { order: "asc" } } } },
+        job: { select: { id: true, titleAr: true, titleEn: true, departmentId: true, openings: true, criteria: { orderBy: { order: "asc" } } } },
         stage: { select: { nameAr: true, nameEn: true } },
         resume: { select: { id: true, fileName: true } },
         profile: { include: { user: { select: { name: true, email: true } } } },
@@ -62,6 +64,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
         notes: { orderBy: { createdAt: "desc" }, include: { author: { select: { id: true, name: true, email: true } } } },
         tags: { include: { tag: true } },
         offer: true,
+        approvals: latestApproval,
       },
     }),
   ]);
@@ -98,6 +101,10 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
   const seen = interviews.flatMap((i) => visibleFeedbacks(i, user.id));
   const summary = summarizeScores(seen);
   const isActive = app.status === "ACTIVE";
+  const approval = app.approvals[0];
+  const chainPending = approval?.status === "PENDING";
+  const draftOffer = full && app.offer?.status === "DRAFT" ? app.offer : null;
+  const chained = !!draftOffer && (chainPending || !!(await findPolicy("OFFER", { ...app.job, salary: draftOffer.salary, currency: draftOffer.currency })));
   const hidden = (name: string, value: string) => (
     <>
       <input type="hidden" name="locale" value={locale} />
@@ -390,8 +397,11 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                   existing={app.offer ? { salary: app.offer.salary, currency: app.offer.currency, startDate: app.offer.startDate?.toISOString().slice(0, 10) ?? "" } : undefined}
                 />
               ) : null}
+              {draftOffer && approval && (chainPending || approval.status === "REJECTED") ? <ApprovalProgress request={approval} /> : null}
               {isActive && app.offer?.status === "DRAFT" ? (
-                canApproveJobs(user.role) ? (
+                chained ? (
+                  chainPending ? null : <p className="text-sm text-slate-500">{t("offerStartChain")}</p>
+                ) : canApproveJobs(user.role) ? (
                   <SendOfferForm locale={locale} applicationId={app.id} version={app.offer.updatedAt.toISOString()} />
                 ) : (
                   <p className="text-sm text-slate-500">{t("offerNeedsApproval")}</p>

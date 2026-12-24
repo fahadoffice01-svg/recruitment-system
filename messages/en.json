@@ -88,7 +88,9 @@
       "reports": "Reports",
       "emails": "Email templates",
       "stages": "Pipelines",
-      "automation": "Automation"
+      "automation": "Automation",
+      "approvals": "Approvals",
+      "approvalPolicies": "Approval chains"
     },
     "welcome": "Welcome, {name}",
     "roleLabel": "Your role: {role}",
@@ -131,6 +133,10 @@
       "wrapUp": {
         "title": "Jobs ready to wrap up",
         "hint": "Closed after hiring, with candidates still awaiting an answer"
+      },
+      "approvals": {
+        "title": "Awaiting your approval",
+        "hint": "Jobs and offers that reached your approval step"
       }
     }
   },
@@ -153,7 +159,10 @@
     "activate": "Enable",
     "you": "You",
     "staff": "Staff",
-    "candidates": "Registered applicants: {count}"
+    "candidates": "Registered applicants: {count}",
+    "colManager": "Manager",
+    "noManager": "No manager",
+    "setManager": "Update"
   },
   "Account": {
     "title": "My account",
@@ -330,7 +339,9 @@
       "criterionDuplicate": "Two criteria have the same name.",
       "templateMissing": "The selected pipeline no longer exists. Reload the page and choose another.",
       "stagesLocked": "An application has arrived, so the stages can't be changed. Choose to keep the current stages, then save.",
-      "publishAfterClose": "The publish date is after the closing date."
+      "publishAfterClose": "The publish date is after the closing date.",
+      "hiringManagerMissing": "The approval chain needs a hiring manager. Set one, then save.",
+      "approvedTermsLocked": "This change to salary, openings or department needs an approval chain. After publishing, only an administrator can make it."
     },
     "pipeline": "Candidate pipeline",
     "sectionCriteria": "Interview scorecard",
@@ -361,7 +372,13 @@
     "wrapUpTitle": "Wrap up",
     "wrapUp": "Applications closed after hiring. Candidates awaiting an answer: {count}, not counting anyone with an offer.",
     "wrapUpAction": "Send regrets to the remaining candidates",
-    "wrapUpConfirm": "The remaining candidates ({count}) will be rejected and each will get a regret email. Continue?"
+    "wrapUpConfirm": "The remaining candidates ({count}) will be rejected and each will get a regret email. Continue?",
+    "hiringManager": "Hiring manager",
+    "noHiringManager": "Not set",
+    "managedBy": "Hiring manager: {name}",
+    "chainApplies": "The \"{policy}\" chain applies, so every approver decides before publishing.",
+    "chainNeedsManager": "The \"{policy}\" chain applies and needs a hiring manager. Set one on the edit page, then submit.",
+    "withdraw": "Withdraw to edit"
   },
   "Departments": {
     "title": "Departments",
@@ -495,7 +512,9 @@
       "criteriaChanged": "The job's criteria changed. Review the updated criteria, then save.",
       "scoresRequired": "Choose a score for every criterion, or \"Not assessed\".",
       "addendumExists": "You have already added an addendum to this feedback.",
-      "removeSelfBlind": "You can't remove yourself from the panel before submitting your feedback, because a colleague has already submitted theirs. Ask someone else in HR to remove you."
+      "removeSelfBlind": "You can't remove yourself from the panel before submitting your feedback, because a colleague has already submitted theirs. Ask someone else in HR to remove you.",
+      "offerNeedsChain": "This offer goes through an approval chain and can't be sent directly.",
+      "hiringManagerMissing": "The approval chain needs a hiring manager. Set one on the job's edit page."
     },
     "notePlaceholder": "Internal note, not visible to the candidate",
     "addNote": "Add note",
@@ -686,7 +705,8 @@
     "average": "Average",
     "averageOf": "{value} of 5 ({count})",
     "scoreRange": "Lowest and highest",
-    "scoresDiffer": "Scores differ"
+    "scoresDiffer": "Scores differ",
+    "offerStartChain": "An approval chain applies to this offer. Save the draft to send it to the approvers."
   },
   "Settings": {
     "emailsTitle": "Email templates",
@@ -705,13 +725,17 @@
       "job_approval_requested": "Job awaiting approval",
       "offer_approval_requested": "Offer awaiting approval",
       "job_auto_closed": "Job closed automatically",
-      "job_low_applications": "Few applications before closing"
+      "job_low_applications": "Few applications before closing",
+      "approval_reminder": "Overdue approval reminder",
+      "approval_escalated": "Overdue approval escalated",
+      "approval_approved": "Approval chain complete",
+      "approval_rejected": "Approval chain rejected"
     },
     "audience": {
       "candidate": "To the candidate",
       "staff": "To the hiring team",
       "both": "To the candidate and interviewers",
-      "approver": "To HR managers"
+      "approver": "To the approver"
     },
     "customized": "Customized",
     "variables": "Variables",
@@ -814,7 +838,9 @@
     "params": {
       "delayHours": "Delay in hours",
       "days": "Days before closing",
-      "minApplications": "When applications are below"
+      "minApplications": "When applications are below",
+      "remindHours": "Remind after (hours)",
+      "escalateHours": "Escalate after (hours)"
     },
     "status": {
       "SUGGESTED": "Awaiting a decision",
@@ -841,7 +867,90 @@
       "job_low_applications": {
         "title": "Alert on few applications",
         "description": "Emails the hiring team before a job with few applications closes."
+      },
+      "approval_overdue": {
+        "title": "Chase overdue approvals",
+        "description": "Reminds a late approver by email, then also lets their manager decide, or an administrator if they have none."
       }
+    }
+  },
+  "Approvals": {
+    "title": "Approvals",
+    "mine": "Awaiting your decision",
+    "others": "Awaiting others; you can decide as administrator",
+    "empty": "Nothing awaits your decision.",
+    "offerFor": "Job offer: {candidate}, {job}",
+    "jobRequest": "Job request: {job}",
+    "requestedBy": "Requested by",
+    "department": "Department",
+    "salary": "Salary",
+    "startDate": "Start date",
+    "openings": "Openings",
+    "employmentType": "Employment type",
+    "location": "Location",
+    "unspecified": "Not set",
+    "description": "Job description",
+    "finalJob": "After the last approval the job is published, or scheduled if it has a date.",
+    "finalOffer": "After the last approval the offer is sent to the candidate right away.",
+    "approve": "Approve",
+    "reject": "Reject and return",
+    "comment": "Comment (required to reject)",
+    "decidedBy": "decided by {name}",
+    "escalatedTo": "escalated to {name}",
+    "escalatedToAdmins": "escalated to the administrators",
+    "delegation": "Delegation while away",
+    "delegationHint": "Your delegate can decide your approvals until the end of the chosen date, but never a request they submitted.",
+    "delegate": "Delegate",
+    "noDelegate": "No one",
+    "delegateUntil": "Until",
+    "saveDelegate": "Save delegation",
+    "policiesTitle": "Approval chains",
+    "policiesIntro": "The first chain whose conditions match applies to each job or offer. Without a match, the HR manager approves as usual. No one approves their own request: that step goes to their manager.",
+    "newPolicy": "New chain",
+    "createPolicy": "Create chain",
+    "save": "Save",
+    "saved": "Saved.",
+    "deletePolicy": "Delete chain",
+    "deleteConfirm": "The chain will be deleted. Requests in progress keep their steps. Continue?",
+    "nameAr": "Arabic name",
+    "nameEn": "English name",
+    "kind": "Applies to",
+    "kinds": {
+      "JOB": "Jobs",
+      "OFFER": "Job offers"
+    },
+    "priority": "Priority",
+    "priorityHint": "Lower numbers are checked first.",
+    "priorityN": "Priority {n}",
+    "anyDepartment": "All departments",
+    "minSalary": "When salary reaches (SAR)",
+    "minSalaryHint": "Optional. Offers in other currencies count as reaching it.",
+    "minOpenings": "When openings reach",
+    "steps": "Approvers in order",
+    "stepN": "Approver {n}",
+    "addStep": "Add approver",
+    "removeStep": "Remove approver {n}",
+    "moveUp": "Move approver {n} up",
+    "inactiveUser": "{name} (inactive)",
+    "types": {
+      "HIRING_MANAGER": "Hiring manager",
+      "HR_MANAGER": "HR manager",
+      "USER": "Specific person"
+    },
+    "stepStatus": {
+      "WAITING": "Not yet",
+      "PENDING": "Awaiting decision",
+      "APPROVED": "Approved",
+      "REJECTED": "Rejected"
+    },
+    "errors": {
+      "commentRequired": "Give a reason so the requester knows what to change.",
+      "stepChanged": "This request changed or was decided by someone else. The page was refreshed.",
+      "delegateDate": "Choose a date that hasn't passed.",
+      "delegateInvalid": "Choose another active staff member.",
+      "policyInvalid": "Check the chain's details and steps.",
+      "approverInactive": "An approver's account is inactive. Choose someone else.",
+      "policyChanged": "A colleague changed this chain. Refresh, then edit again."
     }
   }
 }

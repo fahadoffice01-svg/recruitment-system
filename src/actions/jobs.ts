@@ -5,12 +5,13 @@ import { hasLocale } from "next-intl";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { logActivity } from "@/lib/activity";
-import { notifyApprovalNeeded } from "@/lib/notify";
+import { approvedJobStatus, cancelApproval, findPolicy, jobFacts, pendingApproval, startApproval } from "@/lib/approvals";
+import { notifyApprovalNeeded, notifyApprovalStep } from "@/lib/notify";
 import { endOfZonedDay, zonedLocalToUtc } from "@/lib/pipeline";
 import { rejectApplication } from "@/lib/reject";
 import { DEPARTMENTS_TAG, JOBS_TAG, isHiringDone, makeSlug, remainingWhere } from "@/lib/jobs";
 import { inTransaction } from "@/lib/transaction";
-import { JOB_APPROVERS, JOB_EDITORS, canApproveJobs } from "@/lib/roles";
+import { JOB_APPROVERS, JOB_EDITORS, STAFF_ROLES, canApproveJobs } from "@/lib/roles";
 import { departmentSchema, jobSchema } from "@/lib/validation";
 import { redirect } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
@@ -56,6 +57,7 @@ export async function saveJobAction(
     showSalary: formData.get("showSalary"),
     closesAt: formData.get("closesAt"),
     openings: formData.get("openings"),
+    hiringManagerId: formData.get("hiringManagerId"),
     publishAt: formData.get("publishAt"),
     stageTemplateId: formData.get("stageTemplateId"),
     questions: parseList(formData.get("questions")),
@@ -70,7 +72,7 @@ export async function saveJobAction(
       field,
     };
   }
-  const { questions, criteria, closesAt, publishAt: publishAtLocal, departmentId, stageTemplateId, ...fields } = parsed.data;
+  const { questions, criteria, closesAt, publishAt: publishAtLocal, departmentId, hiringManagerId, stageTemplateId, ...fields } = parsed.data;
 
   const closesAtDate = closesAt ? endOfZonedDay(closesAt) : null;
   const publishAt = publishAtLocal ? zonedLocalToUtc(publishAtLocal) : null;
@@ -80,6 +82,11 @@ export async function saveJobAction(
   if (departmentId) {
     const dept = await db.department.findUnique({ where: { id: departmentId }, select: { id: true } });
     if (!dept) return { error: "invalidField", field: "departmentId" };
+  }
+
+  if (hiringManagerId) {
+    const manager = await db.user.findFirst({ where: { id: hiringManagerId, isActive: true, role: { in: [...STAFF_ROLES] } }, select: { id: true } });
+    if (!manager) return { error: "invalidField", field: "hiringManagerId" };
   }
 
   // الوظيفة الجديدة بلا اختيار تأخذ القالب الافتراضي، والقائمة بلا اختيار تبقي مراحلها
@@ -95,6 +102,7 @@ export async function saveJobAction(
   const data = {
     ...fields,
     departmentId: departmentId ?? null,
+    hiringManagerId: hiringManagerId ?? null,
     requirementsAr: fields.requirementsAr ?? null,
     requirementsEn: fields.requirementsEn ?? null,
     minExperience: fields.minExperience ?? null,
@@ -122,14 +130,40 @@ export async function saveJobAction(
     const criteriaChanged = JSON.stringify(existing.criteria.map((c) => [c.nameAr, c.nameEn])) !== JSON.stringify(criteria.map((c) => [c.nameAr, c.nameEn]));
 
     let backToApproval = false;
+    let requestId: string | null = null;
+    let error = "stagesLocked";
     const saved = await inTransaction(async (tx) => {
       // قفل الوظيفة يؤخر أي طلب جديد حتى تنتهي المعاملة، فلا يصل طلب إلى مرحلة تُستبدل الآن
       await tx.$queryRaw`SELECT "id" FROM "Job" WHERE "id" = ${jobId} FOR UPDATE`;
       const applications = await tx.application.count({ where: { jobId } });
       if (template && applications > 0) return false;
-      const before = await tx.job.findUniqueOrThrow({ where: { id: jobId }, select: { status: true, openings: true, closesAt: true } });
-      // المجدولة معتمدة ولم تُنشر، فتعديل من لا يملك الاعتماد يعيدها إلى المدير
+      const before = await tx.job.findUniqueOrThrow({ where: { id: jobId }, include: { approvals: { where: { status: { in: ["PENDING", "APPROVED"] } }, select: { status: true } } } });
+      const termsChanged = APPROVED_TERMS.some((k) => before[k] !== data[k]);
+      const chained = before.approvals.some((a) => a.status === "PENDING");
+      // ما اعتمدته سلسلة لا يُرفع بعد النشر دونها
+      const [old, next] = [jobFacts(before), jobFacts(data)];
+      // ما لم يكن محددًا وقت الاعتماد يُعدّ تحديده رفعًا
+      const raised = (["openings", "salary"] as const).some((k) => next[k] !== old[k] && (old[k] == null || next[k] == null || next[k] > old[k]));
+      const live = before.status === "PUBLISHED" || before.status === "CLOSED";
+      if (live && user.role !== "ADMIN" && (raised || next.departmentId !== old.departmentId)) {
+        const approvedByChain = before.approvals.some((a) => a.status === "APPROVED");
+        if ((approvedByChain && raised) || (await findPolicy("JOB", next, tx))) {
+          error = "approvedTermsLocked";
+          return false;
+        }
+      }
+      // المجدولة معتمدة ولم تُنشر، فتعديل من لا يملك الاعتماد يعيدها إلى المدير، وتغيير ما اعتُمد يعيد السلسلة من أولها
+      const waiting = before.status === "PENDING_APPROVAL" || before.status === "SCHEDULED";
       backToApproval = before.status === "SCHEDULED" && !canApproveJobs(user.role);
+      if (waiting && (backToApproval || termsChanged)) {
+        const started = await startApproval(tx, { kind: "JOB", jobId }, next, data.hiringManagerId, user.id);
+        if ("error" in started) {
+          error = started.error;
+          return false;
+        }
+        requestId = started.requestId;
+        backToApproval ||= chained || !!requestId;
+      }
       await tx.job.update({ where: { id: jobId }, data: { ...data, ...(backToApproval ? { status: "PENDING_APPROVAL" as const } : {}) } });
       // تغيّر الشواغر أو الموعد يبدأ حسابًا جديدًا، فلا يمنع إجراء سابق القاعدة من العمل ثانية
       const reset = [
@@ -160,10 +194,11 @@ export async function saveJobAction(
       }
       return true;
     });
-    if (!saved) return { error: "stagesLocked" };
+    if (!saved) return { error };
     id = jobId;
     await logActivity({ actorId: user.id, action: "job.updated", entityType: "Job", entityId: id });
-    if (backToApproval) await notifyApprovalNeeded("job", id, user.id);
+    if (requestId) await notifyApprovalStep(requestId, "requested");
+    else if (backToApproval) await notifyApprovalNeeded("job", id, user.id);
   } else {
     const job = await db.job.create({
       data: {
@@ -184,15 +219,19 @@ export async function saveJobAction(
   return redirect({ href: `/dashboard/jobs/${id}`, locale });
 }
 
-type Transition = "submit" | "approve" | "reject" | "publishNow" | "unschedule" | "close" | "reopen";
+/** ما يغيّر قرار المعتمدين. الوصف والأسئلة ومواعيد النشر لا تعيد السلسلة */
+const APPROVED_TERMS = ["titleAr", "titleEn", "departmentId", "hiringManagerId", "employmentType", "salaryMin", "salaryMax", "openings"] as const;
+
+type Transition = "submit" | "approve" | "reject" | "withdraw" | "publishNow" | "unschedule" | "close" | "reopen";
 
 const TRANSITIONS: Record<
   Transition,
   { from: JobStatus[]; to: JobStatus; approverOnly: boolean }
 > = {
-  submit: { from: ["DRAFT"], to: "PENDING_APPROVAL", approverOnly: false },
+  submit: { from: ["DRAFT", "PENDING_APPROVAL"], to: "PENDING_APPROVAL", approverOnly: false },
   approve: { from: ["DRAFT", "PENDING_APPROVAL"], to: "PUBLISHED", approverOnly: true },
   reject: { from: ["PENDING_APPROVAL"], to: "DRAFT", approverOnly: true },
+  withdraw: { from: ["PENDING_APPROVAL"], to: "DRAFT", approverOnly: false },
   publishNow: { from: ["SCHEDULED"], to: "PUBLISHED", approverOnly: true },
   unschedule: { from: ["SCHEDULED"], to: "DRAFT", approverOnly: true },
   close: { from: ["PUBLISHED"], to: "CLOSED", approverOnly: true },
@@ -208,32 +247,53 @@ export async function changeJobStatusAction(formData: FormData) {
   if (!rule || !jobId) return;
   if (rule.approverOnly && !canApproveJobs(user.role)) return;
 
-  const job = await db.job.findUnique({
-    where: { id: jobId },
-    select: { status: true, publishedAt: true, publishAt: true },
-  });
-  if (!job || !rule.from.includes(job.status)) return;
+  const subject = { kind: "JOB", jobId } as const;
+  let to: JobStatus = rule.to;
+  let from: JobStatus = rule.to;
+  let requestId: string | null = null;
+  const changed = await inTransaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "Job" WHERE "id" = ${jobId} FOR UPDATE`;
+    const job = await tx.job.findUnique({ where: { id: jobId } });
+    if (!job || !rule.from.includes(job.status)) return false;
+    from = job.status;
 
-  // الاعتماد قبل موعد النشر المحدد يجدول الوظيفة، والأتمتة تنشرها في موعدها
-  const to = transition === "approve" && job.publishAt && job.publishAt > new Date() ? "SCHEDULED" : rule.to;
+    const pending = await pendingApproval(subject, tx);
+    if (transition === "submit") {
+      // وظيفة كانت تنتظر اعتمادًا عاديًا ثم أُنشئت سلسلة تنطبق عليها: تُرسل إلى معتمديها
+      if (job.status === "PENDING_APPROVAL" && (pending || !(await findPolicy("JOB", jobFacts(job), tx)))) return false;
+      const started = await startApproval(tx, subject, jobFacts(job), job.hiringManagerId, user.id);
+      // الصفحة تعرض السبب بدل زر الإرسال
+      if ("error" in started) return false;
+      requestId = started.requestId;
+    }
+    if (transition === "approve") {
+      // وظيفة لها سلسلة لا يعتمدها شخص واحد
+      if (pending || (await findPolicy("JOB", jobFacts(job), tx))) return false;
+      to = approvedJobStatus(job.publishAt);
+    }
+    // طلب في سلسلة يرفضه معتمد خطوته بسبب مكتوب، ويسحبه من قدّمه فقط
+    if (transition === "reject" && pending) return false;
+    if (transition === "withdraw") {
+      if (!pending?.submitterIds.includes(user.id)) return false;
+      await cancelApproval(subject, tx);
+    }
 
-  const changed = await db.job.updateMany({
-    where: { id: jobId, status: job.status },
-    data: {
-      status: to,
-      ...(to === "PUBLISHED" && !job.publishedAt ? { publishedAt: new Date() } : {}),
-    },
+    await tx.job.update({
+      where: { id: jobId },
+      data: { status: to, ...(to === "PUBLISHED" && !job.publishedAt ? { publishedAt: new Date() } : {}) },
+    });
+    return true;
   });
-  // غيّرها مستخدم آخر في اللحظة نفسها
-  if (changed.count !== 1) return;
+  if (!changed) return;
   await logActivity({
     actorId: user.id,
     action: `job.${transition}`,
     entityType: "Job",
     entityId: jobId,
-    metadata: { from: job.status, to },
+    metadata: { from, to },
   });
-  if (transition === "submit") await notifyApprovalNeeded("job", jobId, user.id);
+  if (requestId) await notifyApprovalStep(requestId, "requested");
+  else if (transition === "submit") await notifyApprovalNeeded("job", jobId, user.id);
   updateTag(JOBS_TAG);
 }
 
