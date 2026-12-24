@@ -9,6 +9,7 @@ import { logActivity } from "@/lib/activity";
 import { REJECTION_REASONS, zonedLocalToUtc } from "@/lib/pipeline";
 import { notifyApprovalNeeded, notifyInterview, notifyInterviewChanged, notifyOfferSent } from "@/lib/notify";
 import { rejectApplication } from "@/lib/reject";
+import { isFeedbackLocked } from "@/lib/scorecard";
 import { inTransaction } from "@/lib/transaction";
 import { JOB_APPROVERS, JOB_EDITORS, STAFF_ROLES, canApproveJobs } from "@/lib/roles";
 import { routing } from "@/i18n/routing";
@@ -282,7 +283,8 @@ export async function updateInterviewAction(_prev: PipelineState, formData: Form
   const removed = before.filter((id) => !interviewerIds.includes(id));
   if (!detailsChanged && !added.length && !removed.length) return { ok: true };
 
-  const saved = await db.$transaction(async (tx) => {
+  let blind = false;
+  const saved = await inTransaction(async (tx) => {
     const claimed = await tx.interview.updateMany({
       where: { id: interview.id, updatedAt: interview.updatedAt, status: { in: [...OPEN_INTERVIEW] } },
       data: {
@@ -294,11 +296,17 @@ export async function updateInterviewAction(_prev: PipelineState, formData: Form
       },
     });
     if (claimed.count !== 1) return false;
+    // إزالة المقيّم نفسه قبل تقييمه تكشف له تقييمات زملائه، فيزيله زميل آخر
+    if (removed.includes(user.id)) {
+      const feedbacks = await tx.interviewFeedback.findMany({ where: { interviewId: interview.id }, select: { interviewerId: true } });
+      blind = feedbacks.length > 0 && !feedbacks.some((f) => f.interviewerId === user.id);
+      if (blind) return false;
+    }
     await tx.interviewerOnInterview.deleteMany({ where: { interviewId: interview.id, userId: { in: removed } } });
     await tx.interviewerOnInterview.createMany({ data: added.map((userId) => ({ interviewId: interview.id, userId })), skipDuplicates: true });
     return true;
   });
-  if (!saved) return { error: "interviewConflict" };
+  if (!saved) return { error: blind ? "removeSelfBlind" : "interviewConflict" };
 
   await logActivity({ actorId: user.id, action: "interview.rescheduled", entityType: "Interview", entityId: interview.id, metadata: { timeChanged, added: added.length, removed: removed.length } });
   await notifyInterviewChanged(interview.id, { detailsChanged, added, removed, previous: { start: interview.scheduledAt, durationMinutes: interview.durationMinutes } });
@@ -331,34 +339,95 @@ const feedbackSchema = z.object({
   weaknesses: z.string().trim().max(3000).optional(),
 });
 
-/** تقييم المقابلة: للمقيّم المسند إليها فقط، وتقييم واحد لكل مقيّم يمكن تعديله */
+const NOT_ASSESSED = "na";
+
+type ScoreInput = { id: string; nameAr: string; nameEn: string; order: number; score: number | null };
+/** صف درجة جديد بنسخة من اسم المعيار، دون معرّف معيار الوظيفة */
+const newScore = ({ nameAr, nameEn, order, score }: ScoreInput) => ({ nameAr, nameEn, order, score });
+
+/**
+ * تقييم المقابلة: للمقيّم المسند إليها فقط، وتقييم واحد لكل مقيّم.
+ * يُعدَّل ما دام وحيدًا، ويُقفل بعد أن يرسل زميل تقييمه لأنه صار ظاهرًا له.
+ */
 export async function submitFeedbackAction(
   _prev: PipelineState,
   formData: FormData,
 ): Promise<PipelineState> {
   const user = await requireRole(localeFrom(formData), STAFF_ROLES);
   const interviewId = str(formData, "interviewId");
-  const assigned = await db.interviewerOnInterview.findUnique({
-    where: { interviewId_userId: { interviewId, userId: user.id } },
-    include: { interview: { select: { status: true, applicationId: true } } },
-  });
-  if (!assigned || assigned.interview.status === "CANCELLED") return { error: "notAssigned" };
-
   const parsed = feedbackSchema.safeParse({
     rating: str(formData, "rating"),
     recommendation: str(formData, "recommendation"),
     strengths: str(formData, "strengths") || undefined,
     weaknesses: str(formData, "weaknesses") || undefined,
   });
-  if (!parsed.success) return { error: "feedbackInvalid" };
 
-  await db.interviewFeedback.upsert({
-    where: { interviewId_interviewerId: { interviewId, interviewerId: user.id } },
-    update: parsed.data,
-    create: { ...parsed.data, interviewId, interviewerId: user.id },
+  const result = await db.$transaction(async (tx) => {
+    // قفل المقابلة يرتّب إرسال مقيّمَين في اللحظة نفسها
+    await tx.$queryRaw`SELECT "id" FROM "Interview" WHERE "id" = ${interviewId} FOR UPDATE`;
+    const interview = await tx.interview.findFirst({
+      where: { id: interviewId, status: { notIn: ["CANCELLED", "NO_SHOW"] }, interviewers: { some: { userId: user.id } } },
+      select: {
+        applicationId: true,
+        application: { select: { job: { select: { criteria: { orderBy: { order: "asc" } } } } } },
+        feedbacks: { select: { id: true, interviewerId: true, scores: { orderBy: { order: "asc" } } } },
+      },
+    });
+    if (!interview) return { error: "notAssigned" };
+    const { applicationId } = interview;
+    const mine = interview.feedbacks.find((f) => f.interviewerId === user.id);
+    if (mine && isFeedbackLocked(interview, user.id)) return { error: "feedbackLocked" };
+    if (!parsed.success) return { error: "feedbackInvalid" };
+
+    // المعايير التي عرضها النموذج يجب أن تطابق المعايير الحالية بالضبط
+    const criteria = mine?.scores.length ? mine.scores : interview.application.job.criteria;
+    const sent = [...formData.keys()].filter((k) => k.startsWith("score_"));
+    if (sent.length !== criteria.length || criteria.some((c) => !formData.has(`score_${c.id}`))) return { error: "criteriaChanged", applicationId };
+    const scores: ScoreInput[] = [];
+    for (const [order, c] of criteria.entries()) {
+      const value = str(formData, `score_${c.id}`);
+      if (value !== NOT_ASSESSED && !/^[1-5]$/.test(value)) return { error: "scoresRequired" };
+      scores.push({ id: c.id, nameAr: c.nameAr, nameEn: c.nameEn, order, score: value === NOT_ASSESSED ? null : Number(value) });
+    }
+
+    // الحقل الفارغ يمسح النص السابق
+    const data = { ...parsed.data, strengths: parsed.data.strengths ?? null, weaknesses: parsed.data.weaknesses ?? null };
+    if (mine) {
+      // تحديث الدرجات في مكانها يبقي معرّفاتها ثابتة، فيعمل النموذج المفتوح في نافذة أخرى
+      const change = mine.scores.length
+        ? { update: scores.map(({ id, score }) => ({ where: { id }, data: { score } })) }
+        : { create: scores.map(newScore) };
+      await tx.interviewFeedback.update({ where: { id: mine.id }, data: { ...data, scores: change } });
+    } else {
+      await tx.interviewFeedback.create({ data: { ...data, interviewId, interviewerId: user.id, scores: { create: scores.map(newScore) } } });
+    }
+    return { applicationId };
   });
+  // عند تغيّر المعايير تُعرض الجديدة مع رسالة الخطأ. أما القفل فلا يحدّث الصفحة، حتى لا يضيع ما كتبه المقيّم
+  if (result.applicationId) refresh(result.applicationId);
+  if (result.error) return { error: result.error };
   await logActivity({ actorId: user.id, action: "interview.feedback", entityType: "Interview", entityId: interviewId });
-  refresh(assigned.interview.applicationId);
+  return { ok: true };
+}
+
+/** إضافة واحدة موقّتة على تقييم مقفل، دون تغيير الدرجات الأصلية */
+export async function addFeedbackAddendumAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
+  const user = await requireRole(localeFrom(formData), STAFF_ROLES);
+  const interviewId = str(formData, "interviewId");
+  const addendum = str(formData, "addendum");
+  if (addendum.length < 1 || addendum.length > 2000) return { error: "noteLength" };
+  const interview = await db.interview.findFirst({
+    where: { id: interviewId, interviewers: { some: { userId: user.id } } },
+    select: { applicationId: true, status: true, feedbacks: { select: { interviewerId: true } } },
+  });
+  if (!interview || !isFeedbackLocked(interview, user.id)) return { error: "notAssigned" };
+  const added = await db.interviewFeedback.updateMany({
+    where: { interviewId, interviewerId: user.id, addendum: null },
+    data: { addendum, addendumAt: new Date() },
+  });
+  refresh(interview.applicationId);
+  if (added.count !== 1) return { error: "addendumExists" };
+  await logActivity({ actorId: user.id, action: "interview.feedback_addendum", entityType: "Interview", entityId: interviewId });
   return { ok: true };
 }
 

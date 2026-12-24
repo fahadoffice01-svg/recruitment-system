@@ -309,9 +309,18 @@
       "salaryRange": "Minimum salary is greater than the maximum.",
       "choiceNeedsOptions": "A choice question needs at least two options.",
       "knockoutNeedsAnswer": "A knockout question needs a required answer.",
-      "notFound": "Job not found."
+      "notFound": "Job not found.",
+      "criterionDuplicate": "Two criteria have the same name."
     },
-    "pipeline": "Candidate pipeline"
+    "pipeline": "Candidate pipeline",
+    "sectionCriteria": "Interview scorecard",
+    "criteriaHint": "Every interviewer scores each criterion from 1 to 5, so candidates are compared fairly. 5 to 7 criteria are enough. Changes don't affect feedback already submitted.",
+    "criterionAr": "Criterion in Arabic",
+    "criterionEn": "Criterion in English",
+    "addCriterion": "Add criterion",
+    "removeCriterion": "Remove criterion",
+    "suggestCriteria": "Use suggested criteria",
+    "noCriteria": "No criteria. Interviewers give an overall rating only."
   },
   "Departments": {
     "title": "Departments",
@@ -439,7 +448,12 @@
       "hireNeedsOffer": "You can't hire before an offer has been approved and sent.",
       "interviewClosed": "This interview can no longer be edited.",
       "interviewConflict": "The interview changed while you were editing. Refresh and try again.",
-      "offerChanged": "The offer changed after you opened it. Review the updated terms, then send it."
+      "offerChanged": "The offer changed after you opened it. Review the updated terms, then send it.",
+      "feedbackLocked": "A colleague submitted before you saved, so your feedback is locked and this edit was not saved. Copy your text, then reload the page to add an addendum.",
+      "criteriaChanged": "The job's criteria changed. Review the updated criteria, then save.",
+      "scoresRequired": "Choose a score for every criterion, or \"Not assessed\".",
+      "addendumExists": "You have already added an addendum to this feedback.",
+      "removeSelfBlind": "You can't remove yourself from the panel before submitting your feedback, because a colleague has already submitted theirs. Ask someone else in HR to remove you."
     },
     "notePlaceholder": "Internal note, not visible to the candidate",
     "addNote": "Add note",
@@ -546,7 +560,8 @@
         "feedback": "submitted feedback",
         "confirmed": "confirmed the interview",
         "reschedule_requested": "asked to reschedule",
-        "rescheduled": "updated the interview"
+        "rescheduled": "updated the interview",
+        "feedback_addendum": "Added a feedback addendum"
       },
       "offer": {
         "saved": "prepared the offer",
@@ -606,7 +621,30 @@
     "editInterview": "Edit interview",
     "saveInterview": "Save changes",
     "interviewSaved": "Changes saved.",
-    "hireConfirm": "Hire {name}? The sent offer will be recorded as accepted outside the system."
+    "hireConfirm": "Hire {name}? The sent offer will be recorded as accepted outside the system.",
+    "scale": {
+      "5": "5 - Outstanding",
+      "4": "4 - Strong",
+      "3": "3 - Meets expectations",
+      "2": "2 - Below expectations",
+      "1": "1 - Poor"
+    },
+    "overallRating": "Overall rating",
+    "notAssessed": "Not assessed",
+    "criteriaAverage": "Criteria average: {value}",
+    "feedbackLockHint": "You'll see your colleagues' feedback after you submit yours. You can't edit yours once a colleague has submitted.",
+    "feedbackLockedHint": "Your feedback is locked because your colleagues' feedback is visible to you. You can add one dated addendum.",
+    "feedbackHidden": "{count, plural, one {# colleague has} other {# colleagues have}} submitted feedback. You'll see it after you submit yours.",
+    "addendum": "Addendum to your feedback",
+    "addAddendum": "Save addendum",
+    "addendumLabel": "Addendum on {date}: {text}",
+    "scoreSummary": "Scorecard summary",
+    "scoreSummaryHint": "Based on {count, plural, one {# feedback form} other {# feedback forms}} visible to you.",
+    "criterion": "Criterion",
+    "average": "Average",
+    "averageOf": "{value} of 5 ({count})",
+    "scoreRange": "Lowest and highest",
+    "scoresDiffer": "Scores differ"
   },
   "Settings": {
     "emailsTitle": "Email templates",

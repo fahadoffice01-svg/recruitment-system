@@ -149,6 +149,7 @@ model Job {
 
   stages       PipelineStage[]
   questions    ScreeningQuestion[]
+  criteria     JobCriterion[]
   applications Application[]
 
   @@index([status, publishedAt])
@@ -196,6 +197,19 @@ model ScreeningQuestion {
 
   job     Job               @relation(fields: [jobId], references: [id], onDelete: Cascade)
   answers ScreeningAnswer[]
+}
+
+// معايير تقييم المقابلات في الوظيفة (Scorecard)
+model JobCriterion {
+  id     String @id @default(cuid())
+  jobId  String
+  nameAr String
+  nameEn String
+  order  Int
+
+  job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
 }
 
 // ───────────── المتقدمون والطلبات ─────────────
@@ -350,12 +364,31 @@ model InterviewFeedback {
   strengths      String?
   weaknesses     String?
   recommendation Recommendation
+  // إضافة واحدة بعد قفل التقييم، ولا تغيّر الدرجات الأصلية
+  addendum       String?
+  addendumAt     DateTime?
   createdAt      DateTime       @default(now())
 
   interview   Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
   interviewer User      @relation(fields: [interviewerId], references: [id], onDelete: Cascade)
+  scores      FeedbackScore[]
 
   @@unique([interviewId, interviewerId])
+}
+
+// درجة معيار واحد. الاسم منسوخ وقت التقييم، فتعديل معايير الوظيفة لا يغيّر تقييمًا سابقًا
+model FeedbackScore {
+  id         String @id @default(cuid())
+  feedbackId String
+  nameAr     String
+  nameEn     String
+  order      Int
+  // فارغ يعني أن المقيّم اختار "لم يُقيَّم"
+  score      Int?
+
+  feedback InterviewFeedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
+
+  @@index([feedbackId])
 }
 
 // ───────────── الملاحظات والوسوم والعروض ─────────────

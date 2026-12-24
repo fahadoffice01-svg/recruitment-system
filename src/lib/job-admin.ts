@@ -8,6 +8,7 @@ export async function getJobForEdit(id: string) {
     where: { id },
     include: {
       questions: { orderBy: { order: "asc" } },
+      criteria: { orderBy: { order: "asc" } },
       _count: { select: { applications: true } },
     },
   });
@@ -38,6 +39,7 @@ export async function getJobForEdit(id: string) {
       requiredAnswer: q.requiredAnswer ?? undefined,
       isKnockout: q.isKnockout,
     })),
+    criteria: job.criteria.map((c) => ({ nameAr: c.nameAr, nameEn: c.nameEn })),
   };
   return { values, applicationCount: job._count.applications };
 }

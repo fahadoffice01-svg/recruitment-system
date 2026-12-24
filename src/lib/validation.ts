@@ -62,6 +62,13 @@ export const screeningQuestionSchema = z
     path: ["requiredAnswer"],
   });
 
+export const MAX_CRITERIA = 10;
+
+export const criterionSchema = z.object({
+  nameAr: z.string().trim().min(2).max(100),
+  nameEn: z.string().trim().min(2).max(100),
+});
+
 export const jobSchema = z
   .object({
     titleAr: z.string().trim().min(2).max(150),
@@ -83,10 +90,16 @@ export const jobSchema = z
       z.iso.date().optional(),
     ),
     questions: z.array(screeningQuestionSchema).max(15),
+    criteria: z.array(criterionSchema).max(MAX_CRITERIA),
   })
   .refine(
     (j) => j.salaryMin == null || j.salaryMax == null || j.salaryMin <= j.salaryMax,
     { message: "salaryRange", path: ["salaryMax"] },
+  )
+  // الملخص يجمع الدرجات بالاسم، فلا يتكرر اسم في الوظيفة نفسها
+  .refine(
+    (j) => (["nameAr", "nameEn"] as const).every((k) => new Set(j.criteria.map((c) => c[k].toLowerCase())).size === j.criteria.length),
+    { message: "criterionDuplicate", path: ["criteria"] },
   );
 
 export type JobInput = z.infer<typeof jobSchema>;

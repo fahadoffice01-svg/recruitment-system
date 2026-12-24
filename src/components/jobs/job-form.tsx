@@ -18,6 +18,18 @@ export type QuestionDraft = {
   isKnockout: boolean;
 };
 
+export type CriterionDraft = { nameAr: string; nameEn: string };
+
+/** معايير جاهزة تناسب معظم الوظائف التقنية، ويمكن تعديلها أو حذفها */
+const SUGGESTED_CRITERIA: CriterionDraft[] = [
+  { nameAr: "المعرفة التقنية", nameEn: "Technical knowledge" },
+  { nameAr: "حل المشكلات", nameEn: "Problem solving" },
+  { nameAr: "التواصل", nameEn: "Communication" },
+  { nameAr: "العمل ضمن فريق", nameEn: "Teamwork" },
+  { nameAr: "الخبرة المناسبة للوظيفة", nameEn: "Relevant experience" },
+];
+const MAX_CRITERIA = 10;
+
 export type JobFormValues = {
   id?: string;
   titleAr: string;
@@ -36,6 +48,7 @@ export type JobFormValues = {
   showSalary: boolean;
   closesAt: string;
   questions: QuestionDraft[];
+  criteria: CriterionDraft[];
 };
 
 export const EMPTY_JOB: JobFormValues = {
@@ -55,6 +68,7 @@ export const EMPTY_JOB: JobFormValues = {
   showSalary: false,
   closesAt: "",
   questions: [],
+  criteria: [],
 };
 
 const EMPLOYMENT = ["FULL_TIME", "PART_TIME", "CONTRACT", "INTERNSHIP"] as const;
@@ -75,6 +89,7 @@ export function JobForm({
   const locale = useLocale();
   const [state, action, pending] = useActionState(saveJobAction, undefined);
   const [questions, setQuestions] = useState<QuestionDraft[]>(initial.questions);
+  const [criteria, setCriteria] = useState<CriterionDraft[]>(initial.criteria);
   // نص الخيارات كما يكتبه المستخدم، ويُحوَّل إلى قائمة عند الإرسال
   const [optionsText, setOptionsText] = useState<string[]>(
     initial.questions.map((q) => q.options.join(", ")),
@@ -95,7 +110,7 @@ export function JobForm({
   const fieldLabel = (field?: string) => {
     if (!field) return "";
     const last = field.split(".").at(-1) ?? field;
-    const map: Record<string, string> = { textAr: "questionAr", textEn: "questionEn", type: "questionType" };
+    const map: Record<string, string> = { textAr: "questionAr", textEn: "questionEn", type: "questionType", nameAr: "criterionAr", nameEn: "criterionEn" };
     const key = map[last] ?? last;
     return t.has(key) ? t(key) : key;
   };
@@ -119,6 +134,7 @@ export function JobForm({
       <input type="hidden" name="locale" value={locale} />
       {initial.id ? <input type="hidden" name="jobId" value={initial.id} /> : null}
       <input type="hidden" name="questions" value={JSON.stringify(payload)} />
+      <input type="hidden" name="criteria" value={JSON.stringify(criteria)} />
       <FormError message={errorMessage} />
 
       <Section title={t("sectionBasics")}>
@@ -236,6 +252,47 @@ export function JobForm({
             {t("addQuestion")}
           </button>
         )}
+      </Section>
+
+      <Section title={t("sectionCriteria")}>
+        <p className="text-sm text-slate-600 dark:text-slate-400">{t("criteriaHint")}</p>
+        {criteria.length ? (
+          <ul className="space-y-3">
+            {criteria.map((c, i) => (
+              <li key={i} data-criterion className="flex flex-wrap items-end gap-3">
+                {(["nameAr", "nameEn"] as const).map((k) => (
+                  <label key={k} className="block min-w-48 flex-1 space-y-1.5">
+                    <span className="text-sm font-medium">{t(k === "nameAr" ? "criterionAr" : "criterionEn")}</span>
+                    <input
+                      className={inputClass}
+                      dir={k === "nameAr" ? "rtl" : "ltr"}
+                      value={c[k]}
+                      required
+                      minLength={2}
+                      maxLength={100}
+                      onChange={(e) => setCriteria((cs) => cs.map((x, j) => (j === i ? { ...x, [k]: e.target.value } : x)))}
+                    />
+                  </label>
+                ))}
+                <button type="button" className={secondaryButtonClass} onClick={() => setCriteria((cs) => cs.filter((_, j) => j !== i))}>
+                  {t("removeCriterion")}
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        <div className="flex flex-wrap gap-3">
+          {criteria.length < MAX_CRITERIA ? (
+            <button type="button" className={secondaryButtonClass} onClick={() => setCriteria((cs) => [...cs, { nameAr: "", nameEn: "" }])}>
+              {t("addCriterion")}
+            </button>
+          ) : null}
+          {criteria.length === 0 ? (
+            <button type="button" className={secondaryButtonClass} onClick={() => setCriteria(SUGGESTED_CRITERIA)}>
+              {t("suggestCriteria")}
+            </button>
+          ) : null}
+        </div>
       </Section>
 
       <div className="flex gap-3">

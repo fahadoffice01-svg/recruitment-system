@@ -13,10 +13,11 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { APP_TIMEZONE, REJECTION_REASONS, applicationAccess, utcToZonedLocal } from "@/lib/pipeline";
 import { STAFF_ROLES, canApproveJobs } from "@/lib/roles";
+import { criterionAverage, isFeedbackLocked, summarizeScores, visibleFeedbacks } from "@/lib/scorecard";
 import { Link } from "@/i18n/navigation";
 import { inputClass, secondaryButtonClass } from "@/components/ui";
 import { Section, StatusBadge } from "@/components/ui-extra";
-import { FeedbackForm, InterviewForm, NoteForm, OfferForm, RejectForm, SendOfferForm } from "@/components/pipeline/forms";
+import { AddendumForm, FeedbackForm, InterviewForm, NoteForm, OfferForm, RejectForm, SendOfferForm } from "@/components/pipeline/forms";
 
 const APP_STATUS_STYLE: Record<string, string> = {
   ACTIVE: "PENDING_APPROVAL",
@@ -43,7 +44,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
     db.application.findUnique({
       where: { id },
       include: {
-        job: { select: { id: true, titleAr: true, titleEn: true } },
+        job: { select: { id: true, titleAr: true, titleEn: true, criteria: { orderBy: { order: "asc" } } } },
         stage: { select: { nameAr: true, nameEn: true } },
         resume: { select: { id: true, fileName: true } },
         profile: { include: { user: { select: { name: true, email: true } } } },
@@ -52,7 +53,10 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
           orderBy: { scheduledAt: "asc" },
           include: {
             interviewers: { include: { user: { select: { id: true, name: true, email: true } } } },
-            feedbacks: { include: { interviewer: { select: { id: true, name: true, email: true } } } },
+            feedbacks: {
+              orderBy: { createdAt: "asc" },
+              include: { interviewer: { select: { id: true, name: true, email: true } }, scores: { orderBy: { order: "asc" } } },
+            },
           },
         },
         notes: { orderBy: { createdAt: "desc" }, include: { author: { select: { id: true, name: true, email: true } } } },
@@ -91,6 +95,8 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
   const answers = [...app.answers].sort((a, b) => a.question.order - b.question.order);
   // المقيّم يرى مقابلاته فقط
   const interviews = full ? app.interviews : app.interviews.filter((i) => i.interviewers.some((x) => x.userId === user.id));
+  const seen = interviews.flatMap((i) => visibleFeedbacks(i, user.id));
+  const summary = summarizeScores(seen);
   const isActive = app.status === "ACTIVE";
   const hidden = (name: string, value: string) => (
     <>
@@ -104,7 +110,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-3xl font-bold" dir="auto">{who(p.user)}</h1>
+            <h1 className="text-3xl font-bold" dir="auto">{full ? who(p.user) : (p.user.name ?? "—")}</h1>
             <StatusBadge status={APP_STATUS_STYLE[app.status]} label={tEnums(`ApplicationStatus.${app.status}`)} />
           </div>
           <p className="text-sm text-slate-600 dark:text-slate-400">
@@ -174,6 +180,37 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
             </Section>
           ) : null}
 
+          {summary.length ? (
+            <Section title={t("scoreSummary")}>
+              <p className="text-sm text-slate-600 dark:text-slate-400">{t("scoreSummaryHint", { count: seen.filter((f) => f.scores.length).length })}</p>
+              <table data-score-summary className="w-full text-sm">
+                <thead className="text-xs text-slate-500">
+                  <tr>
+                    <th scope="col" className="py-1 text-start font-medium">{t("criterion")}</th>
+                    <th scope="col" className="py-1 text-start font-medium">{t("average")}</th>
+                    <th scope="col" className="py-1 text-start font-medium">{t("scoreRange")}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {summary.map((c) => (
+                    <tr key={`${c.nameAr}|${c.nameEn}`} className="border-t border-slate-200 dark:border-slate-800">
+                      <th scope="row" className="py-2 text-start font-normal">{ar ? c.nameAr : c.nameEn}</th>
+                      <td className="py-2 font-medium">
+                        {c.average === null ? t("notAssessed") : t("averageOf", { value: format.number(c.average, { maximumFractionDigits: 1 }), count: c.count })}
+                      </td>
+                      <td className="py-2">
+                        {c.min === null || c.max === null ? "—" : <bdi dir="ltr">{c.min === c.max ? c.min : `${c.min} – ${c.max}`}</bdi>}
+                        {c.min !== null && c.max !== null && c.max - c.min >= 2 ? (
+                          <span className="ms-2 rounded bg-amber-100 px-1.5 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-300">{t("scoresDiffer")}</span>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Section>
+          ) : null}
+
           <Section title={t("interviews")}>
             {interviews.length === 0 ? <p className="text-sm text-slate-500">{t("noInterviews")}</p> : null}
             <ul className="space-y-4">
@@ -181,6 +218,14 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                 const mine = iv.feedbacks.find((f) => f.interviewerId === user.id);
                 const assigned = iv.interviewers.some((x) => x.userId === user.id);
                 const open = OPEN_INTERVIEW.includes(iv.status);
+                const others = visibleFeedbacks(iv, user.id).filter((f) => f !== mine);
+                const hiddenCount = iv.feedbacks.filter((f) => f !== mine).length - others.length;
+                const locked = !!mine && isFeedbackLocked(iv, user.id);
+                const canRate = assigned && !locked && iv.status !== "CANCELLED" && iv.status !== "NO_SHOW";
+                // تقييمي يظهر في القائمة عندما لا يعرضه النموذج
+                const shown = mine && !canRate ? [mine, ...others] : others;
+                // تعديل تقييم سابق يبقى على معاييره وقت كتابته
+                const criteria = mine?.scores.length ? mine.scores : app.job.criteria.map((c) => ({ ...c, score: undefined }));
                 return (
                   <li key={iv.id} data-interview={iv.id} className="space-y-3 rounded-lg border border-slate-200 p-4 dark:border-slate-800">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -236,23 +281,44 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                         </div>
                       </details>
                     ) : null}
-                    {full && iv.feedbacks.length ? (
+                    {shown.length ? (
                       <ul className="space-y-2">
-                        {iv.feedbacks.map((f) => (
-                          <li key={f.id} className="rounded bg-slate-50 p-3 text-sm dark:bg-slate-900">
-                            <p className="font-medium">
-                              {who(f.interviewer)} · {"★".repeat(f.rating)} · {tEnums(`Recommendation.${f.recommendation}`)}
-                            </p>
-                            {f.strengths ? <p dir="auto">{t("strengthsLabel", { text: f.strengths })}</p> : null}
-                            {f.weaknesses ? <p dir="auto">{t("weaknessesLabel", { text: f.weaknesses })}</p> : null}
-                          </li>
-                        ))}
+                        {shown.map((f) => {
+                          const average = criterionAverage(f.scores);
+                          return (
+                            <li key={f.id} data-feedback className="space-y-1 rounded bg-slate-50 p-3 text-sm dark:bg-slate-900">
+                              <p className="font-medium">
+                                {who(f.interviewer)} · {"★".repeat(f.rating)} · {tEnums(`Recommendation.${f.recommendation}`)}
+                              </p>
+                              {f.scores.length ? (
+                                <ul className="flex flex-wrap gap-x-4 gap-y-1 text-slate-600 dark:text-slate-400">
+                                  {f.scores.map((s) => (
+                                    <li key={s.id}>
+                                      {ar ? s.nameAr : s.nameEn}: <span className="font-medium">{s.score ?? t("notAssessed")}</span>
+                                    </li>
+                                  ))}
+                                  {average !== null ? <li>{t("criteriaAverage", { value: format.number(average, { maximumFractionDigits: 1 }) })}</li> : null}
+                                </ul>
+                              ) : null}
+                              {f.strengths ? <p dir="auto">{t("strengthsLabel", { text: f.strengths })}</p> : null}
+                              {f.weaknesses ? <p dir="auto">{t("weaknessesLabel", { text: f.weaknesses })}</p> : null}
+                              {f.addendum && f.addendumAt ? (
+                                <p dir="auto" className="whitespace-pre-line">{t("addendumLabel", { date: dt(f.addendumAt), text: f.addendum })}</p>
+                              ) : null}
+                            </li>
+                          );
+                        })}
                       </ul>
                     ) : null}
-                    {assigned && iv.status !== "CANCELLED" ? (
+                    {hiddenCount > 0 ? (
+                      <p className="text-sm text-slate-600 dark:text-slate-400">{t("feedbackHidden", { count: hiddenCount })}</p>
+                    ) : null}
+                    {assigned && locked && !mine.addendum ? <AddendumForm locale={locale} interviewId={iv.id} /> : null}
+                    {canRate ? (
                       <FeedbackForm
                         locale={locale}
                         interviewId={iv.id}
+                        criteria={criteria.map((c) => ({ id: c.id, name: ar ? c.nameAr : c.nameEn, score: c.score }))}
                         existing={mine ? { rating: mine.rating, recommendation: mine.recommendation, strengths: mine.strengths, weaknesses: mine.weaknesses } : undefined}
                       />
                     ) : null}

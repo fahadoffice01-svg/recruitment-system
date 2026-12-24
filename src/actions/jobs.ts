@@ -20,7 +20,7 @@ function localeFrom(formData: FormData) {
   return hasLocale(routing.locales, value) ? value : routing.defaultLocale;
 }
 
-function parseQuestions(raw: FormDataEntryValue | null): unknown {
+function parseList(raw: FormDataEntryValue | null): unknown {
   try {
     return JSON.parse(String(raw ?? "[]"));
   } catch {
@@ -52,18 +52,19 @@ export async function saveJobAction(
     salaryMax: formData.get("salaryMax"),
     showSalary: formData.get("showSalary"),
     closesAt: formData.get("closesAt"),
-    questions: parseQuestions(formData.get("questions")),
+    questions: parseList(formData.get("questions")),
+    criteria: parseList(formData.get("criteria")),
   });
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const field = issue?.path.map(String).join(".");
-    const known = ["salaryRange", "choiceNeedsOptions", "knockoutNeedsAnswer"];
+    const known = ["salaryRange", "choiceNeedsOptions", "knockoutNeedsAnswer", "criterionDuplicate"];
     return {
       error: known.includes(issue?.message ?? "") ? issue!.message : "invalidField",
       field,
     };
   }
-  const { questions, closesAt, departmentId, ...fields } = parsed.data;
+  const { questions, criteria, closesAt, departmentId, ...fields } = parsed.data;
 
   if (departmentId) {
     const dept = await db.department.findUnique({ where: { id: departmentId }, select: { id: true } });
@@ -81,14 +82,22 @@ export async function saveJobAction(
     closesAt: closesAt ? new Date(`${closesAt}T23:59:59Z`) : null,
   };
   const questionRows = questions.map((q, order) => ({ ...q, order }));
+  const criterionRows = criteria.map((c, order) => ({ ...c, order }));
 
   let id: string;
   if (jobId) {
     const existing = await db.job.findUnique({
       where: { id: jobId },
-      select: { id: true, _count: { select: { applications: true } } },
+      select: {
+        id: true,
+        criteria: { orderBy: { order: "asc" }, select: { nameAr: true, nameEn: true } },
+        _count: { select: { applications: true } },
+      },
     });
     if (!existing) return { error: "notFound" };
+    // تُستبدل المعايير عند تغيّرها فقط، حتى لا يفشل تقييم مفتوح بسبب تعديل آخر في الوظيفة.
+    // التقييمات السابقة تحتفظ بأسماء معاييرها ودرجاتها
+    const criteriaChanged = JSON.stringify(existing.criteria.map((c) => [c.nameAr, c.nameEn])) !== JSON.stringify(criteria.map((c) => [c.nameAr, c.nameEn]));
 
     await db.$transaction(async (tx) => {
       await tx.job.update({ where: { id: jobId }, data });
@@ -101,6 +110,10 @@ export async function saveJobAction(
           });
         }
       }
+      if (criteriaChanged) {
+        await tx.jobCriterion.deleteMany({ where: { jobId } });
+        await tx.jobCriterion.createMany({ data: criterionRows.map((c) => ({ ...c, jobId })) });
+      }
     });
     id = jobId;
     await logActivity({ actorId: user.id, action: "job.updated", entityType: "Job", entityId: id });
@@ -112,6 +125,7 @@ export async function saveJobAction(
         createdById: user.id,
         stages: { create: DEFAULT_STAGES.map((s, order) => ({ ...s, order })) },
         questions: { create: questionRows },
+        criteria: { create: criterionRows },
       },
       select: { id: true },
     });

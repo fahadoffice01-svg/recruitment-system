@@ -75,7 +75,7 @@ export default async function InterviewsPage({ searchParams }: PageProps<"/[loca
               <li key={iv.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4 dark:border-slate-800">
                 <div className="space-y-1">
                   <Link href={`/dashboard/applications/${iv.application.id}`} className="font-medium hover:underline" dir="auto">
-                    {candidate.name ?? candidate.email}
+                    {candidate.name ?? (canEditJobs(user.role) ? candidate.email : "—")}
                   </Link>
                   <p className="text-sm text-slate-600 dark:text-slate-400">
                     {ar ? iv.application.job.titleAr : iv.application.job.titleEn} · {tEnums(`InterviewType.${iv.type}`)} ·{" "}
@@ -87,7 +87,7 @@ export default async function InterviewsPage({ searchParams }: PageProps<"/[loca
                 </div>
                 <div className="flex items-center gap-2 text-xs">
                   <span className="rounded-full bg-slate-100 px-2.5 py-0.5 dark:bg-slate-800">{tEnums(`InterviewStatus.${iv.status}`)}</span>
-                  {assigned && iv.feedbacks.length === 0 && iv.status !== "CANCELLED" ? (
+                  {assigned && iv.feedbacks.length === 0 && iv.status !== "CANCELLED" && iv.status !== "NO_SHOW" ? (
                     <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-amber-800 dark:bg-amber-950 dark:text-amber-300">{t("feedbackDue")}</span>
                   ) : null}
                 </div>
