@@ -1,0 +1,193 @@
+import "server-only";
+import { db } from "@/lib/db";
+import { logActivity } from "@/lib/activity";
+import { selectPolicy, type ApprovalFacts } from "@/lib/approval-policy";
+import type { CurrentUser } from "@/lib/dal";
+import { notifyApprovalDecided, notifyApprovalStep, notifyOfferSent } from "@/lib/notify";
+import { inTransaction } from "@/lib/transaction";
+import type { Prisma } from "@/generated/prisma/client";
+import type { ApprovalKind } from "@/generated/prisma/enums";
+
+type Tx = Prisma.TransactionClient;
+type Subject = { kind: "JOB"; jobId: string } | { kind: "OFFER"; applicationId: string };
+
+const subjectWhere = (s: Subject) => (s.kind === "JOB" ? { jobId: s.jobId } : { applicationId: s.applicationId });
+
+/** حقائق الوظيفة التي تُقارن بها السلاسل: أعلى راتب في النطاق، أو أدناه إن لم يُحدد غيره */
+export function jobFacts(job: { departmentId: string | null; salaryMin: number | null; salaryMax: number | null; openings: number | null }): ApprovalFacts {
+  return { departmentId: job.departmentId, salary: job.salaryMax ?? job.salaryMin, currency: "SAR", openings: job.openings };
+}
+
+export async function findPolicy(kind: ApprovalKind, facts: ApprovalFacts, tx: Tx = db) {
+  const policies = await tx.approvalPolicy.findMany({ where: { kind }, include: { steps: { orderBy: { order: "asc" } } } });
+  return selectPolicy(policies, facts);
+}
+
+export function pendingApproval(subject: Subject, tx: Tx = db) {
+  return tx.approvalRequest.findFirst({ where: { ...subjectWhere(subject), status: "PENDING" }, select: { id: true, submitterIds: true } });
+}
+
+export async function cancelApproval(subject: Subject, tx: Tx) {
+  await tx.approvalRequest.updateMany({ where: { ...subjectWhere(subject), status: "PENDING" }, data: { status: "CANCELLED", decidedAt: new Date() } });
+}
+
+/**
+ * بدء سلسلة اعتماد إن انطبقت سلسلة على الطلب. تُستدعى داخل معاملة قفلت الوظيفة أو الطلب.
+ * الخطوات تُنسخ وقت البدء، فلا يغيّرها تعديل السلسلة لاحقًا.
+ * تعيد معرّف الطلب، أو null إن لم تنطبق سلسلة، أو hiringManagerMissing إن احتاجت مديرًا مباشرًا لم يُحدد.
+ */
+export async function startApproval(
+  tx: Tx,
+  subject: Subject,
+  facts: ApprovalFacts,
+  hiringManagerId: string | null,
+  requesterId: string,
+): Promise<{ requestId: string | null } | { error: "hiringManagerMissing" }> {
+  // من قدّم الطلب سابقًا يبقى ممنوعًا من اعتماده، ولو أعاد زميل إرساله
+  const previous = await tx.approvalRequest.findFirst({ where: subjectWhere(subject), orderBy: { createdAt: "desc" }, select: { submitterIds: true } });
+  const submitterIds = [...new Set([...(previous?.submitterIds ?? []), requesterId])];
+  await cancelApproval(subject, tx);
+  const policy = await findPolicy(subject.kind, facts, tx);
+  if (!policy) return { requestId: null };
+  if (!hiringManagerId && policy.steps.some((s) => s.type === "HIRING_MANAGER")) return { error: "hiringManagerMissing" };
+
+  const submitters = await tx.user.findMany({ where: { id: { in: submitterIds } }, select: { id: true, manager: { select: { id: true, isActive: true } } } });
+  const request = await tx.approvalRequest.create({
+    data: {
+      kind: subject.kind,
+      ...subjectWhere(subject),
+      policyNameAr: policy.nameAr,
+      policyNameEn: policy.nameEn,
+      requestedById: requesterId,
+      submitterIds,
+      steps: {
+        create: policy.steps.map((s, order) => {
+          let approverId = s.type === "HIRING_MANAGER" ? hiringManagerId : s.userId;
+          // لا يعتمد أحد طلبه: خطوته تنتقل إلى مديره
+          const manager = submitters.find((u) => u.id === approverId)?.manager;
+          if (manager?.isActive && !submitterIds.includes(manager.id)) approverId = manager.id;
+          return { order, type: s.type, approverId, ...(order === 0 ? { status: "PENDING" as const, activatedAt: new Date() } : {}) };
+        }),
+      },
+    },
+    select: { id: true },
+  });
+  return { requestId: request.id };
+}
+
+/**
+ * الخطوات التي يستطيع المستخدم البت فيها الآن: المعتمد نفسه، ومن أنابه، ومن صُعّدت إليه، وكل مدراء التوظيف لخطوتهم.
+ * صاحب الطلب لا يعتمد طلبه، حتى بالإنابة. ومدير النظام يستطيع البت في الباقي حتى لا يتوقف طلب.
+ */
+export async function decidableSteps(user: CurrentUser, scope: "mine" | "all" = "all"): Promise<Prisma.ApprovalStepWhereInput> {
+  const now = new Date();
+  const isAdmin = user.role === "ADMIN";
+  const [delegators, otherAdmins] = await Promise.all([
+    db.user.findMany({ where: { delegateId: user.id, delegateUntil: { gt: now }, isActive: true }, select: { id: true, role: true } }),
+    isAdmin ? db.user.count({ where: { role: "ADMIN", isActive: true, id: { not: user.id } } }) : 1,
+  ]);
+  const direct: Prisma.ApprovalStepWhereInput[] = [
+    ...[user, ...delegators].map((owner) => ({
+      // لا ينيب أحد غيره لاعتماد طلب قدّمه بنفسه
+      ...(owner.id === user.id ? {} : { request: { NOT: { submitterIds: { has: owner.id } } } }),
+      OR: [{ approverId: owner.id }, { escalatedToId: owner.id }, ...(owner.role === "HR_MANAGER" ? [{ type: "HR_MANAGER" as const }] : [])],
+    })),
+    // ما صُعّد ولا مدير لصاحبه يصل إلى مدراء النظام
+    ...(isAdmin ? [{ escalatedAt: { not: null }, escalatedToId: null }] : []),
+  ];
+  return {
+    status: "PENDING",
+    AND: [
+      {
+        request: {
+          status: "PENDING",
+          // المدير الوحيد للنظام مستثنى حتى لا يتعطل طلبه نهائيًا
+          ...(isAdmin && otherAdmins === 0 ? {} : { NOT: { submitterIds: { has: user.id } } }),
+          OR: [{ kind: "JOB" }, { application: { status: "ACTIVE" } }],
+        },
+      },
+      ...(isAdmin && scope === "all" ? [] : [{ OR: direct }]),
+    ],
+  };
+}
+
+/** إرسال العرض: ينقل المرشح إلى مرحلة العرض. seen يضمن أن الشروط المُرسلة هي التي رآها المعتمد */
+export async function sendOffer(tx: Tx, applicationId: string, seen?: Date): Promise<boolean> {
+  const app = await tx.application.findUnique({ where: { id: applicationId }, select: { jobId: true } });
+  if (!app) return false;
+  const stage = await tx.pipelineStage.findFirst({ where: { jobId: app.jobId, kind: "OFFER" }, orderBy: { order: "asc" }, select: { id: true } });
+  const active = await tx.application.updateMany({
+    where: { id: applicationId, status: "ACTIVE" },
+    data: stage ? { stageId: stage.id, stageEnteredAt: new Date() } : { status: "ACTIVE" },
+  });
+  const claimed = await tx.offer.updateMany({
+    where: { applicationId, status: "DRAFT", ...(seen ? { updatedAt: seen } : {}) },
+    data: { status: "SENT", sentAt: new Date() },
+  });
+  return active.count === 1 && claimed.count === 1;
+}
+
+/** الحالة بعد اكتمال الاعتماد: قبل موعد النشر المحدد تُجدول الوظيفة، والأتمتة تنشرها في موعدها */
+export function approvedJobStatus(publishAt: Date | null) {
+  return publishAt && publishAt > new Date() ? ("SCHEDULED" as const) : ("PUBLISHED" as const);
+}
+
+/** قرار في خطوة. الموافقة الأخيرة تنشر الوظيفة أو ترسل العرض، والرفض يعيد الطلب إلى صاحبه */
+export async function decideStep(user: CurrentUser, stepId: string, approve: boolean, comment: string | null): Promise<boolean> {
+  const step = await db.approvalStep.findFirst({
+    where: { AND: [{ id: stepId }, await decidableSteps(user)] },
+    select: { id: true, order: true, request: { select: { id: true, kind: true, jobId: true, applicationId: true } } },
+  });
+  if (!step) return false;
+  const { id: requestId, jobId, applicationId } = step.request;
+  let finished = !approve;
+
+  const ok = await inTransaction(async (tx) => {
+    // القفل نفسه الذي يأخذه تعديل الوظيفة أو العرض، فلا يُعتمد محتوى يتغير الآن
+    if (jobId) await tx.$queryRaw`SELECT "id" FROM "Job" WHERE "id" = ${jobId} FOR UPDATE`;
+    else await tx.$queryRaw`SELECT "id" FROM "Application" WHERE "id" = ${applicationId} FOR UPDATE`;
+    const now = new Date();
+    const claimed = await tx.approvalStep.updateMany({
+      where: { id: stepId, status: "PENDING", request: { status: "PENDING" } },
+      data: { status: approve ? "APPROVED" : "REJECTED", decidedById: user.id, decidedAt: now, comment },
+    });
+    if (claimed.count !== 1) return false;
+    if (approve) {
+      const next = await tx.approvalStep.findFirst({ where: { requestId, status: "WAITING" }, orderBy: { order: "asc" }, select: { id: true } });
+      if (next) {
+        await tx.approvalStep.update({ where: { id: next.id }, data: { status: "PENDING", activatedAt: now } });
+        return true;
+      }
+      finished = true;
+    }
+    await tx.approvalRequest.update({ where: { id: requestId }, data: { status: approve ? "APPROVED" : "REJECTED", decidedAt: now } });
+    if (jobId) {
+      const job = await tx.job.findUniqueOrThrow({ where: { id: jobId }, select: { publishAt: true, publishedAt: true } });
+      const status = approve ? approvedJobStatus(job.publishAt) : "DRAFT";
+      const moved = await tx.job.updateMany({
+        where: { id: jobId, status: "PENDING_APPROVAL" },
+        data: { status, ...(status === "PUBLISHED" && !job.publishedAt ? { publishedAt: now } : {}) },
+      });
+      return moved.count === 1;
+    }
+    return !approve || sendOffer(tx, applicationId!);
+  });
+  if (!ok) return false;
+
+  await logActivity({
+    actorId: user.id,
+    action: approve ? "approval.approved" : "approval.rejected",
+    entityType: jobId ? "Job" : "Application",
+    entityId: (jobId ?? applicationId)!,
+    metadata: { step: step.order + 1, final: finished },
+  });
+  if (!finished) await notifyApprovalStep(requestId, "requested");
+  else {
+    if (approve && applicationId) {
+      await logActivity({ actorId: user.id, action: "offer.sent", entityType: "Application", entityId: applicationId });
+      await notifyOfferSent(applicationId);
+    }
+    await notifyApprovalDecided(requestId, approve);
+  }
+  return true;
+}

@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { hashPassword } from "@/lib/password";
 import { createStaffSchema, updateRoleSchema } from "@/lib/validation";
+import { STAFF_ROLES } from "@/lib/roles";
 import { logActivity } from "@/lib/activity";
 import { routing } from "@/i18n/routing";
 import type { FormState } from "./auth";
@@ -103,5 +104,19 @@ export async function toggleActiveAction(formData: FormData) {
     entityType: "User",
     entityId: userId,
   });
+  revalidatePath("/[locale]/dashboard/users", "page");
+}
+
+/** المدير المباشر للموظف: يصله ما يتأخر الموظف في اعتماده */
+export async function setManagerAction(formData: FormData) {
+  const admin = await requireAdmin(formData);
+  const userId = String(formData.get("userId") ?? "");
+  const managerId = String(formData.get("managerId") ?? "") || null;
+  if (managerId === userId) return;
+  const staff = { role: { in: [...STAFF_ROLES] } };
+  if (managerId && !(await db.user.findFirst({ where: { id: managerId, ...staff }, select: { id: true } }))) return;
+  const saved = await db.user.updateMany({ where: { id: userId, ...staff }, data: { managerId } });
+  if (saved.count !== 1) return;
+  await logActivity({ actorId: admin.id, action: "user.manager_set", entityType: "User", entityId: userId, metadata: { managerId } });
   revalidatePath("/[locale]/dashboard/users", "page");
 }

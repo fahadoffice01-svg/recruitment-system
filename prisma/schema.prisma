@@ -26,19 +26,19 @@ enum Locale {
 }
 
 model User {
-  id            String    @id @default(cuid())
-  email         String    @unique
-  emailVerified DateTime?
-  name          String?
-  image         String?
-  passwordHash  String?
+  id                String    @id @default(cuid())
+  email             String    @unique
+  emailVerified     DateTime?
+  name              String?
+  image             String?
+  passwordHash      String?
   // الجلسات الأقدم من آخر تغيير لكلمة المرور تُرفض
   passwordChangedAt DateTime?
-  role          Role      @default(CANDIDATE)
-  locale        Locale    @default(ar)
-  isActive      Boolean   @default(true)
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  role              Role      @default(CANDIDATE)
+  locale            Locale    @default(ar)
+  isActive          Boolean   @default(true)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   accounts         Account[]
   sessions         Session[]
@@ -49,6 +49,23 @@ model User {
   notes            Note[]
   activities       ActivityLog[]
   automationRuns   AutomationRun[]
+
+  // المدير المباشر: يصله ما تأخر هذا الموظف في اعتماده
+  managerId     String?
+  manager       User?     @relation("UserManager", fields: [managerId], references: [id], onDelete: SetNull)
+  reports       User[]    @relation("UserManager")
+  // من يعتمد نيابة عنه أثناء غيابه، حتى التاريخ المحدد
+  delegateId    String?
+  delegate      User?     @relation("UserDelegate", fields: [delegateId], references: [id], onDelete: SetNull)
+  delegators    User[]    @relation("UserDelegate")
+  delegateUntil DateTime?
+
+  managedJobs       Job[]                @relation("JobHiringManager")
+  approvalRequests  ApprovalRequest[]
+  policySteps       ApprovalPolicyStep[]
+  approvalSteps     ApprovalStep[]       @relation("StepApprover")
+  approvalEscalated ApprovalStep[]       @relation("StepEscalatedTo")
+  approvalDecisions ApprovalStep[]       @relation("StepDecidedBy")
 }
 
 model Account {
@@ -119,7 +136,8 @@ model Department {
   nameEn    String
   createdAt DateTime @default(now())
 
-  jobs Job[]
+  jobs             Job[]
+  approvalPolicies ApprovalPolicy[]
 }
 
 model Job {
@@ -154,7 +172,12 @@ model Job {
   createdById  String?
   createdBy    User?       @relation("JobCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
+  // صاحب الاحتياج: يدخل في سلسلة الاعتماد
+  hiringManagerId String?
+  hiringManager   User?   @relation("JobHiringManager", fields: [hiringManagerId], references: [id], onDelete: SetNull)
+
   stages       PipelineStage[]
+  approvals    ApprovalRequest[]
   questions    ScreeningQuestion[]
   criteria     JobCriterion[]
   automations  AutomationRun[]
@@ -312,6 +335,7 @@ model Application {
   notes      Note[]
   tags       TagOnApplication[]
   offer      Offer?
+  approvals  ApprovalRequest[]
 
   @@unique([jobId, profileId])
   @@index([jobId, status])
@@ -402,8 +426,8 @@ model InterviewFeedback {
   addendumAt     DateTime?
   createdAt      DateTime       @default(now())
 
-  interview   Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
-  interviewer User      @relation(fields: [interviewerId], references: [id], onDelete: Cascade)
+  interview   Interview       @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+  interviewer User            @relation(fields: [interviewerId], references: [id], onDelete: Cascade)
   scores      FeedbackScore[]
 
   @@unique([interviewId, interviewerId])
@@ -546,6 +570,115 @@ model AutomationRun {
 
   @@index([status, runAt])
   @@index([jobId])
+}
+
+// ───────────── سلاسل الاعتماد ─────────────
+
+enum ApprovalKind {
+  JOB
+  OFFER
+}
+
+enum ApproverType {
+  HIRING_MANAGER
+  HR_MANAGER
+  USER
+}
+
+// سلسلة تعرّفها الشركة: شروط متى تنطبق، وخطوات بالترتيب
+model ApprovalPolicy {
+  id           String       @id @default(cuid())
+  kind         ApprovalKind
+  nameAr       String
+  nameEn       String
+  // الأصغر يُفحص أولًا، وتُطبق أول سلسلة تنطبق شروطها
+  priority     Int          @default(10)
+  departmentId String?
+  minSalary    Int?
+  minOpenings  Int?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+
+  // حذف قسم له سلسلة ممنوع، حتى لا تصير السلسلة لكل الأقسام
+  department Department?          @relation(fields: [departmentId], references: [id], onDelete: Restrict)
+  steps      ApprovalPolicyStep[]
+}
+
+model ApprovalPolicyStep {
+  id       String       @id @default(cuid())
+  policyId String
+  order    Int
+  type     ApproverType
+  // لنوع USER فقط
+  userId   String?
+
+  policy ApprovalPolicy @relation(fields: [policyId], references: [id], onDelete: Cascade)
+  user   User?          @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@unique([policyId, order])
+}
+
+enum ApprovalRequestStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  // أُلغي لأن المحتوى تغيّر
+  CANCELLED
+}
+
+model ApprovalRequest {
+  id            String                @id @default(cuid())
+  kind          ApprovalKind
+  jobId         String?
+  // للعرض: الطلب الذي يخصه
+  applicationId String?
+  policyNameAr  String
+  policyNameEn  String
+  status        ApprovalRequestStatus @default(PENDING)
+  requestedById String
+  // كل من قدّم الطلب أو عدّله فأعاد السلسلة. لا يعتمده أي منهم
+  submitterIds  String[]
+  createdAt     DateTime              @default(now())
+  decidedAt     DateTime?
+
+  job         Job?           @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  application Application?   @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  requestedBy User           @relation(fields: [requestedById], references: [id], onDelete: Restrict)
+  steps       ApprovalStep[]
+
+  @@index([jobId])
+  @@index([applicationId])
+}
+
+enum ApprovalStepStatus {
+  WAITING
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model ApprovalStep {
+  id            String             @id @default(cuid())
+  requestId     String
+  order         Int
+  type          ApproverType
+  // فارغ لخطوة HR_MANAGER: أي مدير توظيف نشط
+  approverId    String?
+  status        ApprovalStepStatus @default(WAITING)
+  activatedAt   DateTime?
+  escalatedAt   DateTime?
+  escalatedToId String?
+  decidedById   String?
+  decidedAt     DateTime?
+  comment       String?
+
+  request     ApprovalRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  approver    User?           @relation("StepApprover", fields: [approverId], references: [id], onDelete: SetNull)
+  escalatedTo User?           @relation("StepEscalatedTo", fields: [escalatedToId], references: [id], onDelete: SetNull)
+  decidedBy   User?           @relation("StepDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@unique([requestId, order])
+  @@index([status, activatedAt])
 }
 
 model EmailTemplate {

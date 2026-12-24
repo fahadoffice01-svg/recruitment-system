@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { STAFF_ROLES } from "@/lib/roles";
 import { utcToZonedLocal } from "@/lib/pipeline";
 import type { JobFormValues } from "@/components/jobs/job-form";
 
@@ -31,6 +32,7 @@ export async function getJobForEdit(id: string) {
     salaryMin: job.salaryMin?.toString() ?? "",
     salaryMax: job.salaryMax?.toString() ?? "",
     showSalary: job.showSalary,
+    hiringManagerId: job.hiringManagerId ?? "",
     openings: job.openings?.toString() ?? "",
     publishAt: job.publishAt ? utcToZonedLocal(job.publishAt) : "",
     closesAt: job.closesAt ? utcToZonedLocal(job.closesAt).slice(0, 10) : "",
@@ -60,4 +62,14 @@ export async function stageTemplateOptions(locale: string) {
 export async function departmentOptions(locale: string) {
   const rows = await db.department.findMany({ orderBy: { nameEn: "asc" } });
   return rows.map((d) => ({ id: d.id, name: locale === "ar" ? d.nameAr : d.nameEn }));
+}
+
+/** الموظفون النشطون، لاختيار مدير مباشر أو معتمد أو من ينوب. selected يبقى في القائمة ولو عُطّل حسابه */
+export async function staffOptions(selected?: string | null) {
+  const rows = await db.user.findMany({
+    where: { role: { in: [...STAFF_ROLES] }, OR: [{ isActive: true }, ...(selected ? [{ id: selected }] : [])] },
+    orderBy: { name: "asc" },
+    select: { id: true, name: true, email: true },
+  });
+  return rows.map((u) => ({ id: u.id, name: u.name ?? u.email }));
 }

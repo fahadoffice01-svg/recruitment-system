@@ -1,13 +1,13 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
-import { RULE_KEYS, isRuleKey, ruleConfig, type RuleConfig, type RuleKey } from "@/lib/automation-rules";
-import { notifyJobClosed, notifyLowApplications } from "@/lib/notify";
+import { AUTOMATION_RULES, RULE_KEYS, isRuleKey, ruleConfig, type RuleConfig, type RuleKey } from "@/lib/automation-rules";
+import { notifyApprovalStep, notifyJobClosed, notifyLowApplications } from "@/lib/notify";
 import { inTransaction } from "@/lib/transaction";
 import type { Prisma } from "@/generated/prisma/client";
 
 /** وظيفة ينطبق عليها شرط القاعدة الآن. version يكشف أي تعديل على الوظيفة بين الفحص والتنفيذ */
-type Match = { jobId: string; dedupeKey: string; version: Date };
+type Match = { jobId: string; dedupeKey: string; version?: Date; step?: { id: string; requestId: string; escalate: boolean; escalateTo: string | null } };
 
 /** ما ينطبق عليه شرط القاعدة، لكل الوظائف أو لوظيفة واحدة */
 export async function findMatches(key: RuleKey, params: RuleConfig["params"], now = new Date(), jobId?: string): Promise<Match[]> {
@@ -25,6 +25,42 @@ export async function findMatches(key: RuleKey, params: RuleConfig["params"], no
     });
     // إعادة نشر وظيفة مكتملة لا تُغلقها من جديد إلا بعد تعيين آخر
     return jobs.filter((j) => j._count.applications >= j.openings!).map((j) => match(j.id, j.updatedAt, `${j.openings}/${j._count.applications}`));
+  }
+  if (key === "approval_overdue") {
+    const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000);
+    const subject = { select: { jobId: true } } as const;
+    const steps = await db.approvalStep.findMany({
+      where: {
+        status: "PENDING",
+        activatedAt: { lte: hoursAgo(Math.min(params.remindHours, params.escalateHours)) },
+        request: {
+          status: "PENDING",
+          OR: [
+            { kind: "JOB", ...(jobId ? { jobId } : {}) },
+            { kind: "OFFER", application: { status: "ACTIVE", ...(jobId ? { jobId } : {}) } },
+          ],
+        },
+      },
+      select: {
+        id: true,
+        activatedAt: true,
+        escalatedAt: true,
+        approver: { select: { manager: { select: { id: true, isActive: true } } } },
+        request: { select: { id: true, jobId: true, submitterIds: true, application: subject } },
+      },
+    });
+    return steps.flatMap((s) => {
+      const escalate = s.activatedAt! <= hoursAgo(params.escalateHours);
+      if (escalate && s.escalatedAt) return [];
+      const manager = s.approver?.manager;
+      // بلا مدير صالح يصل التصعيد إلى مدراء النظام
+      const escalateTo = manager?.isActive && !s.request.submitterIds.includes(manager.id) ? manager.id : null;
+      return {
+        jobId: (s.request.jobId ?? s.request.application?.jobId)!,
+        dedupeKey: `${key}:${s.id}:${escalate ? "escalate" : "remind"}`,
+        step: { id: s.id, requestId: s.request.id, escalate, escalateTo },
+      };
+    });
   }
   const jobs = await db.job.findMany({
     where: { ...base, closesAt: { gte: now, lt: new Date(now.getTime() + params.days * 86_400_000) } },
@@ -111,22 +147,33 @@ export async function executeRun(id: string, actorId: string | null, now = new D
   const match = (await findMatches(key, config.params, now, run.jobId)).find((m) => m.dedupeKey === run.dedupeKey);
   if (!match) return false;
 
-  const closes = key !== "job_low_applications";
+  const { action } = AUTOMATION_RULES[key];
+  const step = match.step;
   const ok = await inTransaction(async (tx) => {
     const claimed = await tx.automationRun.updateMany({
       where: { id, status: actorId ? { in: ["SUGGESTED", "SCHEDULED"] } : "SCHEDULED" },
       data: { status: "DONE", finishedAt: now, decidedById: actorId },
     });
     if (claimed.count !== 1) return false;
-    if (!closes) return true;
+    if (action === "chase_approval") {
+      if (!step?.escalate) return true;
+      const escalated = await tx.approvalStep.updateMany({
+        where: { id: step.id, status: "PENDING", escalatedAt: null },
+        data: { escalatedAt: now, escalatedToId: step.escalateTo },
+      });
+      return escalated.count === 1;
+    }
+    if (action !== "close_job") return true;
     // شرط النسخة يحمي تعديلًا وصل بعد الفحص، مثل تمديد موعد الإغلاق
     const closed = await tx.job.updateMany({ where: { id: run.jobId, status: "PUBLISHED", updatedAt: match.version }, data: { status: "CLOSED" } });
     return closed.count === 1;
   });
   if (!ok) return false;
 
-  await logActivity({ actorId, action: closes ? "job.auto_closed" : "job.low_applications", entityType: "Job", entityId: run.jobId, metadata: { rule: key, runId: id } });
-  if (closes) await notifyJobClosed(run.jobId, key === "job_filled" ? "filled" : "expired", actorId);
-  else await notifyLowApplications(run.jobId);
+  const logged = { close_job: "job.auto_closed", alert_low_applications: "job.low_applications", chase_approval: step?.escalate ? "approval.escalated" : "approval.reminded" }[action];
+  await logActivity({ actorId, action: logged, entityType: "Job", entityId: run.jobId, metadata: { rule: key, runId: id } });
+  if (action === "close_job") await notifyJobClosed(run.jobId, key === "job_filled" ? "filled" : "expired", actorId);
+  else if (action === "alert_low_applications") await notifyLowApplications(run.jobId);
+  else if (step) await notifyApprovalStep(step.requestId, step.escalate ? "escalated" : "reminder");
   return true;
 }

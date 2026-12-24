@@ -48,6 +48,7 @@ export type JobFormValues = {
   showSalary: boolean;
   closesAt: string;
   openings: string;
+  hiringManagerId: string;
   publishAt: string;
   questions: QuestionDraft[];
   criteria: CriterionDraft[];
@@ -70,6 +71,7 @@ export const EMPTY_JOB: JobFormValues = {
   showSalary: false,
   closesAt: "",
   openings: "1",
+  hiringManagerId: "",
   publishAt: "",
   questions: [],
   criteria: [],
@@ -83,12 +85,14 @@ export function JobForm({
   initial,
   departments,
   templates,
+  staff,
   timeZone,
   hasApplications = false,
 }: {
   initial: JobFormValues;
   departments: { id: string; name: string }[];
   templates: { id: string; name: string; stages: string[] }[];
+  staff: { id: string; name: string }[];
   timeZone: string;
   hasApplications?: boolean;
 }) {
@@ -120,7 +124,7 @@ export function JobForm({
   const fieldLabel = (field?: string) => {
     if (!field) return "";
     const last = field.split(".").at(-1) ?? field;
-    const map: Record<string, string> = { textAr: "questionAr", textEn: "questionEn", type: "questionType", nameAr: "criterionAr", nameEn: "criterionEn" };
+    const map: Record<string, string> = { textAr: "questionAr", textEn: "questionEn", type: "questionType", nameAr: "criterionAr", nameEn: "criterionEn", hiringManagerId: "hiringManager" };
     const key = map[last] ?? last;
     return t.has(key) ? t(key) : key;
   };
@@ -156,6 +160,12 @@ export function JobForm({
             <option value="">{t("noDepartment")}</option>
             {departments.map((d) => (
               <option key={d.id} value={d.id}>{d.name}</option>
+            ))}
+          </Select>
+          <Select label={t("hiringManager")} name="hiringManagerId" defaultValue={initial.hiringManagerId}>
+            <option value="">{t("noHiringManager")}</option>
+            {staff.map((u) => (
+              <option key={u.id} value={u.id}>{u.name}</option>
             ))}
           </Select>
         </div>

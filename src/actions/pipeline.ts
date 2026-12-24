@@ -7,13 +7,13 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { logActivity } from "@/lib/activity";
 import { REJECTION_REASONS, zonedLocalToUtc } from "@/lib/pipeline";
-import { notifyApprovalNeeded, notifyInterview, notifyInterviewChanged, notifyOfferSent } from "@/lib/notify";
+import { findPolicy, pendingApproval, sendOffer, startApproval } from "@/lib/approvals";
+import { notifyApprovalNeeded, notifyApprovalStep, notifyInterview, notifyInterviewChanged, notifyOfferSent } from "@/lib/notify";
 import { rejectApplication } from "@/lib/reject";
 import { isFeedbackLocked } from "@/lib/scorecard";
 import { inTransaction } from "@/lib/transaction";
 import { JOB_APPROVERS, JOB_EDITORS, STAFF_ROLES, canApproveJobs } from "@/lib/roles";
 import { routing } from "@/i18n/routing";
-import type { StageKind } from "@/generated/prisma/enums";
 
 export type PipelineState = { error?: string; ok?: boolean } | undefined;
 
@@ -41,10 +41,6 @@ async function activeApplication(id: string) {
     where: { id },
     select: { id: true, jobId: true, status: true, stageId: true, stage: { select: { kind: true, order: true } } },
   });
-}
-
-async function stageOfKind(jobId: string, kind: StageKind) {
-  return db.pipelineStage.findFirst({ where: { jobId, kind }, orderBy: { order: "asc" }, select: { id: true } });
 }
 
 /** نقل مرشح إلى مرحلة أخرى في الوظيفة نفسها */
@@ -446,14 +442,6 @@ const offerSchema = z.object({
 /** فريق التوظيف يجهّز العرض كمسودة، ويمكن تعديله ما دام مسودة */
 export async function saveOfferAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
   const user = await requireRole(localeFrom(formData), JOB_EDITORS);
-  const app = await db.application.findUnique({
-    where: { id: str(formData, "applicationId") },
-    select: { id: true, status: true, offer: { select: { status: true } } },
-  });
-  if (!app || app.status !== "ACTIVE") return { error: "notActive" };
-  // بعد رفض المتقدم للعرض يمكن تجهيز عرض معدّل
-  if (app.offer && app.offer.status !== "DRAFT" && app.offer.status !== "DECLINED") return { error: "offerLocked" };
-
   const parsed = offerSchema.safeParse({
     salary: str(formData, "salary"),
     currency: str(formData, "currency"),
@@ -465,47 +453,70 @@ export async function saveOfferAction(_prev: PipelineState, formData: FormData):
     currency: parsed.data.currency,
     startDate: parsed.data.startDate ? new Date(`${parsed.data.startDate}T00:00:00Z`) : null,
   };
-  // شرط الحالة يمنع إعادة عرض أُرسل للتو إلى مسودة
-  const updated = await db.offer.updateMany({
-    where: { applicationId: app.id, status: { in: ["DRAFT", "DECLINED"] } },
-    data: { ...data, status: "DRAFT", sentAt: null, respondedAt: null },
+  const id = str(formData, "applicationId");
+  const subject = { kind: "OFFER", applicationId: id } as const;
+  let error = "notActive";
+  let requestId: string | null = null;
+  let isNew = false;
+  const saved = await inTransaction(async (tx) => {
+    // القفل يمنع تعديل عرض يُعتمد أو يُرسل الآن
+    await tx.$queryRaw`SELECT "id" FROM "Application" WHERE "id" = ${id} FOR UPDATE`;
+    const app = await tx.application.findUnique({
+      where: { id },
+      select: { status: true, offer: true, job: { select: { departmentId: true, openings: true, hiringManagerId: true } } },
+    });
+    if (!app || app.status !== "ACTIVE") return false;
+    // بعد رفض المتقدم للعرض يمكن تجهيز عرض معدّل
+    if (app.offer && app.offer.status !== "DRAFT" && app.offer.status !== "DECLINED") {
+      error = "offerLocked";
+      return false;
+    }
+    isNew = app.offer?.status !== "DRAFT";
+    const unchanged =
+      !isNew && app.offer!.salary === data.salary && app.offer!.currency === data.currency && app.offer!.startDate?.getTime() === data.startDate?.getTime();
+    if (unchanged && (await pendingApproval(subject, tx))) return true;
+
+    const draft = { ...data, status: "DRAFT" as const, sentAt: null, respondedAt: null };
+    await tx.offer.upsert({ where: { applicationId: id }, update: draft, create: { ...draft, applicationId: id } });
+    const facts = { departmentId: app.job.departmentId, salary: data.salary, currency: data.currency, openings: app.job.openings };
+    const started = await startApproval(tx, subject, facts, app.job.hiringManagerId, user.id);
+    if ("error" in started) {
+      error = started.error;
+      return false;
+    }
+    requestId = started.requestId;
+    return true;
   });
-  if (updated.count === 0) {
-    const created = await db.offer.createMany({ data: { ...data, applicationId: app.id }, skipDuplicates: true });
-    if (created.count === 0) return { error: "offerLocked" };
-  }
-  await logActivity({ actorId: user.id, action: "offer.saved", entityType: "Application", entityId: app.id });
+  if (!saved) return { error };
+  await logActivity({ actorId: user.id, action: "offer.saved", entityType: "Application", entityId: id });
+  if (requestId) await notifyApprovalStep(requestId, "requested");
   // مرة واحدة عند تجهيز العرض، لا مع كل تعديل على المسودة
-  if (app.offer?.status !== "DRAFT" && !canApproveJobs(user.role)) await notifyApprovalNeeded("offer", app.id, user.id);
-  refresh(app.id);
+  else if (isNew && !canApproveJobs(user.role)) await notifyApprovalNeeded("offer", id, user.id);
+  refresh(id);
   return { ok: true };
 }
 
 /** اعتماد العرض وإرساله للمتقدم: لمدير التوظيف ومدير النظام فقط */
 export async function sendOfferAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
   const user = await requireRole(localeFrom(formData), JOB_APPROVERS);
-  const offer = await db.offer.findUnique({
-    where: { applicationId: str(formData, "applicationId") },
-    include: { application: { select: { id: true, jobId: true } } },
-  });
+  const id = str(formData, "applicationId");
   const seen = version(formData);
-  if (!offer || !seen) return { error: "offerChanged" };
-  const { id, jobId } = offer.application;
-  const stage = await stageOfKind(jobId, "OFFER");
+  if (!seen) return { error: "offerChanged" };
+  let error = "offerChanged";
   const sent = await inTransaction(async (tx) => {
-    const active = await tx.application.updateMany({
-      where: { id, status: "ACTIVE" },
-      data: stage ? { stageId: stage.id, stageEnteredAt: new Date() } : { status: "ACTIVE" },
-    });
+    await tx.$queryRaw`SELECT "id" FROM "Application" WHERE "id" = ${id} FOR UPDATE`;
+    const app = await tx.application.findUnique({ where: { id }, select: { offer: true, job: { select: { departmentId: true, openings: true } } } });
+    if (!app?.offer) return false;
+    // عرض له سلسلة لا يرسله شخص واحد
+    if ((await pendingApproval({ kind: "OFFER", applicationId: id }, tx)) || (await findPolicy("OFFER", { ...app.job, salary: app.offer.salary, currency: app.offer.currency }, tx))) {
+      error = "offerNeedsChain";
+      return false;
+    }
     // المدير يعتمد الشروط التي رآها بالضبط؛ أي تعديل بعدها يحتاج مراجعة جديدة
-    const claimed = await tx.offer.updateMany({
-      where: { id: offer.id, status: "DRAFT", updatedAt: seen },
-      data: { status: "SENT", sentAt: new Date() },
-    });
-    return active.count === 1 && claimed.count === 1;
+    return sendOffer(tx, id, seen);
   });
   refresh(id);
-  if (!sent) return { error: "offerChanged" };
+  if (!sent) return { error };
   await logActivity({ actorId: user.id, action: "offer.sent", entityType: "Application", entityId: id });
   await notifyOfferSent(id);
   return { ok: true };

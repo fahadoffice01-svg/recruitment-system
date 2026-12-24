@@ -16,6 +16,7 @@ export async function DashboardNav() {
     items.push({ href: "/dashboard/candidates", label: t("candidates") });
   }
   items.push({ href: "/dashboard/interviews", label: t("interviews") });
+  items.push({ href: "/dashboard/approvals", label: t("approvals") });
   if (canApproveJobs(user.role)) {
     items.push({ href: "/dashboard/reports", label: t("reports") });
     items.push({ href: "/dashboard/departments", label: t("departments") });
@@ -23,7 +24,10 @@ export async function DashboardNav() {
     items.push({ href: "/dashboard/settings/automation", label: t("automation") });
     items.push({ href: "/dashboard/settings/emails", label: t("emails") });
   }
-  if (user.role === "ADMIN") items.push({ href: "/dashboard/users", label: t("users") });
+  if (user.role === "ADMIN") {
+    items.push({ href: "/dashboard/settings/approvals", label: t("approvalPolicies") });
+    items.push({ href: "/dashboard/users", label: t("users") });
+  }
 
   return (
     <nav className="flex gap-4 text-sm">

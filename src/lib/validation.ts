@@ -121,6 +121,7 @@ export const jobSchema = z
     ),
     openings: z.preprocess((v) => (v === "" || v == null ? undefined : Number(v)), z.number().int().min(1).max(1000).optional()),
     publishAt: optionalText(16),
+    hiringManagerId: optionalText(50),
     stageTemplateId: optionalText(50),
     questions: z.array(screeningQuestionSchema).max(15),
     criteria: z.array(criterionSchema).max(MAX_CRITERIA),
