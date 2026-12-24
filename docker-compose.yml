@@ -88,6 +88,7 @@ services:
       COMPANY_NAME: ${COMPANY_NAME:-}
       APP_TIMEZONE: ${APP_TIMEZONE:-Asia/Riyadh}
       RETENTION_MONTHS: ${RETENTION_MONTHS:-12}
+      STAGE_SLA_DAYS: ${STAGE_SLA_DAYS:-5}
     ports:
       - "3000:3000"
     depends_on:

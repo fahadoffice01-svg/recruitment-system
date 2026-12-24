@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { STAFF_ROLES, canEditJobs } from "@/lib/roles";
+import { feedbackDueWhere } from "@/lib/overview";
 import { Link } from "@/i18n/navigation";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -14,9 +15,10 @@ export default async function InterviewsPage({ searchParams }: PageProps<"/[loca
   await connection();
   const { view } = await searchParams;
   const past = view === "past";
+  const feedback = view === "feedback";
   const now = new Date();
 
-  const where: Prisma.InterviewWhereInput = {
+  const where: Prisma.InterviewWhereInput = feedback ? feedbackDueWhere(user.id, now) : {
     ...(canEditJobs(user.role) ? {} : { interviewers: { some: { userId: user.id } } }),
     ...(past
       ? { OR: [{ scheduledAt: { lt: now } }, { status: { in: ["COMPLETED", "CANCELLED", "NO_SHOW"] } }] }
@@ -58,8 +60,9 @@ export default async function InterviewsPage({ searchParams }: PageProps<"/[loca
     <div className="mx-auto max-w-5xl space-y-6 px-6 py-12">
       <h1 className="text-3xl font-bold">{t("interviewsTitle")}</h1>
       <div className="flex gap-2">
-        {tab("/dashboard/interviews", t("upcoming"), !past)}
+        {tab("/dashboard/interviews", t("upcoming"), !past && !feedback)}
         {tab("/dashboard/interviews?view=past", t("past"), past)}
+        {tab("/dashboard/interviews?view=feedback", t("needsMyFeedback"), feedback)}
       </div>
       {interviews.length === 0 ? (
         <p className="rounded-xl border border-dashed border-slate-300 p-6 text-slate-600 dark:border-slate-700">{t("noInterviews")}</p>

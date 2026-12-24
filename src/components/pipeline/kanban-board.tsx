@@ -15,6 +15,8 @@ export type KanbanCard = {
   tags: string[];
   failedAnswers: number;
   interviews: number;
+  /** أيام العمل في المرحلة عند تجاوز الحد، وإلا null */
+  stuckDays: number | null;
 };
 
 type Stage = { id: string; name: string; kind: string };
@@ -101,8 +103,13 @@ export function KanbanBoard({ locale, stages, cards }: { locale: string; stages:
                       {card.rating ? ` · ${"★".repeat(card.rating)}` : ""}
                       {card.interviews ? ` · ${t("interviewsCount", { count: card.interviews })}` : ""}
                     </p>
-                    {card.failedAnswers || card.tags.length ? (
+                    {card.stuckDays || card.failedAnswers || card.tags.length ? (
                       <div className="flex flex-wrap gap-1">
+                        {card.stuckDays ? (
+                          <span className="rounded bg-red-50 px-1.5 text-xs text-red-700 dark:bg-red-950 dark:text-red-300">
+                            {t("stuckFor", { count: card.stuckDays })}
+                          </span>
+                        ) : null}
                         {card.failedAnswers ? (
                           <span className="rounded bg-amber-50 px-1.5 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-300">
                             {t("failedAnswers", { count: card.failedAnswers })}

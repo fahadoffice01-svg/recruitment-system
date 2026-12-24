@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EMAIL_EVENTS, renderEmail } from "@/lib/email-templates";
+import { EMAIL_EVENTS, isCustomizable, renderEmail } from "@/lib/email-templates";
 
 const opts = { company: "ACME", linkLabel: "Open" };
 
@@ -28,5 +28,17 @@ describe("email templates", () => {
   it("uses RTL for Arabic", () => {
     const out = renderEmail({ subject: "s", body: "مرحبًا" }, {}, "ar", opts);
     expect(out.html).toContain('dir="rtl"');
+  });
+});
+
+describe("password reset email", () => {
+  it("cannot be customized, because its link is a secret", () => {
+    expect(isCustomizable("auth.password_reset")).toBe(false);
+    expect(isCustomizable("application.received")).toBe(true);
+  });
+
+  it("treats the template body as text, not HTML", () => {
+    const out = renderEmail({ subject: "s", body: '<img src="https://x.test/?u={{link}}">' }, { link: "https://a.test" }, "en", opts);
+    expect(out.html).not.toContain("<img");
   });
 });

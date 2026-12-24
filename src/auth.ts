@@ -21,6 +21,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         const parsed = loginSchema.safeParse(raw);
         if (!parsed.success) return null;
         const { email, password } = parsed.data;
+        // قبل قراءة المستخدم: دخول بدأ قبل تغيير كلمة المرور لا ينجو منه
+        const loginAt = Date.now();
 
         if (isLocked(email)) throw new TooManyAttempts();
 
@@ -44,7 +46,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             entityId: user.id,
           },
         });
-        return { id: user.id, email: user.email, name: user.name, role: user.role };
+        return { id: user.id, email: user.email, name: user.name, role: user.role, loginAt };
       },
     }),
   ],
@@ -53,12 +55,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (user) {
         token.id = user.id;
         token.role = user.role;
+        token.loginAt = user.loginAt;
       }
       return token;
     },
     session({ session, token }) {
       if (token.id) session.user.id = token.id;
       if (token.role) session.user.role = token.role;
+      session.user.loginAt = token.loginAt ?? 0;
       return session;
     },
   },

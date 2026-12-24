@@ -5,6 +5,10 @@ import { requireRole } from "@/lib/dal";
 import { JOB_EDITORS } from "@/lib/roles";
 import { Link } from "@/i18n/navigation";
 import { buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
+import { BulkForm } from "@/components/pipeline/bulk-form";
+import { REJECTION_REASONS } from "@/lib/pipeline";
+import { CANDIDATE_QUEUES, candidateQueueWhere } from "@/lib/overview";
+import { businessDaysBetween, isStuck } from "@/lib/sla";
 import type { Prisma } from "@/generated/prisma/client";
 import type { ApplicationStatus } from "@/generated/prisma/enums";
 
@@ -21,6 +25,8 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
   const q = one(sp.q).slice(0, 100);
   const job = one(sp.job);
   const tag = one(sp.tag);
+  const queue = CANDIDATE_QUEUES.find((x) => x === one(sp.queue));
+  const now = new Date();
   const status = STATUSES.find((s) => s === one(sp.status));
   const minRating = Math.min(Math.max(Number(one(sp.rating)) || 0, 0), 5);
   const page = Math.max(Number(one(sp.page)) || 1, 1);
@@ -28,6 +34,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
   const where: Prisma.ApplicationWhereInput = {
     ...(job ? { jobId: job } : {}),
     ...(status ? { status } : {}),
+    ...(queue ? { AND: [candidateQueueWhere(queue, now)] } : {}),
     ...(tag ? { tags: { some: { tag: { name: tag } } } } : {}),
     ...(minRating ? { rating: { gte: minRating } } : {}),
     ...(q
@@ -42,16 +49,19 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
       : {}),
   };
 
-  const [t, tEnums, format, jobs, tags, total, rows] = await Promise.all([
+  const [t, tEnums, format, jobs, tags, stages, total, rows] = await Promise.all([
     getTranslations("Pipeline"),
     getTranslations("Enums"),
     getFormatter(),
     db.job.findMany({ orderBy: { updatedAt: "desc" }, select: { id: true, titleAr: true, titleEn: true } }),
     db.tag.findMany({ orderBy: { name: "asc" }, select: { name: true } }),
+    job
+      ? db.pipelineStage.findMany({ where: { jobId: job, kind: { not: "HIRED" } }, orderBy: { order: "asc" }, select: { id: true, nameAr: true, nameEn: true } })
+      : [],
     db.application.count({ where }),
     db.application.findMany({
       where,
-      orderBy: { submittedAt: "desc" },
+      orderBy: queue === "stuck" ? { stageEnteredAt: "asc" } : { submittedAt: "desc" },
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
       select: {
@@ -59,6 +69,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
         status: true,
         rating: true,
         submittedAt: true,
+        stageEnteredAt: true,
         job: { select: { titleAr: true, titleEn: true } },
         stage: { select: { nameAr: true, nameEn: true } },
         profile: { select: { city: true, yearsOfExperience: true, user: { select: { name: true, email: true } } } },
@@ -75,6 +86,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
     if (status) params.set("status", status);
     if (tag) params.set("tag", tag);
     if (minRating) params.set("rating", String(minRating));
+    if (queue) params.set("queue", queue);
     params.set("page", String(n));
     return `/dashboard/candidates?${params.toString()}`;
   };
@@ -112,10 +124,17 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
           </select>
           <button type="submit" className={buttonClass}>{t("search")}</button>
         </div>
+        <select name="queue" defaultValue={queue ?? ""} aria-label={t("filterQueue")} className={`${inputClass} sm:col-span-2`}>
+          <option value="">{t("allQueues")}</option>
+          {CANDIDATE_QUEUES.map((x) => (
+            <option key={x} value={x}>{t(`queues.${x}`)}</option>
+          ))}
+        </select>
       </form>
 
       <p className="text-sm text-slate-600 dark:text-slate-400">{t("resultsCount", { count: total })}</p>
 
+      <BulkForm key={pageHref(page)} locale={locale} empty={rows.length === 0} reasons={REJECTION_REASONS} stages={stages.map((s) => ({ id: s.id, name: ar ? s.nameAr : s.nameEn }))}>
       {rows.length === 0 ? (
         <p className="rounded-xl border border-dashed border-slate-300 p-6 text-slate-600 dark:border-slate-700">{t("noResults")}</p>
       ) : (
@@ -123,6 +142,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
           <table className="w-full text-sm">
             <thead className="bg-slate-50 text-slate-600 dark:bg-slate-900 dark:text-slate-400">
               <tr>
+                <th className="w-10 px-4 py-3"><input type="checkbox" data-select-all aria-label={t("bulkSelectAll")} /></th>
                 <th className="px-4 py-3 text-start font-medium">{t("colCandidate")}</th>
                 <th className="px-4 py-3 text-start font-medium">{t("colJob")}</th>
                 <th className="px-4 py-3 text-start font-medium">{t("colStage")}</th>
@@ -133,6 +153,9 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
             <tbody>
               {rows.map((r) => (
                 <tr key={r.id} className="border-t border-slate-200 dark:border-slate-800">
+                  <td className="px-4 py-3">
+                    <input type="checkbox" name="ids" value={r.id} aria-label={t("bulkSelectOne", { name: r.profile.user.name ?? r.profile.user.email })} />
+                  </td>
                   <td className="px-4 py-3">
                     <Link href={`/dashboard/applications/${r.id}`} className="font-medium hover:underline" dir="auto">
                       {r.profile.user.name ?? r.profile.user.email}
@@ -146,6 +169,11 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
                   <td className="px-4 py-3">{ar ? r.job.titleAr : r.job.titleEn}</td>
                   <td className="px-4 py-3">
                     {r.status === "ACTIVE" && r.stage ? (ar ? r.stage.nameAr : r.stage.nameEn) : tEnums(`ApplicationStatus.${r.status}`)}
+                    {r.status === "ACTIVE" && isStuck(r.stageEnteredAt, now) ? (
+                      <span className="ms-2 rounded bg-red-50 px-1.5 text-xs text-red-700 dark:bg-red-950 dark:text-red-300">
+                        {t("stuckFor", { count: businessDaysBetween(r.stageEnteredAt, now) })}
+                      </span>
+                    ) : null}
                   </td>
                   <td className="px-4 py-3 text-amber-500">{r.rating ? "★".repeat(r.rating) : "-"}</td>
                   <td className="px-4 py-3">{format.dateTime(r.submittedAt, { dateStyle: "medium" })}</td>
@@ -155,6 +183,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
           </table>
         </div>
       )}
+      </BulkForm>
 
       {pages > 1 ? (
         <nav className="flex items-center justify-center gap-3 text-sm" aria-label={t("pagination")}>

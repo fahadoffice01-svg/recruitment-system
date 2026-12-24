@@ -32,6 +32,8 @@ model User {
   name          String?
   image         String?
   passwordHash  String?
+  // الجلسات الأقدم من آخر تغيير لكلمة المرور تُرفض
+  passwordChangedAt DateTime?
   role          Role      @default(CANDIDATE)
   locale        Locale    @default(ar)
   isActive      Boolean   @default(true)
@@ -250,6 +252,8 @@ model Application {
   source          String?
   coverLetter     String?
   submittedAt     DateTime          @default(now())
+  // وقت دخول المرحلة الحالية، لحساب المرشحين المتأخرين
+  stageEnteredAt  DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
 
   job        Job                @relation(fields: [jobId], references: [id], onDelete: Cascade)
@@ -264,6 +268,7 @@ model Application {
 
   @@unique([jobId, profileId])
   @@index([jobId, status])
+  @@index([status, stageEnteredAt])
 }
 
 model ScreeningAnswer {

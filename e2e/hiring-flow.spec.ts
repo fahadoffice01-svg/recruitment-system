@@ -43,6 +43,8 @@ test("Kanban moves candidates by drag and drop and by menu", async () => {
   await expect(column(admin, "فرز أولي").locator("li[data-card]", { hasText: nameA })).toBeVisible();
   await admin.locator("li[data-card]", { hasText: nameB }).locator("select").selectOption({ label: "مقابلة هاتفية" });
   await expect(column(admin, "مقابلة هاتفية").locator("li[data-card]", { hasText: nameB })).toBeVisible();
+  // البطاقة تظهر في عمودها قبل اكتمال الحفظ، فننتظر انتهاءه قبل إعادة التحميل
+  await expect(admin.locator("[aria-busy=true]")).toHaveCount(0);
   await admin.reload();
   await expect(column(admin, "فرز أولي").locator("li[data-card]", { hasText: nameA })).toBeVisible();
   await expect(column(admin, "مقابلة هاتفية").locator("li[data-card]", { hasText: nameB })).toBeVisible();
