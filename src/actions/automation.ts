@@ -1,0 +1,83 @@
+"use server";
+
+import { revalidatePath, updateTag } from "next/cache";
+import { hasLocale } from "next-intl";
+import { db } from "@/lib/db";
+import { requireRole } from "@/lib/dal";
+import { logActivity } from "@/lib/activity";
+import { executeRun, runAutomations } from "@/lib/automation";
+import { AUTOMATION_RULES, isRuleKey, isValidParam } from "@/lib/automation-rules";
+import { JOBS_TAG } from "@/lib/jobs";
+import { JOB_APPROVERS } from "@/lib/roles";
+import { routing } from "@/i18n/routing";
+import type { AutomationMode } from "@/generated/prisma/enums";
+
+export type AutomationState = { error?: string; ok?: boolean; done?: number } | undefined;
+
+function localeFrom(formData: FormData) {
+  const value = String(formData.get("locale") ?? "");
+  return hasLocale(routing.locales, value) ? value : routing.defaultLocale;
+}
+
+function refresh() {
+  updateTag(JOBS_TAG);
+  revalidatePath("/[locale]/dashboard", "layout");
+}
+
+/** حفظ وضع قاعدة وإعداداتها */
+export async function saveRuleAction(_prev: AutomationState, formData: FormData): Promise<AutomationState> {
+  const user = await requireRole(localeFrom(formData), JOB_APPROVERS);
+  const key = String(formData.get("key") ?? "");
+  if (!isRuleKey(key)) return { error: "invalid" };
+  const rule = AUTOMATION_RULES[key];
+  const mode = String(formData.get("mode") ?? "") as AutomationMode;
+  if (!(rule.modes as readonly AutomationMode[]).includes(mode)) return { error: "invalid" };
+  const params: Record<string, number> = {};
+  for (const [name, limits] of Object.entries(rule.params)) {
+    const raw = String(formData.get(name) ?? "").trim();
+    const value = raw === "" ? NaN : Number(raw);
+    if (!isValidParam(limits, value)) return { error: "invalid" };
+    params[name] = value;
+  }
+  await db.$transaction([
+    db.automationRule.upsert({ where: { key }, update: { mode, params }, create: { key, mode, params } }),
+    // المعلّق سُجل بالإعداد السابق، فيُعاد تسجيله بالجديد في الدورة التالية
+    db.automationRun.deleteMany({ where: { ruleKey: key, status: { in: ["SUGGESTED", "SCHEDULED"] } } }),
+  ]);
+  await logActivity({ actorId: user.id, action: "automation.rule_saved", entityType: "AutomationRule", entityId: key, metadata: { mode, ...params } });
+  refresh();
+  return { ok: true };
+}
+
+/** إيقاف كل الأتمتة أو استئنافها */
+export async function setAutomationPausedAction(formData: FormData) {
+  const user = await requireRole(localeFrom(formData), JOB_APPROVERS);
+  const paused = formData.get("paused") === "true";
+  await db.automationControl.upsert({ where: { id: 1 }, update: { paused }, create: { id: 1, paused } });
+  await logActivity({ actorId: user.id, action: paused ? "automation.paused" : "automation.resumed", entityType: "System", entityId: "automation" });
+  refresh();
+}
+
+/** فحص فوري بدل انتظار الدورة التالية */
+export async function runNowAction(_prev: AutomationState, formData: FormData): Promise<AutomationState> {
+  await requireRole(localeFrom(formData), JOB_APPROVERS);
+  const { paused, done } = await runAutomations();
+  refresh();
+  return paused ? { error: "paused" } : { ok: true, done };
+}
+
+/** قرار الموظف في إجراء مقترح أو مجدول: تنفيذه الآن أو إيقافه */
+export async function decideAutomationAction(formData: FormData) {
+  const user = await requireRole(localeFrom(formData), JOB_APPROVERS);
+  const id = String(formData.get("runId") ?? "");
+  if (formData.get("decision") === "execute") {
+    await executeRun(id, user.id);
+  } else {
+    const stopped = await db.automationRun.updateMany({
+      where: { id, status: { in: ["SUGGESTED", "SCHEDULED"] } },
+      data: { status: "DISMISSED", finishedAt: new Date(), decidedById: user.id },
+    });
+    if (stopped.count === 1) await logActivity({ actorId: user.id, action: "automation.dismissed", entityType: "AutomationRun", entityId: id });
+  }
+  refresh();
+}

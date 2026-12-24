@@ -84,6 +84,22 @@ export const EMAIL_EVENTS = {
     bodyAr: "أُرسلت وظيفة {{job}} لاعتمادك، ولن تُنشر قبل ذلك.",
     bodyEn: "{{job}} was submitted for your approval and stays unpublished until then.",
   },
+  "job.auto_closed": {
+    audience: "staff",
+    vars: ["job", "reason", "remaining", "link"],
+    subjectAr: "أُغلق التقديم على {{job}}",
+    subjectEn: "Applications closed: {{job}}",
+    bodyAr: "أُغلق التقديم على وظيفة {{job}}، والسبب: {{reason}}.\n\nعدد المرشحين الذين ما زالوا قيد النظر: {{remaining}}.",
+    bodyEn: "Applications for {{job}} are closed because {{reason}}.\n\nCandidates still under consideration: {{remaining}}.",
+  },
+  "job.low_applications": {
+    audience: "staff",
+    vars: ["job", "count", "date", "link"],
+    subjectAr: "طلبات قليلة على {{job}}",
+    subjectEn: "Few applications for {{job}}",
+    bodyAr: "يُغلق التقديم على وظيفة {{job}} في {{date}}، وعدد طلباتها حتى الآن: {{count}}.\n\nقد يفيد تمديد الموعد أو إعادة نشر الرابط.",
+    bodyEn: "Applications for {{job}} close on {{date}}, and it has received {{count}} so far.\n\nConsider extending the date or sharing the link again.",
+  },
   "offer.approval_requested": {
     audience: "approver",
     vars: ["candidate", "job", "link"],

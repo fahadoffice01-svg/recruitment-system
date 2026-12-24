@@ -219,6 +219,49 @@ export async function notifyInterviewChanged(
   }
 }
 
+const CLOSE_REASON = {
+  ar: { filled: "اكتمل عدد الشواغر", expired: "انتهى موعد التقديم" },
+  en: { filled: "all openings are filled", expired: "the closing date has passed" },
+} as const;
+
+/** إبلاغ فريق التوظيف بإغلاق وظيفة عبر الأتمتة، ما عدا من نفّذه بنفسه */
+export async function notifyJobClosed(jobId: string, reason: "filled" | "expired", actorId: string | null) {
+  const [job, team] = await Promise.all([
+    db.job.findUnique({
+      where: { id: jobId },
+      select: { titleAr: true, titleEn: true, _count: { select: { applications: { where: { status: "ACTIVE" } } } } },
+    }),
+    hiringTeam(jobId),
+  ]);
+  if (!job) return;
+  await enqueueEmails(
+    jobsFor("job.auto_closed", team.filter((u) => u.id !== actorId), (l) => ({
+      job: title(job, l),
+      reason: CLOSE_REASON[l][reason],
+      remaining: String(job._count.applications),
+      link: `${appUrl()}/${l}/dashboard/jobs/${jobId}`,
+    })),
+  );
+}
+
+/** تنبيه فريق التوظيف بوظيفة يقترب إغلاقها وطلباتها قليلة */
+export async function notifyLowApplications(jobId: string) {
+  const [job, team] = await Promise.all([
+    db.job.findUnique({ where: { id: jobId }, select: { titleAr: true, titleEn: true, closesAt: true, _count: { select: { applications: true } } } }),
+    hiringTeam(jobId),
+  ]);
+  if (!job?.closesAt) return;
+  const closesAt = job.closesAt;
+  await enqueueEmails(
+    jobsFor("job.low_applications", team, (l) => ({
+      job: title(job, l),
+      count: String(job._count.applications),
+      date: new Intl.DateTimeFormat(l === "ar" ? "ar-SA-u-ca-gregory-nu-latn" : "en-GB", { dateStyle: "long", timeZone: APP_TIMEZONE }).format(closesAt),
+      link: `${appUrl()}/${l}/dashboard/jobs/${jobId}/edit`,
+    })),
+  );
+}
+
 /** تنبيه من يعتمد: مدراء التوظيف النشطون، أو مدراء النظام إن لم يوجد مدير توظيف. بلا ذكر الراتب */
 export async function notifyApprovalNeeded(kind: "job" | "offer", id: string, requestedBy: string) {
   const active = (role: "HR_MANAGER" | "ADMIN") =>

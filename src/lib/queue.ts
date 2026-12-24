@@ -5,6 +5,7 @@ import type { EmailEvent } from "@/lib/email-templates";
 export const EMAIL_QUEUE = "email";
 export const REMINDER_QUEUE = "interview-reminders";
 export const RETENTION_QUEUE = "data-retention";
+export const AUTOMATION_QUEUE = "automation";
 
 export type EmailJob = {
   event: EmailEvent;
@@ -31,7 +32,7 @@ export function getBoss(): Promise<PgBoss> {
     const boss = new PgBoss({ connectionString: connectionString(), schema: "pgboss" });
     boss.on("error", (error) => console.error("[queue]", error));
     await boss.start();
-    for (const name of [EMAIL_QUEUE, REMINDER_QUEUE, RETENTION_QUEUE]) {
+    for (const name of [EMAIL_QUEUE, REMINDER_QUEUE, RETENTION_QUEUE, AUTOMATION_QUEUE]) {
       await boss.createQueue(name);
     }
     return boss;

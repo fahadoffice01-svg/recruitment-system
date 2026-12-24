@@ -119,6 +119,8 @@ export const jobSchema = z
       (v) => (v === "" || v == null ? undefined : v),
       z.iso.date().optional(),
     ),
+    openings: z.preprocess((v) => (v === "" || v == null ? undefined : Number(v)), z.number().int().min(1).max(1000).optional()),
+    publishAt: optionalText(16),
     stageTemplateId: optionalText(50),
     questions: z.array(screeningQuestionSchema).max(15),
     criteria: z.array(criterionSchema).max(MAX_CRITERIA),

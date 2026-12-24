@@ -121,9 +121,7 @@ export async function applyAction(
       questions: { orderBy: { order: "asc" } },
     },
   });
-  const today = new Date();
-  today.setUTCHours(0, 0, 0, 0);
-  if (!job || (job.closesAt && job.closesAt < today)) return { error: "jobClosed" };
+  if (!job || (job.closesAt && job.closesAt < new Date())) return { error: "jobClosed" };
 
   const existing = await db.application.findUnique({
     where: { jobId_profileId: { jobId: job.id, profileId: profile.id } },

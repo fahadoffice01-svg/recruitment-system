@@ -58,6 +58,12 @@ export function zonedLocalToUtc(local: string, timeZone = APP_TIMEZONE): Date | 
   return offset2 === offset ? result : new Date(asUtc - offset2);
 }
 
+/** آخر ثانية من اليوم بتوقيت الشركة */
+export function endOfZonedDay(day: string, timeZone = APP_TIMEZONE): Date | null {
+  const lastMinute = zonedLocalToUtc(`${day}T23:59`, timeZone);
+  return lastMinute && new Date(lastMinute.getTime() + 59_000);
+}
+
 /** قيمة datetime-local بتوقيت الشركة للحظة معينة */
 export function utcToZonedLocal(date: Date, timeZone = APP_TIMEZONE): string {
   const p = zonedParts(date, timeZone);

@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { utcToZonedLocal } from "@/lib/pipeline";
 import type { JobFormValues } from "@/components/jobs/job-form";
 
 /** بيانات وظيفة لنموذج التعديل في لوحة التحكم (بدون تخزين مؤقت) */
@@ -30,7 +31,9 @@ export async function getJobForEdit(id: string) {
     salaryMin: job.salaryMin?.toString() ?? "",
     salaryMax: job.salaryMax?.toString() ?? "",
     showSalary: job.showSalary,
-    closesAt: job.closesAt ? job.closesAt.toISOString().slice(0, 10) : "",
+    openings: job.openings?.toString() ?? "",
+    publishAt: job.publishAt ? utcToZonedLocal(job.publishAt) : "",
+    closesAt: job.closesAt ? utcToZonedLocal(job.closesAt).slice(0, 10) : "",
     questions: job.questions.map((q) => ({
       textAr: q.textAr,
       textEn: q.textEn,
