@@ -4,14 +4,14 @@ import { locale as rootLocale } from "next/root-params";
 import { db } from "@/lib/db";
 import { businessDaysBetween, isStuck } from "@/lib/sla";
 import { requireRole } from "@/lib/dal";
-import { JOB_EDITORS } from "@/lib/roles";
+import { JOB_EDITORS, canApproveJobs } from "@/lib/roles";
 import { Link } from "@/i18n/navigation";
 import { secondaryButtonClass } from "@/components/ui";
 import { KanbanBoard, type KanbanCard } from "@/components/pipeline/kanban-board";
 
 export default async function PipelinePage({ params }: PageProps<"/[locale]/dashboard/jobs/[id]/pipeline">) {
   const locale = await rootLocale();
-  await requireRole(locale, JOB_EDITORS);
+  const user = await requireRole(locale, JOB_EDITORS);
   const { id } = await params;
   const [t, job] = await Promise.all([
     getTranslations("Pipeline"),
@@ -29,6 +29,7 @@ export default async function PipelinePage({ params }: PageProps<"/[locale]/dash
             id: true,
             stageId: true,
             status: true,
+            offer: { select: { status: true } },
             rating: true,
             submittedAt: true,
             stageEnteredAt: true,
@@ -51,6 +52,7 @@ export default async function PipelinePage({ params }: PageProps<"/[locale]/dash
     stageId: a.stageId ?? job.stages[0]?.id ?? "",
     name: a.profile.user.name ?? a.profile.user.email,
     hired: a.status === "HIRED",
+    hireBlock: !canApproveJobs(user.role) ? "hireNeedsManager" : a.offer?.status !== "SENT" ? "hireNeedsOffer" : null,
     rating: a.rating,
     submittedAt: a.submittedAt.toISOString(),
     tags: a.tags.map((x) => x.tag.name),

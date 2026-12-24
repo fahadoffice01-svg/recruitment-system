@@ -5,6 +5,7 @@ import { hasLocale } from "next-intl";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { logActivity } from "@/lib/activity";
+import { notifyApprovalNeeded } from "@/lib/notify";
 import { DEFAULT_STAGES, DEPARTMENTS_TAG, JOBS_TAG, makeSlug } from "@/lib/jobs";
 import { JOB_APPROVERS, JOB_EDITORS, canApproveJobs } from "@/lib/roles";
 import { departmentSchema, jobSchema } from "@/lib/validation";
@@ -150,13 +151,15 @@ export async function changeJobStatusAction(formData: FormData) {
   });
   if (!job || !rule.from.includes(job.status)) return;
 
-  await db.job.update({
-    where: { id: jobId },
+  const changed = await db.job.updateMany({
+    where: { id: jobId, status: job.status },
     data: {
       status: rule.to,
       ...(rule.to === "PUBLISHED" && !job.publishedAt ? { publishedAt: new Date() } : {}),
     },
   });
+  // غيّرها مستخدم آخر في اللحظة نفسها
+  if (changed.count !== 1) return;
   await logActivity({
     actorId: user.id,
     action: `job.${transition}`,
@@ -164,6 +167,7 @@ export async function changeJobStatusAction(formData: FormData) {
     entityId: jobId,
     metadata: { from: job.status, to: rule.to },
   });
+  if (transition === "submit") await notifyApprovalNeeded("job", jobId, user.id);
   updateTag(JOBS_TAG);
 }
 

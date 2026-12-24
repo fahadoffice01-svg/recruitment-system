@@ -7,10 +7,12 @@ import {
   rejectAction,
   saveOfferAction,
   scheduleInterviewAction,
+  sendOfferAction,
   submitFeedbackAction,
+  updateInterviewAction,
   type PipelineState,
 } from "@/actions/pipeline";
-import { FormError, buttonClass, inputClass } from "@/components/ui";
+import { FormError, buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
 
 type Action = (prev: PipelineState, formData: FormData) => Promise<PipelineState>;
 
@@ -78,31 +80,46 @@ export function RejectForm({ locale, applicationId, reasons }: { locale: string;
   );
 }
 
-export function ScheduleInterviewForm({
+export type InterviewValues = {
+  id: string;
+  version: string;
+  type: string;
+  scheduledAt: string;
+  durationMinutes: number;
+  location: string;
+  meetingUrl: string;
+  interviewerIds: string[];
+};
+
+/** جدولة مقابلة جديدة، أو تعديل مقابلة قائمة عند تمرير existing */
+export function InterviewForm({
   locale,
   applicationId,
+  existing,
   staff,
   minLocal,
   timeZone,
 }: {
   locale: string;
   applicationId: string;
+  existing?: InterviewValues;
   staff: { id: string; name: string }[];
   minLocal: string;
   timeZone: string;
 }) {
   const t = useTranslations("Pipeline");
   const tEnums = useTranslations("Enums");
-  const { state, onSubmit, pending, ref } = useForm(scheduleInterviewAction, true);
+  const { state, onSubmit, pending, ref } = useForm(existing ? updateInterviewAction : scheduleInterviewAction, !existing);
   return (
     <form ref={ref} onSubmit={onSubmit} className="space-y-3">
-      <Hidden locale={locale} name="applicationId" value={applicationId} />
+      <Hidden locale={locale} name={existing ? "interviewId" : "applicationId"} value={existing?.id ?? applicationId} />
+      {existing ? <input type="hidden" name="version" value={existing.version} /> : null}
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
-      {state?.ok ? <p role="status" className="text-sm text-green-700 dark:text-green-400">{t("scheduled")}</p> : null}
+      {state?.ok ? <p role="status" className="text-sm text-green-700 dark:text-green-400">{t(existing ? "interviewSaved" : "scheduled")}</p> : null}
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="block space-y-1 text-sm">
           <span className="font-medium">{t("interviewType")}</span>
-          <select name="type" className={inputClass} defaultValue="PHONE">
+          <select name="type" className={inputClass} defaultValue={existing?.type ?? "PHONE"}>
             {(["PHONE", "TECHNICAL", "ONSITE", "FINAL"] as const).map((v) => (
               <option key={v} value={v}>{tEnums(`InterviewType.${v}`)}</option>
             ))}
@@ -110,12 +127,12 @@ export function ScheduleInterviewForm({
         </label>
         <label className="block space-y-1 text-sm">
           <span className="font-medium">{t("when", { tz: timeZone })}</span>
-          <input type="datetime-local" name="scheduledAt" required min={minLocal} className={inputClass} dir="ltr" />
+          <input type="datetime-local" name="scheduledAt" required min={existing ? undefined : minLocal} defaultValue={existing?.scheduledAt} className={inputClass} dir="ltr" />
         </label>
         <label className="block space-y-1 text-sm">
           <span className="font-medium">{t("duration")}</span>
-          <select name="durationMinutes" className={inputClass} defaultValue="60">
-            {[30, 45, 60, 90, 120].map((m) => (
+          <select name="durationMinutes" className={inputClass} defaultValue={existing?.durationMinutes ?? 60}>
+            {[...new Set([30, 45, 60, 90, 120, existing?.durationMinutes ?? 60])].sort((a, b) => a - b).map((m) => (
               <option key={m} value={m}>{t("minutes", { count: m })}</option>
             ))}
           </select>
@@ -124,11 +141,11 @@ export function ScheduleInterviewForm({
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block space-y-1 text-sm">
           <span className="font-medium">{t("location")}</span>
-          <input name="location" maxLength={200} className={inputClass} />
+          <input name="location" maxLength={200} defaultValue={existing?.location} className={inputClass} />
         </label>
         <label className="block space-y-1 text-sm">
           <span className="font-medium">{t("meetingUrl")}</span>
-          <input name="meetingUrl" type="url" maxLength={500} placeholder="https://" className={inputClass} dir="ltr" />
+          <input name="meetingUrl" type="url" maxLength={500} defaultValue={existing?.meetingUrl} placeholder="https://" className={inputClass} dir="ltr" />
         </label>
       </div>
       <fieldset className="space-y-1 text-sm">
@@ -136,13 +153,13 @@ export function ScheduleInterviewForm({
         <div className="flex flex-wrap gap-x-4 gap-y-1">
           {staff.map((s) => (
             <label key={s.id} className="flex items-center gap-2">
-              <input type="checkbox" name="interviewerIds" value={s.id} />
+              <input type="checkbox" name="interviewerIds" value={s.id} defaultChecked={existing?.interviewerIds.includes(s.id)} />
               <span dir="auto">{s.name}</span>
             </label>
           ))}
         </div>
       </fieldset>
-      <button type="submit" disabled={pending} className={buttonClass}>{t("schedule")}</button>
+      <button type="submit" disabled={pending} className={buttonClass}>{t(existing ? "saveInterview" : "schedule")}</button>
     </form>
   );
 }
@@ -232,6 +249,20 @@ export function OfferForm({
         <input name="startDate" type="date" defaultValue={existing?.startDate} className={inputClass} dir="ltr" />
       </label>
       <button type="submit" disabled={pending} className={buttonClass}>{t("saveOffer")}</button>
+    </form>
+  );
+}
+
+/** اعتماد العرض بالشروط المعروضة الآن وإرساله */
+export function SendOfferForm({ locale, applicationId, version }: { locale: string; applicationId: string; version: string }) {
+  const t = useTranslations("Pipeline");
+  const { state, onSubmit, pending, ref } = useForm(sendOfferAction);
+  return (
+    <form ref={ref} onSubmit={onSubmit} className="space-y-2">
+      <Hidden locale={locale} name="applicationId" value={applicationId} />
+      <input type="hidden" name="version" value={version} />
+      <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
+      <button type="submit" disabled={pending} className={secondaryButtonClass}>{t("sendOffer")}</button>
     </form>
   );
 }

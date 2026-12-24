@@ -109,13 +109,13 @@ async function loadInterview(interviewId: string) {
   });
 }
 
-type InterviewEvent = "interview.scheduled" | "interview.cancelled" | "interview.reminder";
+type InterviewEvent = "interview.scheduled" | "interview.rescheduled" | "interview.cancelled" | "interview.reminder";
 
 /** رسالة للمتقدم ولكل مقيّم، مع ملف التقويم عند الجدولة والتذكير */
 export async function notifyInterview(
   interviewId: string,
   event: InterviewEvent,
-  options: { candidate?: boolean } = {},
+  options: { candidate?: boolean; interviewerIds?: string[] } = {},
 ) {
   const iv = await loadInterview(interviewId);
   if (!iv) return;
@@ -135,7 +135,7 @@ export async function notifyInterview(
       ? []
       : [{ event, userId: c.id, vars: vars(c.locale, c.name ?? c.email, `${appUrl()}/${c.locale}/account`), interviewId: attach }]),
     ...iv.interviewers
-      .filter((x) => x.user.isActive)
+      .filter((x) => x.user.isActive && (!options.interviewerIds || options.interviewerIds.includes(x.user.id)))
       .map((x) => ({
         event,
         userId: x.user.id,
@@ -182,6 +182,63 @@ export async function notifyOfferResponded(applicationId: string, accepted: bool
       candidate: c.name ?? c.email,
       job: title(app.job, l),
       answer: l === "ar" ? (accepted ? "قبل" : "رفض") : accepted ? "accepted" : "declined",
+      link: `${appUrl()}/${l}/dashboard/applications/${app.id}`,
+    })),
+  );
+}
+
+/** بعد تعديل مقابلة: التفاصيل الجديدة لمن بقي، ودعوة لمن أُضيف، وإلغاء لمن أُزيل */
+export async function notifyInterviewChanged(
+  interviewId: string,
+  change: { detailsChanged: boolean; added: string[]; removed: string[]; previous: { start: Date; durationMinutes: number } },
+) {
+  const iv = await loadInterview(interviewId);
+  if (!iv) return;
+  if (change.detailsChanged) {
+    const kept = iv.interviewers.map((x) => x.user.id).filter((id) => !change.added.includes(id));
+    await notifyInterview(interviewId, "interview.rescheduled", { interviewerIds: kept });
+  }
+  if (change.added.length) await notifyInterview(interviewId, "interview.scheduled", { candidate: false, interviewerIds: change.added });
+  if (change.removed.length) {
+    const users = await db.user.findMany({ where: { id: { in: change.removed }, isActive: true }, select: { id: true, name: true, email: true, locale: true } });
+    await enqueueEmails(
+      users.map((u) => ({
+        event: "interview.cancelled",
+        userId: u.id,
+        interviewId,
+        removed: { start: change.previous.start.toISOString(), durationMinutes: change.previous.durationMinutes },
+        vars: {
+          name: u.name ?? u.email,
+          job: title(iv.application.job, u.locale),
+          type: INTERVIEW_TYPE[u.locale][iv.type],
+          when: formatWhen(change.previous.start, u.locale),
+          link: `${appUrl()}/${u.locale}/dashboard/interviews`,
+        },
+      })),
+    );
+  }
+}
+
+/** تنبيه من يعتمد: مدراء التوظيف النشطون، أو مدراء النظام إن لم يوجد مدير توظيف. بلا ذكر الراتب */
+export async function notifyApprovalNeeded(kind: "job" | "offer", id: string, requestedBy: string) {
+  const active = (role: "HR_MANAGER" | "ADMIN") =>
+    db.user.findMany({ where: { role, isActive: true, id: { not: requestedBy } }, select: { id: true, locale: true } });
+  let approvers = await active("HR_MANAGER");
+  if (approvers.length === 0) approvers = await active("ADMIN");
+
+  if (kind === "job") {
+    const job = await db.job.findUnique({ where: { id }, select: { titleAr: true, titleEn: true } });
+    if (!job) return;
+    await enqueueEmails(jobsFor("job.approval_requested", approvers, (l) => ({ job: title(job, l), link: `${appUrl()}/${l}/dashboard/jobs/${id}` })));
+    return;
+  }
+  const app = await loadApplication(id);
+  if (!app) return;
+  const c = app.profile.user;
+  await enqueueEmails(
+    jobsFor("offer.approval_requested", approvers, (l) => ({
+      candidate: c.name ?? c.email,
+      job: title(app.job, l),
       link: `${appUrl()}/${l}/dashboard/applications/${app.id}`,
     })),
   );

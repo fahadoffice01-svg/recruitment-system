@@ -7,9 +7,10 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { logActivity } from "@/lib/activity";
 import { REJECTION_REASONS, zonedLocalToUtc } from "@/lib/pipeline";
-import { notifyInterview, notifyOfferSent } from "@/lib/notify";
+import { notifyApprovalNeeded, notifyInterview, notifyInterviewChanged, notifyOfferSent } from "@/lib/notify";
 import { rejectApplication } from "@/lib/reject";
-import { JOB_APPROVERS, JOB_EDITORS, STAFF_ROLES } from "@/lib/roles";
+import { inTransaction } from "@/lib/transaction";
+import { JOB_APPROVERS, JOB_EDITORS, STAFF_ROLES, canApproveJobs } from "@/lib/roles";
 import { routing } from "@/i18n/routing";
 import type { StageKind } from "@/generated/prisma/enums";
 
@@ -21,6 +22,12 @@ function localeFrom(formData: FormData) {
 }
 
 const str = (formData: FormData, key: string) => String(formData.get(key) ?? "").trim();
+
+/** نسخة السجل التي رآها المستخدم في الصفحة (updatedAt) */
+function version(formData: FormData): Date | null {
+  const date = new Date(str(formData, "version"));
+  return Number.isNaN(date.getTime()) ? null : date;
+}
 
 function refresh(applicationId: string) {
   revalidatePath("/[locale]/dashboard", "layout");
@@ -49,17 +56,34 @@ export async function moveStageAction(formData: FormData): Promise<PipelineState
   if (!stage || stage.jobId !== app.jobId) return { error: "invalidStage" };
   if (stage.id === app.stageId) return { ok: true };
 
-  await db.application.update({
-    where: { id: app.id },
-    // الوصول إلى مرحلة التعيين يعني اكتمال التوظيف
-    data: { stageId: stage.id, stageEnteredAt: new Date(), status: stage.kind === "HIRED" ? "HIRED" : "ACTIVE" },
-  });
+  if (stage.kind === "HIRED") {
+    // التعيين يحدث عادةً بقبول المتقدم للعرض. اليدوي لعرض مُعتمد ومُرسل قُبل خارج النظام، ولمدير التوظيف فقط
+    if (!canApproveJobs(user.role)) return { error: "hireNeedsManager" };
+    const hired = await inTransaction(async (tx) => {
+      const active = await tx.application.updateMany({
+        where: { id: app.id, status: "ACTIVE" },
+        data: { stageId: stage.id, stageEnteredAt: new Date(), status: "HIRED" },
+      });
+      const claimed = await tx.offer.updateMany({
+        where: { applicationId: app.id, status: "SENT" },
+        data: { status: "ACCEPTED", respondedAt: new Date() },
+      });
+      return active.count === 1 && claimed.count === 1;
+    });
+    if (!hired) return { error: "hireNeedsOffer" };
+  } else {
+    const moved = await db.application.updateMany({
+      where: { id: app.id, status: "ACTIVE" },
+      data: { stageId: stage.id, stageEnteredAt: new Date() },
+    });
+    if (moved.count !== 1) return { error: "notActive" };
+  }
   await logActivity({
     actorId: user.id,
     action: stage.kind === "HIRED" ? "application.hired" : "application.stage_changed",
     entityType: "Application",
     entityId: app.id,
-    metadata: { from: app.stageId, to: stage.id },
+    metadata: { from: app.stageId, to: stage.id, ...(stage.kind === "HIRED" ? { offerAccepted: "outside_system" } : {}) },
   });
   refresh(app.id);
   return { ok: true };
@@ -158,14 +182,8 @@ const interviewSchema = z
   })
   .refine((v) => v.location || v.meetingUrl, { path: ["location"] });
 
-export async function scheduleInterviewAction(
-  _prev: PipelineState,
-  formData: FormData,
-): Promise<PipelineState> {
-  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
-  const app = await activeApplication(str(formData, "applicationId"));
-  if (!app || app.status !== "ACTIVE") return { error: "notActive" };
-
+/** قراءة نموذج المقابلة والتحقق منه، للجدولة والتعديل */
+async function parseInterview(formData: FormData) {
   const parsed = interviewSchema.safeParse({
     type: str(formData, "type"),
     scheduledAt: str(formData, "scheduledAt"),
@@ -179,7 +197,7 @@ export async function scheduleInterviewAction(
     return { error: field === "interviewerIds" ? "interviewersRequired" : field === "meetingUrl" ? "meetingUrl" : field === "location" ? "placeRequired" : "invalidInput" };
   }
   const when = zonedLocalToUtc(parsed.data.scheduledAt);
-  if (!when || when.getTime() < Date.now()) return { error: "pastDate" };
+  if (!when) return { error: "invalidInput" };
 
   // المقيّمون يجب أن يكونوا موظفين نشطين
   const interviewers = await db.user.findMany({
@@ -187,6 +205,21 @@ export async function scheduleInterviewAction(
     select: { id: true },
   });
   if (interviewers.length !== new Set(parsed.data.interviewerIds).size) return { error: "interviewersRequired" };
+  return { data: parsed.data, when, interviewerIds: interviewers.map((i) => i.id) };
+}
+
+export async function scheduleInterviewAction(
+  _prev: PipelineState,
+  formData: FormData,
+): Promise<PipelineState> {
+  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const app = await activeApplication(str(formData, "applicationId"));
+  if (!app || app.status !== "ACTIVE") return { error: "notActive" };
+
+  const parsed = await parseInterview(formData);
+  if ("error" in parsed) return parsed;
+  const { when, interviewerIds } = parsed;
+  if (when.getTime() < Date.now()) return { error: "pastDate" };
 
   const interview = await db.interview.create({
     data: {
@@ -196,7 +229,7 @@ export async function scheduleInterviewAction(
       durationMinutes: parsed.data.durationMinutes,
       location: parsed.data.location,
       meetingUrl: parsed.data.meetingUrl,
-      interviewers: { create: interviewers.map((i) => ({ userId: i.id })) },
+      interviewers: { create: interviewerIds.map((userId) => ({ userId })) },
     },
   });
 
@@ -208,6 +241,68 @@ export async function scheduleInterviewAction(
   await logActivity({ actorId: user.id, action: "interview.scheduled", entityType: "Interview", entityId: interview.id, metadata: { applicationId: app.id } });
   await notifyInterview(interview.id, "interview.scheduled");
   refresh(app.id);
+  return { ok: true };
+}
+
+const OPEN_INTERVIEW = ["SCHEDULED", "CONFIRMED", "RESCHEDULE_REQUESTED"] as const;
+
+/** تعديل مقابلة قائمة: الموعد أو المكان أو المقيّمون، مع إبلاغ من يعنيه التغيير فقط */
+export async function updateInterviewAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
+  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const interview = await db.interview.findUnique({
+    where: { id: str(formData, "interviewId") },
+    include: { interviewers: { select: { userId: true } }, application: { select: { status: true } } },
+  });
+  const isOpen = (OPEN_INTERVIEW as readonly string[]).includes(interview?.status ?? "");
+  if (!interview || !isOpen || interview.application.status !== "ACTIVE") return { error: "interviewClosed" };
+  // عدّلها زميل أو رد المتقدم بعد فتح النموذج
+  if (version(formData)?.getTime() !== interview.updatedAt.getTime()) return { error: "interviewConflict" };
+
+  const parsed = await parseInterview(formData);
+  if ("error" in parsed) return parsed;
+  const { data, when, interviewerIds } = parsed;
+  const timeChanged = when.getTime() !== interview.scheduledAt.getTime();
+  if (timeChanged && when.getTime() < Date.now()) return { error: "pastDate" };
+
+  const next = {
+    type: data.type,
+    scheduledAt: when,
+    durationMinutes: data.durationMinutes,
+    location: data.location ?? null,
+    meetingUrl: data.meetingUrl ?? null,
+  };
+  const detailsChanged =
+    timeChanged ||
+    next.type !== interview.type ||
+    next.durationMinutes !== interview.durationMinutes ||
+    next.location !== interview.location ||
+    next.meetingUrl !== interview.meetingUrl;
+  const before = interview.interviewers.map((i) => i.userId);
+  const added = interviewerIds.filter((id) => !before.includes(id));
+  const removed = before.filter((id) => !interviewerIds.includes(id));
+  if (!detailsChanged && !added.length && !removed.length) return { ok: true };
+
+  const saved = await db.$transaction(async (tx) => {
+    const claimed = await tx.interview.updateMany({
+      where: { id: interview.id, updatedAt: interview.updatedAt, status: { in: [...OPEN_INTERVIEW] } },
+      data: {
+        ...next,
+        // موعد جديد يحتاج تأكيدًا وتذكيرًا جديدين، ويجيب على طلب المتقدم تغيير الموعد إن وجد
+        ...(timeChanged ? { status: "SCHEDULED" as const, candidateNote: null, reminderSentAt: null } : {}),
+        // تغيير المكان أو النوع أو المدة يلغي التأكيد السابق فقط، ولا يخفي طلب تغيير موعد لم يُجب
+        ...(!timeChanged && detailsChanged && interview.status === "CONFIRMED" ? { status: "SCHEDULED" as const } : {}),
+      },
+    });
+    if (claimed.count !== 1) return false;
+    await tx.interviewerOnInterview.deleteMany({ where: { interviewId: interview.id, userId: { in: removed } } });
+    await tx.interviewerOnInterview.createMany({ data: added.map((userId) => ({ interviewId: interview.id, userId })), skipDuplicates: true });
+    return true;
+  });
+  if (!saved) return { error: "interviewConflict" };
+
+  await logActivity({ actorId: user.id, action: "interview.rescheduled", entityType: "Interview", entityId: interview.id, metadata: { timeChanged, added: added.length, removed: removed.length } });
+  await notifyInterviewChanged(interview.id, { detailsChanged, added, removed, previous: { start: interview.scheduledAt, durationMinutes: interview.durationMinutes } });
+  refresh(interview.applicationId);
   return { ok: true };
 }
 
@@ -297,30 +392,48 @@ export async function saveOfferAction(_prev: PipelineState, formData: FormData):
     currency: parsed.data.currency,
     startDate: parsed.data.startDate ? new Date(`${parsed.data.startDate}T00:00:00Z`) : null,
   };
-  await db.offer.upsert({
-    where: { applicationId: app.id },
-    update: { ...data, status: "DRAFT", sentAt: null, respondedAt: null },
-    create: { ...data, applicationId: app.id },
+  // شرط الحالة يمنع إعادة عرض أُرسل للتو إلى مسودة
+  const updated = await db.offer.updateMany({
+    where: { applicationId: app.id, status: { in: ["DRAFT", "DECLINED"] } },
+    data: { ...data, status: "DRAFT", sentAt: null, respondedAt: null },
   });
+  if (updated.count === 0) {
+    const created = await db.offer.createMany({ data: { ...data, applicationId: app.id }, skipDuplicates: true });
+    if (created.count === 0) return { error: "offerLocked" };
+  }
   await logActivity({ actorId: user.id, action: "offer.saved", entityType: "Application", entityId: app.id });
+  // مرة واحدة عند تجهيز العرض، لا مع كل تعديل على المسودة
+  if (app.offer?.status !== "DRAFT" && !canApproveJobs(user.role)) await notifyApprovalNeeded("offer", app.id, user.id);
   refresh(app.id);
   return { ok: true };
 }
 
 /** اعتماد العرض وإرساله للمتقدم: لمدير التوظيف ومدير النظام فقط */
-export async function sendOfferAction(formData: FormData) {
+export async function sendOfferAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
   const user = await requireRole(localeFrom(formData), JOB_APPROVERS);
   const offer = await db.offer.findUnique({
     where: { applicationId: str(formData, "applicationId") },
-    include: { application: { select: { id: true, jobId: true, status: true } } },
+    include: { application: { select: { id: true, jobId: true } } },
   });
-  if (!offer || offer.status !== "DRAFT" || offer.application.status !== "ACTIVE") return;
-  const stage = await stageOfKind(offer.application.jobId, "OFFER");
-  await db.$transaction([
-    db.offer.update({ where: { id: offer.id }, data: { status: "SENT", sentAt: new Date() } }),
-    ...(stage ? [db.application.update({ where: { id: offer.application.id }, data: { stageId: stage.id, stageEnteredAt: new Date() } })] : []),
-  ]);
-  await logActivity({ actorId: user.id, action: "offer.sent", entityType: "Application", entityId: offer.application.id });
-  await notifyOfferSent(offer.application.id);
-  refresh(offer.application.id);
+  const seen = version(formData);
+  if (!offer || !seen) return { error: "offerChanged" };
+  const { id, jobId } = offer.application;
+  const stage = await stageOfKind(jobId, "OFFER");
+  const sent = await inTransaction(async (tx) => {
+    const active = await tx.application.updateMany({
+      where: { id, status: "ACTIVE" },
+      data: stage ? { stageId: stage.id, stageEnteredAt: new Date() } : { status: "ACTIVE" },
+    });
+    // المدير يعتمد الشروط التي رآها بالضبط؛ أي تعديل بعدها يحتاج مراجعة جديدة
+    const claimed = await tx.offer.updateMany({
+      where: { id: offer.id, status: "DRAFT", updatedAt: seen },
+      data: { status: "SENT", sentAt: new Date() },
+    });
+    return active.count === 1 && claimed.count === 1;
+  });
+  refresh(id);
+  if (!sent) return { error: "offerChanged" };
+  await logActivity({ actorId: user.id, action: "offer.sent", entityType: "Application", entityId: id });
+  await notifyOfferSent(id);
+  return { ok: true };
 }

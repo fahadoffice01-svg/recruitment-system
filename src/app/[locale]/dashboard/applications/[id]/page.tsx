@@ -8,7 +8,6 @@ import {
   rateAction,
   removeTagAction,
   reopenApplicationAction,
-  sendOfferAction,
 } from "@/actions/pipeline";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
@@ -17,7 +16,7 @@ import { STAFF_ROLES, canApproveJobs } from "@/lib/roles";
 import { Link } from "@/i18n/navigation";
 import { inputClass, secondaryButtonClass } from "@/components/ui";
 import { Section, StatusBadge } from "@/components/ui-extra";
-import { FeedbackForm, NoteForm, OfferForm, RejectForm, ScheduleInterviewForm } from "@/components/pipeline/forms";
+import { FeedbackForm, InterviewForm, NoteForm, OfferForm, RejectForm, SendOfferForm } from "@/components/pipeline/forms";
 
 const APP_STATUS_STYLE: Record<string, string> = {
   ACTIVE: "PENDING_APPROVAL",
@@ -213,6 +212,30 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                           ))
                         : null}
                     </div>
+                    {full && open && isActive ? (
+                      <details key={iv.updatedAt.toISOString()} className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+                        <summary className="cursor-pointer text-sm font-medium">{t("editInterview")}</summary>
+                        <div className="mt-3">
+                          <InterviewForm
+                            locale={locale}
+                            applicationId={app.id}
+                            existing={{
+                              id: iv.id,
+                              version: iv.updatedAt.toISOString(),
+                              type: iv.type,
+                              scheduledAt: utcToZonedLocal(iv.scheduledAt),
+                              durationMinutes: iv.durationMinutes,
+                              location: iv.location ?? "",
+                              meetingUrl: iv.meetingUrl ?? "",
+                              interviewerIds: iv.interviewers.map((x) => x.userId),
+                            }}
+                            staff={staff.map((s) => ({ id: s.id, name: `${who(s)} (${tRoles(s.role)})` }))}
+                            minLocal={utcToZonedLocal(new Date())}
+                            timeZone={APP_TIMEZONE}
+                          />
+                        </div>
+                      </details>
+                    ) : null}
                     {full && iv.feedbacks.length ? (
                       <ul className="space-y-2">
                         {iv.feedbacks.map((f) => (
@@ -240,7 +263,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
             {full && isActive ? (
               <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
                 <h3 className="text-sm font-semibold">{t("scheduleTitle")}</h3>
-                <ScheduleInterviewForm
+                <InterviewForm
                   locale={locale}
                   applicationId={app.id}
                   staff={staff.map((s) => ({ id: s.id, name: `${who(s)} (${tRoles(s.role)})` }))}
@@ -303,10 +326,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
               ) : null}
               {isActive && app.offer?.status === "DRAFT" ? (
                 canApproveJobs(user.role) ? (
-                  <form action={sendOfferAction}>
-                    {hidden("applicationId", app.id)}
-                    <button type="submit" className={secondaryButtonClass}>{t("sendOffer")}</button>
-                  </form>
+                  <SendOfferForm locale={locale} applicationId={app.id} version={app.offer.updatedAt.toISOString()} />
                 ) : (
                   <p className="text-sm text-slate-500">{t("offerNeedsApproval")}</p>
                 )

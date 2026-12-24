@@ -12,6 +12,8 @@ export type EmailJob = {
   vars: Record<string, string>;
   /** يُرفق ملف تقويم المقابلة مع الرسالة */
   interviewId?: string;
+  /** لمقيّم أُزيل من المقابلة: ملف تقويم يحذف الموعد من تقويمه */
+  removed?: { start: string; durationMinutes: number };
 };
 
 const globalForBoss = globalThis as unknown as { boss?: Promise<PgBoss> };
@@ -55,6 +57,8 @@ export async function enqueueEmails(jobs: EmailJob[], options: { delaySeconds?: 
         retryLimit: 5,
         retryDelay: 60,
         retryBackoff: true,
+        // من ينتظر رابط كلمة المرور ينتظره الآن
+        priority: data.event === "auth.password_reset" ? 10 : 0,
         ...(options.delaySeconds ? { startAfter: new Date(Date.now() + options.delaySeconds * 1000) } : {}),
       })),
     );

@@ -182,7 +182,8 @@
     "declineOffer": "رفض العرض",
     "errors": {
       "interviewUnavailable": "لا يمكن تعديل هذه المقابلة.",
-      "rescheduleNote": "اكتب السبب في 3 إلى 500 حرف."
+      "rescheduleNote": "اكتب السبب في 3 إلى 500 حرف.",
+      "interviewChanged": "تغيّر موعد المقابلة أو تفاصيلها. راجع التفاصيل المحدّثة ثم أعد المحاولة."
     }
   },
   "Enums": {
@@ -433,7 +434,12 @@
       "bulkEmpty": "حدد مرشحًا واحدًا على الأقل.",
       "bulkTooMany": "الحد الأقصى 50 مرشحًا في المرة الواحدة.",
       "bulkOperation": "اختر إجراءً صحيحًا.",
-      "tagRequired": "اكتب الوسم."
+      "tagRequired": "اكتب الوسم.",
+      "hireNeedsManager": "التعيين يتم بقبول المتقدم للعرض، أو يسجّله مدير التوظيف.",
+      "hireNeedsOffer": "لا يمكن التعيين قبل اعتماد عرض وإرساله للمتقدم.",
+      "interviewClosed": "لا يمكن تعديل هذه المقابلة.",
+      "interviewConflict": "تغيّرت المقابلة أثناء التعديل. حدّث الصفحة ثم أعد المحاولة.",
+      "offerChanged": "تغيّر العرض بعد عرضه عليك. راجع التفاصيل المحدّثة ثم أرسله."
     },
     "notePlaceholder": "ملاحظة داخلية لا يراها المتقدم",
     "addNote": "إضافة ملاحظة",
@@ -539,7 +545,8 @@
         "noShow": "سجّل عدم الحضور",
         "feedback": "كتب تقييم المقابلة",
         "confirmed": "أكد موعد المقابلة",
-        "reschedule_requested": "طلب تغيير الموعد"
+        "reschedule_requested": "طلب تغيير الموعد",
+        "rescheduled": "عدّل المقابلة"
       },
       "offer": {
         "saved": "جهّز العرض",
@@ -595,7 +602,11 @@
       "new": "طلبات جديدة لم تُراجع",
       "offers": "عروض تنتظر الإرسال"
     },
-    "needsMyFeedback": "تنتظر تقييمي"
+    "needsMyFeedback": "تنتظر تقييمي",
+    "editInterview": "تعديل المقابلة",
+    "saveInterview": "حفظ التعديل",
+    "interviewSaved": "تم حفظ التعديل.",
+    "hireConfirm": "تعيين {name}؟ سيُسجَّل العرض المُرسل كمقبول خارج النظام."
   },
   "Settings": {
     "emailsTitle": "قوالب البريد",
@@ -609,12 +620,16 @@
       "interview_reminder": "تذكير قبل المقابلة",
       "interview_reschedule_requested": "طلب تغيير الموعد",
       "offer_sent": "إرسال العرض الوظيفي",
-      "offer_responded": "رد المتقدم على العرض"
+      "offer_responded": "رد المتقدم على العرض",
+      "interview_rescheduled": "تعديل المقابلة",
+      "job_approval_requested": "وظيفة تنتظر الاعتماد",
+      "offer_approval_requested": "عرض ينتظر الاعتماد"
     },
     "audience": {
       "candidate": "إلى المتقدم",
       "staff": "إلى فريق التوظيف",
-      "both": "إلى المتقدم والمقيّمين"
+      "both": "إلى المتقدم والمقيّمين",
+      "approver": "إلى مدير التوظيف"
     },
     "customized": "معدّل",
     "variables": "المتغيرات",

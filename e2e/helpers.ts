@@ -32,6 +32,11 @@ export async function createUser(admin: Page, name: string, email: string, passw
 
 /** وظيفة منشورة بسؤالين: إقامة (إقصائي، الإجابة نعم) وسنوات خبرة (حد أدنى 2) */
 export async function createPublishedJob(admin: Page, id: string) {
+  const jobId = await createDraftJob(admin, id);
+  return { jobId, slug: await approveJob(admin) };
+}
+
+export async function createDraftJob(admin: Page, id: string) {
   await admin.goto("/ar/dashboard/jobs/new");
   await admin.fill("input[name=titleAr]", `مهندس DevOps ${id}`);
   await admin.fill("input[name=titleEn]", `DevOps Engineer ${id}`);
@@ -51,12 +56,15 @@ export async function createPublishedJob(admin: Page, id: string) {
   await f.nth(1).locator("input").nth(2).fill("2");
   await admin.click('button:has-text("حفظ")');
   await admin.waitForURL(/dashboard\/jobs\/(?!new)[a-z0-9]+$/);
-  const jobId = admin.url().split("/").pop()!;
+  return admin.url().split("/").pop()!;
+}
+
+/** من صفحة الوظيفة: اعتماد ونشر، ويعيد المسار العام */
+export async function approveJob(admin: Page) {
   await admin.click('button:has-text("اعتماد ونشر")');
   const link = admin.getByText("عرض صفحة الوظيفة العامة");
   await expect(link).toBeVisible();
-  const slug = (await link.getAttribute("href"))!.split("/careers/")[1];
-  return { jobId, slug };
+  return (await link.getAttribute("href"))!.split("/careers/")[1];
 }
 
 /** تسجيل متقدم جديد من رابط التقديم ثم إرسال الطلب */
