@@ -3,6 +3,7 @@
 import { startTransition, useActionState, useEffect, useRef, type FormEvent } from "react";
 import { useTranslations } from "next-intl";
 import {
+  addFeedbackAddendumAction,
   addNoteAction,
   rejectAction,
   saveOfferAction,
@@ -167,10 +168,13 @@ export function InterviewForm({
 export function FeedbackForm({
   locale,
   interviewId,
+  criteria,
   existing,
 }: {
   locale: string;
   interviewId: string;
+  /** score: غير معرّف قبل الاختيار، وnull تعني "لم يُقيَّم" */
+  criteria: { id: string; name: string; score: number | null | undefined }[];
   existing?: { rating: number; recommendation: string; strengths: string | null; weaknesses: string | null };
 }) {
   const t = useTranslations("Pipeline");
@@ -182,9 +186,26 @@ export function FeedbackForm({
       <p className="text-sm font-medium">{existing ? t("editFeedback") : t("yourFeedback")}</p>
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
       {state?.ok ? <p role="status" className="text-sm text-green-700 dark:text-green-400">{t("feedbackSaved")}</p> : null}
+      <p className="text-xs text-slate-500">{t("feedbackLockHint")}</p>
+      {criteria.length ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {criteria.map((c) => (
+            <label key={c.id} className="block space-y-1 text-sm">
+              <span className="font-medium" dir="auto">{c.name}</span>
+              <select name={`score_${c.id}`} required defaultValue={c.score === undefined ? "" : (c.score ?? "na")} className={inputClass}>
+                <option value="" disabled>{t("choose")}</option>
+                {([5, 4, 3, 2, 1] as const).map((n) => (
+                  <option key={n} value={n}>{t(`scale.${n}`)}</option>
+                ))}
+                <option value="na">{t("notAssessed")}</option>
+              </select>
+            </label>
+          ))}
+        </div>
+      ) : null}
       <div className="grid gap-3 sm:grid-cols-2">
         <label className="block space-y-1 text-sm">
-          <span className="font-medium">{t("rating")}</span>
+          <span className="font-medium">{t("overallRating")}</span>
           <select name="rating" required defaultValue={existing?.rating ?? ""} className={inputClass}>
             <option value="" disabled>{t("choose")}</option>
             {[5, 4, 3, 2, 1].map((n) => (
@@ -211,6 +232,21 @@ export function FeedbackForm({
         <textarea name="weaknesses" rows={2} maxLength={3000} defaultValue={existing?.weaknesses ?? ""} className={inputClass} />
       </label>
       <button type="submit" disabled={pending} className={buttonClass}>{t("saveFeedback")}</button>
+    </form>
+  );
+}
+
+/** إضافة نصية واحدة بعد قفل التقييم */
+export function AddendumForm({ locale, interviewId }: { locale: string; interviewId: string }) {
+  const t = useTranslations("Pipeline");
+  const { state, onSubmit, pending, ref } = useForm(addFeedbackAddendumAction);
+  return (
+    <form ref={ref} onSubmit={onSubmit} className="space-y-2">
+      <Hidden locale={locale} name="interviewId" value={interviewId} />
+      <p className="text-sm text-slate-600 dark:text-slate-400">{t("feedbackLockedHint")}</p>
+      <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
+      <textarea name="addendum" required rows={2} maxLength={2000} className={inputClass} aria-label={t("addendum")} placeholder={t("addendum")} />
+      <button type="submit" disabled={pending} className={secondaryButtonClass}>{t("addAddendum")}</button>
     </form>
   );
 }

@@ -24,6 +24,7 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
         createdBy: { select: { name: true, email: true } },
         stages: { orderBy: { order: "asc" } },
         questions: { orderBy: { order: "asc" } },
+        criteria: { orderBy: { order: "asc" } },
       },
     }),
   ]);
@@ -129,6 +130,17 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
                     <span className="ms-2 text-xs text-slate-500">{t("requiredBadge", { answer: q.requiredAnswer })}</span>
                   ) : null}
                 </li>
+              ))}
+            </ul>
+          )}
+        </Section>
+        <Section title={t("sectionCriteria")}>
+          {job.criteria.length === 0 ? (
+            <p className="text-sm text-slate-500">{t("noCriteria")}</p>
+          ) : (
+            <ul className="list-disc space-y-1 ps-5 text-sm">
+              {job.criteria.map((c) => (
+                <li key={c.id}>{ar ? c.nameAr : c.nameEn}</li>
               ))}
             </ul>
           )}
