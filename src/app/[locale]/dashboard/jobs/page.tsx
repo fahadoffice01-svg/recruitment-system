@@ -8,7 +8,7 @@ import { buttonClass } from "@/components/ui";
 import { StatusBadge } from "@/components/ui-extra";
 import type { JobStatus } from "@/generated/prisma/enums";
 
-const STATUSES: JobStatus[] = ["DRAFT", "PENDING_APPROVAL", "PUBLISHED", "CLOSED"];
+const STATUSES: JobStatus[] = ["DRAFT", "PENDING_APPROVAL", "SCHEDULED", "PUBLISHED", "CLOSED"];
 
 export default async function JobsPage({ searchParams }: PageProps<"/[locale]/dashboard/jobs">) {
   const locale = await rootLocale();

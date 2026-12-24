@@ -2,12 +2,13 @@ import "server-only";
 import { db } from "@/lib/db";
 import type { CurrentUser } from "@/lib/dal";
 import { canApproveJobs, canEditJobs } from "@/lib/roles";
+import { isHiringDone, remainingWhere } from "@/lib/jobs";
 import { slaCutoff } from "@/lib/sla";
 import type { Prisma } from "@/generated/prisma/client";
 
 const TOP = 5;
 
-export type QueueKey = "feedbackDue" | "jobsToApprove" | "offersToSend" | "reschedules" | "stuck" | "newApplications" | "upcoming";
+export type QueueKey = "feedbackDue" | "jobsToApprove" | "offersToSend" | "automation" | "wrapUp" | "reschedules" | "stuck" | "newApplications" | "upcoming";
 export type QueueItem = { id: string; href: string; title: string; jobAr: string; jobEn: string; date: Date };
 export type Queue = { key: QueueKey; count: number; items: QueueItem[]; allHref?: string };
 
@@ -117,11 +118,46 @@ export async function getWorkQueues(user: CurrentUser, now = new Date()): Promis
           items: rows.map((j) => ({ id: j.id, href: `/dashboard/jobs/${j.id}`, title: "", jobAr: j.titleAr, jobEn: j.titleEn, date: j.updatedAt })),
         };
       })(),
+      (async (): Promise<Queue> => {
+        const where = { status: { in: ["SUGGESTED", "SCHEDULED"] } } satisfies Prisma.AutomationRunWhereInput;
+        const [count, rows] = await Promise.all([
+          db.automationRun.count({ where }),
+          db.automationRun.findMany({ where, orderBy: { runAt: "asc" }, take: TOP, select: { id: true, runAt: true, job: { select: { id: true, titleAr: true, titleEn: true } } } }),
+        ]);
+        return {
+          key: "automation",
+          count,
+          allHref: "/dashboard/settings/automation",
+          items: rows.map((r) => ({ id: r.id, href: `/dashboard/jobs/${r.job.id}`, title: "", jobAr: r.job.titleAr, jobEn: r.job.titleEn, date: r.runAt })),
+        };
+      })(),
       applicationQueue("offersToSend", candidateQueueWhere("offers", now), "stageEnteredAt", "/dashboard/candidates?queue=offers"),
     );
   }
   if (editor) {
     tasks.push(
+      (async (): Promise<Queue> => {
+        const where = {
+          status: "CLOSED",
+          AND: [{ applications: { some: { status: "HIRED" } } }, { applications: { some: remainingWhere } }],
+        } satisfies Prisma.JobWhereInput;
+        const jobs = await db.job.findMany({
+          where,
+          orderBy: { updatedAt: "asc" },
+          select: {
+            id: true, titleAr: true, titleEn: true, updatedAt: true, status: true, openings: true,
+            _count: { select: { applications: { where: { status: "HIRED" } } } },
+          },
+        });
+        const done = jobs.filter((j) => isHiringDone(j, j._count.applications));
+        const rows = done.slice(0, TOP);
+        return {
+          key: "wrapUp",
+          count: done.length,
+          allHref: "/dashboard/jobs?status=CLOSED",
+          items: rows.map((j) => ({ id: j.id, href: `/dashboard/jobs/${j.id}`, title: "", jobAr: j.titleAr, jobEn: j.titleEn, date: j.updatedAt })),
+        };
+      })(),
       interviewQueue("reschedules", { status: "RESCHEDULE_REQUESTED", application: { status: "ACTIVE" } }, true, "/dashboard/interviews"),
       applicationQueue("stuck", candidateQueueWhere("stuck", now), "stageEnteredAt", "/dashboard/candidates?queue=stuck"),
       applicationQueue("newApplications", candidateQueueWhere("new", now), "submittedAt", "/dashboard/candidates?queue=new"),

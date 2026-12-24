@@ -1,10 +1,14 @@
 import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
-import { changeJobStatusAction } from "@/actions/jobs";
+import { connection } from "next/server";
+import { decideAutomationAction } from "@/actions/automation";
+import { changeJobStatusAction, rejectRemainingAction } from "@/actions/jobs";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { JOB_EDITORS, canApproveJobs } from "@/lib/roles";
+import { isHiringDone, remainingWhere } from "@/lib/jobs";
+import { ConfirmButton } from "@/components/confirm-button";
 import { Link } from "@/i18n/navigation";
 import { buttonClass, secondaryButtonClass } from "@/components/ui";
 import { Section, StatusBadge } from "@/components/ui-extra";
@@ -13,9 +17,11 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
   const locale = await rootLocale();
   const user = await requireRole(locale, JOB_EDITORS);
   const { id } = await params;
-  const [t, tEnums, format, job] = await Promise.all([
+  await connection();
+  const [t, tEnums, tRules, format, job] = await Promise.all([
     getTranslations("Jobs"),
     getTranslations("Enums"),
+    getTranslations("Automation"),
     getFormatter(),
     db.job.findUnique({
       where: { id },
@@ -25,25 +31,35 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
         stages: { orderBy: { order: "asc" } },
         questions: { orderBy: { order: "asc" } },
         criteria: { orderBy: { order: "asc" } },
+        automations: { where: { status: { in: ["SUGGESTED", "SCHEDULED"] } }, orderBy: { runAt: "asc" } },
+        _count: { select: { applications: { where: { status: "HIRED" } } } },
       },
     }),
   ]);
   if (!job) notFound();
+  const hired = job._count.applications;
+  const remaining = isHiringDone(job, hired) ? await db.application.count({ where: { jobId: id, ...remainingWhere } }) : 0;
+  const waitsForDate = !!job.publishAt && job.publishAt > new Date();
 
   const ar = locale === "ar";
   const approver = canApproveJobs(user.role);
   const actions: { transition: string; label: string; primary?: boolean }[] = [];
   if (job.status === "DRAFT") {
-    if (approver) actions.push({ transition: "approve", label: t("approve"), primary: true });
+    if (approver) actions.push({ transition: "approve", label: t(waitsForDate ? "approveScheduled" : "approve"), primary: true });
     else actions.push({ transition: "submit", label: t("submit"), primary: true });
   }
   if (job.status === "PENDING_APPROVAL" && approver) {
-    actions.push({ transition: "approve", label: t("approve"), primary: true });
+    actions.push({ transition: "approve", label: t(waitsForDate ? "approveScheduled" : "approve"), primary: true });
     actions.push({ transition: "reject", label: t("reject") });
+  }
+  if (job.status === "SCHEDULED" && approver) {
+    actions.push({ transition: "publishNow", label: t("publishNow"), primary: true });
+    actions.push({ transition: "unschedule", label: t("reject") });
   }
   if (job.status === "PUBLISHED" && approver) actions.push({ transition: "close", label: t("close") });
   if (job.status === "CLOSED" && approver) actions.push({ transition: "reopen", label: t("reopen") });
 
+  const dateTime = (d: Date) => format.dateTime(d, { dateStyle: "medium", timeStyle: "short" });
   const date = (d: Date) => format.dateTime(d, { dateStyle: "medium" });
 
   return (
@@ -68,6 +84,7 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
             {[
               job.createdBy ? t("createdBy", { name: job.createdBy.name ?? job.createdBy.email }) : null,
               job.publishedAt ? t("publishedAt", { date: date(job.publishedAt) }) : null,
+              job.openings ? t("hiredOf", { hired, openings: job.openings }) : null,
               job.closesAt ? t("closesOn", { date: date(job.closesAt) }) : null,
             ]
               .filter(Boolean)
@@ -84,6 +101,9 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
         {job.status === "PENDING_APPROVAL" && !approver ? (
           <p className="text-sm text-slate-600 dark:text-slate-400">{t("awaitingApproval")}</p>
         ) : null}
+        {waitsForDate && job.publishAt && job.status !== "PUBLISHED" && job.status !== "CLOSED" ? (
+          <p className="text-sm text-slate-600 dark:text-slate-400">{t(job.status === "SCHEDULED" ? "scheduledFor" : "willPublishAt", { date: dateTime(job.publishAt) })}</p>
+        ) : null}
         <div className="flex flex-wrap gap-3">
           {actions.map((a) => (
             <form key={a.transition} action={changeJobStatusAction}>
@@ -98,6 +118,33 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
           ) : null}
         </div>
       </Section>
+
+      {job.automations.map((run) => (
+        <Section key={run.id} title={t("automationTitle")}>
+          <p data-automation={run.ruleKey} className="text-sm">
+            {t(run.status === "SUGGESTED" ? "automationSuggested" : "automationScheduled", { rule: tRules(`rules.${run.ruleKey}.title`), date: dateTime(run.runAt) })}
+          </p>
+          {approver ? (
+            <form action={decideAutomationAction} className="flex flex-wrap gap-3">
+              <input type="hidden" name="locale" value={locale} />
+              <input type="hidden" name="runId" value={run.id} />
+              <button type="submit" name="decision" value="execute" className={buttonClass}>{t("automationExecute")}</button>
+              <button type="submit" name="decision" value="dismiss" className={secondaryButtonClass}>{t("automationDismiss")}</button>
+            </form>
+          ) : null}
+        </Section>
+      ))}
+
+      {remaining > 0 ? (
+        <Section title={t("wrapUpTitle")}>
+          <p className="text-sm">{t("wrapUp", { count: remaining })}</p>
+          <form action={rejectRemainingAction}>
+            <input type="hidden" name="locale" value={locale} />
+            <input type="hidden" name="jobId" value={job.id} />
+            <ConfirmButton message={t("wrapUpConfirm", { count: remaining })}>{t("wrapUpAction")}</ConfirmButton>
+          </form>
+        </Section>
+      ) : null}
 
       <Section title={t("sectionDescription")}>
         <p className="whitespace-pre-line text-slate-700 dark:text-slate-300">{ar ? job.descriptionAr : job.descriptionEn}</p>

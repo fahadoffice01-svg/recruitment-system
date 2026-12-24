@@ -47,6 +47,8 @@ export type JobFormValues = {
   salaryMax: string;
   showSalary: boolean;
   closesAt: string;
+  openings: string;
+  publishAt: string;
   questions: QuestionDraft[];
   criteria: CriterionDraft[];
 };
@@ -67,6 +69,8 @@ export const EMPTY_JOB: JobFormValues = {
   salaryMax: "",
   showSalary: false,
   closesAt: "",
+  openings: "1",
+  publishAt: "",
   questions: [],
   criteria: [],
 };
@@ -79,11 +83,13 @@ export function JobForm({
   initial,
   departments,
   templates,
+  timeZone,
   hasApplications = false,
 }: {
   initial: JobFormValues;
   departments: { id: string; name: string }[];
   templates: { id: string; name: string; stages: string[] }[];
+  timeZone: string;
   hasApplications?: boolean;
 }) {
   const t = useTranslations("Jobs");
@@ -179,6 +185,8 @@ export function JobForm({
           <Field label={t("minExperience")} name="minExperience" type="number" min={0} max={50} defaultValue={initial.minExperience} />
           <Field label={t("salaryMin")} name="salaryMin" type="number" min={0} defaultValue={initial.salaryMin} />
           <Field label={t("salaryMax")} name="salaryMax" type="number" min={0} defaultValue={initial.salaryMax} />
+          <Field label={t("openings")} name="openings" type="number" min={1} max={1000} defaultValue={initial.openings} hint={t("openingsHint")} />
+          <Field label={t("publishAt")} name="publishAt" type="datetime-local" defaultValue={initial.publishAt} hint={t("publishAtHint", { tz: timeZone })} />
           <Field label={t("closesAt")} name="closesAt" type="date" defaultValue={initial.closesAt} />
         </div>
         <label className="flex items-center gap-2 text-sm">

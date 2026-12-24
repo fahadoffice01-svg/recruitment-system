@@ -5,7 +5,8 @@ import { EMAIL_EVENTS, isCustomizable, renderEmail } from "@/lib/email-templates
 import { interviewIcs } from "@/lib/interview-ics";
 import { getTransporter, mailFrom } from "@/lib/mailer";
 import { appUrl, notifyInterview } from "@/lib/notify";
-import { EMAIL_QUEUE, REMINDER_QUEUE, RETENTION_QUEUE, getBoss, type EmailJob } from "@/lib/queue";
+import { runAutomations } from "@/lib/automation";
+import { AUTOMATION_QUEUE, EMAIL_QUEUE, REMINDER_QUEUE, RETENTION_QUEUE, getBoss, type EmailJob } from "@/lib/queue";
 import { deleteObjects } from "@/lib/storage";
 import { createResetToken } from "@/lib/password-reset";
 
@@ -122,8 +123,12 @@ export async function startWorker() {
   await boss.work(RETENTION_QUEUE, async () => {
     await applyRetention();
   });
+  await boss.work(AUTOMATION_QUEUE, async () => {
+    await runAutomations();
+  });
   const tz = process.env.APP_TIMEZONE || "Asia/Riyadh";
   await boss.schedule(REMINDER_QUEUE, "*/15 * * * *", null, { tz });
+  await boss.schedule(AUTOMATION_QUEUE, "* * * * *", null, { tz });
   await boss.schedule(RETENTION_QUEUE, "0 3 * * *", null, { tz });
   console.log("[worker] started");
 }

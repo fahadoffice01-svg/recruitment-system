@@ -7,6 +7,9 @@ import type { Prisma } from "@/generated/prisma/client";
 export const JOBS_TAG = "jobs";
 export const DEPARTMENTS_TAG = "departments";
 
+// الأتمتة تنشر وتغلق من خارج الطلبات فلا تستطيع تحديث الوسم، لذلك لا يتأخر التغيير أكثر من 5 دقائق
+const JOBS_CACHE = { stale: 60, revalidate: 60, expire: 300 };
+
 export type CareersFilters = {
   q?: string;
   department?: string;
@@ -16,11 +19,9 @@ export type CareersFilters = {
 
 /** شرط الوظيفة المنشورة التي لم ينتهِ موعد التقديم عليها */
 function openJobsWhere(): Prisma.JobWhereInput {
-  const startOfToday = new Date();
-  startOfToday.setUTCHours(0, 0, 0, 0);
   return {
     status: "PUBLISHED",
-    OR: [{ closesAt: null }, { closesAt: { gte: startOfToday } }],
+    OR: [{ closesAt: null }, { closesAt: { gte: new Date() } }],
   };
 }
 
@@ -43,7 +44,7 @@ const publicJobSelect = {
 export async function listOpenJobs(filters: CareersFilters) {
   "use cache";
   cacheTag(JOBS_TAG);
-  cacheLife("hours");
+  cacheLife(JOBS_CACHE);
 
   const q = filters.q?.trim();
   return db.job.findMany({
@@ -72,7 +73,7 @@ export async function listOpenJobs(filters: CareersFilters) {
 export async function getOpenJob(slug: string) {
   "use cache";
   cacheTag(JOBS_TAG);
-  cacheLife("hours");
+  cacheLife(JOBS_CACHE);
 
   return db.job.findFirst({
     where: { AND: [openJobsWhere(), { slug }] },
@@ -104,6 +105,17 @@ export async function listDepartments() {
     orderBy: { nameEn: "asc" },
     select: { id: true, nameAr: true, nameEn: true },
   });
+}
+
+/** المرشحون الذين ينتظرون ردًا عند إنهاء الوظيفة، عدا من يُجهَّز له عرض أو أُرسل إليه */
+export const remainingWhere = {
+  status: "ACTIVE",
+  OR: [{ offer: null }, { offer: { status: "DECLINED" } }],
+} satisfies Prisma.ApplicationWhereInput;
+
+/** انتهى التعيين: أُغلقت الوظيفة وبلغ المعيّنون عدد الشواغر، أو عُيّن مرشح واحد على الأقل إن لم يُحدد العدد */
+export function isHiringDone(job: { status: string; openings: number | null }, hired: number) {
+  return job.status === "CLOSED" && hired >= (job.openings ?? 1);
 }
 
 // ───────── أدوات ─────────

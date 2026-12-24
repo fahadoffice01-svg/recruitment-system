@@ -1,0 +1,92 @@
+import { getFormatter, getTranslations } from "next-intl/server";
+import { locale as rootLocale } from "next/root-params";
+import { connection } from "next/server";
+import { setAutomationPausedAction } from "@/actions/automation";
+import { findMatches, isAutomationPaused, loadRules } from "@/lib/automation";
+import { AUTOMATION_RULES, RULE_KEYS } from "@/lib/automation-rules";
+import { db } from "@/lib/db";
+import { requireRole } from "@/lib/dal";
+import { JOB_APPROVERS } from "@/lib/roles";
+import { Link } from "@/i18n/navigation";
+import { buttonClass, secondaryButtonClass } from "@/components/ui";
+import { Section } from "@/components/ui-extra";
+import { RuleForm, RunNowForm } from "@/components/settings/automation-forms";
+
+/** الأتمتة: القواعد وأوضاعها، والإيقاف العام، وسجل ما نُفّذ */
+export default async function AutomationPage() {
+  const locale = await rootLocale();
+  await requireRole(locale, JOB_APPROVERS);
+  await connection();
+  const [t, format, paused, rules, runs] = await Promise.all([
+    getTranslations("Automation"),
+    getFormatter(),
+    isAutomationPaused(),
+    loadRules(),
+    db.automationRun.findMany({
+      orderBy: { createdAt: "desc" },
+      take: 30,
+      include: { job: { select: { titleAr: true, titleEn: true } }, decidedBy: { select: { name: true, email: true } } },
+    }),
+  ]);
+  const matching = await Promise.all(RULE_KEYS.map(async (key) => (await findMatches(key, rules[key].params)).length));
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-6 px-6 py-12">
+      <div className="space-y-2">
+        <h1 className="text-3xl font-bold">{t("title")}</h1>
+        <p className="text-sm text-slate-600 dark:text-slate-400">{t("intro")}</p>
+      </div>
+
+      <div className={`flex flex-wrap items-center justify-between gap-3 rounded-xl border p-5 ${paused ? "border-amber-400 bg-amber-50 dark:border-amber-800 dark:bg-amber-950" : "border-slate-200 dark:border-slate-800"}`}>
+        <p className="font-medium">{t(paused ? "pausedNow" : "runningNow")}</p>
+        <div className="flex flex-wrap items-center gap-3">
+          {paused ? null : <RunNowForm locale={locale} />}
+          <form action={setAutomationPausedAction}>
+            <input type="hidden" name="locale" value={locale} />
+            <input type="hidden" name="paused" value={paused ? "false" : "true"} />
+            <button type="submit" className={paused ? buttonClass : secondaryButtonClass}>{t(paused ? "resume" : "pause")}</button>
+          </form>
+        </div>
+      </div>
+
+      {RULE_KEYS.map((key, i) => (
+        <Section key={key} title={t(`rules.${key}.title`)}>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            {t(`rules.${key}.description`)} {t("matchingNow", { count: matching[i] })}
+          </p>
+          <RuleForm
+            locale={locale}
+            ruleKey={key}
+            modes={[...AUTOMATION_RULES[key].modes]}
+            mode={rules[key].mode}
+            params={Object.entries(AUTOMATION_RULES[key].params).map(([name, p]) => ({ name, value: rules[key].params[name], min: p.min, max: p.max }))}
+          />
+        </Section>
+      ))}
+
+      <Section title={t("log")}>
+        {runs.length === 0 ? (
+          <p className="text-sm text-slate-500">{t("logEmpty")}</p>
+        ) : (
+          <ul className="divide-y divide-slate-200 text-sm dark:divide-slate-800">
+            {runs.map((run) => (
+              <li key={run.id} data-run={run.ruleKey} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
+                <span>
+                  <Link href={`/dashboard/jobs/${run.jobId}`} className="font-medium hover:underline">{locale === "ar" ? run.job.titleAr : run.job.titleEn}</Link>
+                  {" · "}
+                  {t(`rules.${run.ruleKey}.title`)}
+                </span>
+                <span className="text-xs text-slate-500">
+                  {t(`status.${run.status}`)}
+                  {run.decidedBy ? ` · ${run.decidedBy.name ?? run.decidedBy.email}` : ""}
+                  {" · "}
+                  {format.dateTime(run.finishedAt ?? run.runAt, { dateStyle: "medium", timeStyle: "short" })}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </Section>
+    </div>
+  );
+}

@@ -36,8 +36,11 @@ export async function createPublishedJob(admin: Page, id: string) {
   return { jobId, slug: await approveJob(admin) };
 }
 
-export async function createDraftJob(admin: Page, id: string) {
+export async function createDraftJob(admin: Page, id: string, plan: { openings?: string; publishAt?: string } = {}) {
   await admin.goto("/ar/dashboard/jobs/new");
+  // بلا عدد شواغر حتى لا تُغلق الأتمتة الوظيفة بعد أول تعيين في الاختبارات الأخرى
+  await admin.fill("input[name=openings]", plan.openings ?? "");
+  if (plan.publishAt) await admin.fill("input[name=publishAt]", plan.publishAt);
   await admin.fill("input[name=titleAr]", `مهندس DevOps ${id}`);
   await admin.fill("input[name=titleEn]", `DevOps Engineer ${id}`);
   await admin.fill("input[name=location]", "جدة");

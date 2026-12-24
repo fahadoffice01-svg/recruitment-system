@@ -87,7 +87,8 @@
       "interviews": "Interviews",
       "reports": "Reports",
       "emails": "Email templates",
-      "stages": "Pipelines"
+      "stages": "Pipelines",
+      "automation": "Automation"
     },
     "welcome": "Welcome, {name}",
     "roleLabel": "Your role: {role}",
@@ -122,6 +123,14 @@
       "upcoming": {
         "title": "Interviews in the next 48 hours",
         "hint": "Review the resume beforehand"
+      },
+      "automation": {
+        "title": "Pending automations",
+        "hint": "Run them now or stop them before they're due"
+      },
+      "wrapUp": {
+        "title": "Jobs ready to wrap up",
+        "hint": "Closed after hiring, with candidates still awaiting an answer"
       }
     }
   },
@@ -198,7 +207,8 @@
       "DRAFT": "Draft",
       "PENDING_APPROVAL": "Pending approval",
       "PUBLISHED": "Published",
-      "CLOSED": "Closed"
+      "CLOSED": "Closed",
+      "SCHEDULED": "Scheduled"
     },
     "EmploymentType": {
       "FULL_TIME": "Full-time",
@@ -319,7 +329,8 @@
       "notFound": "Job not found.",
       "criterionDuplicate": "Two criteria have the same name.",
       "templateMissing": "The selected pipeline no longer exists. Reload the page and choose another.",
-      "stagesLocked": "An application has arrived, so the stages can't be changed. Choose to keep the current stages, then save."
+      "stagesLocked": "An application has arrived, so the stages can't be changed. Choose to keep the current stages, then save.",
+      "publishAfterClose": "The publish date is after the closing date."
     },
     "pipeline": "Candidate pipeline",
     "sectionCriteria": "Interview scorecard",
@@ -332,7 +343,25 @@
     "noCriteria": "No criteria. Interviewers give an overall rating only.",
     "stageTemplate": "Hiring pipeline",
     "keepStages": "Keep the current stages",
-    "stagesLocked": "Pipeline stages are locked because this job has applications."
+    "stagesLocked": "Pipeline stages are locked because this job has applications.",
+    "openings": "Openings",
+    "openingsHint": "Leave empty if not set. Applications can close automatically once filled.",
+    "publishAt": "Publish date",
+    "publishAtHint": "{tz} time. Leave empty to publish on approval.",
+    "approveScheduled": "Approve and schedule",
+    "publishNow": "Publish now",
+    "scheduledFor": "Will be published automatically on {date}.",
+    "willPublishAt": "Requested publish date once approved: {date}.",
+    "hiredOf": "{hired} of {openings} hired",
+    "automationTitle": "Pending automation",
+    "automationSuggested": "The rule \"{rule}\" applies to this job and awaits a manager's decision.",
+    "automationScheduled": "The rule \"{rule}\" applies to this job and will run on {date}.",
+    "automationExecute": "Run now",
+    "automationDismiss": "Stop this one",
+    "wrapUpTitle": "Wrap up",
+    "wrapUp": "Applications closed after hiring. Candidates awaiting an answer: {count}, not counting anyone with an offer.",
+    "wrapUpAction": "Send regrets to the remaining candidates",
+    "wrapUpConfirm": "The remaining candidates ({count}) will be rejected and each will get a regret email. Continue?"
   },
   "Departments": {
     "title": "Departments",
@@ -674,7 +703,9 @@
       "offer_responded": "Offer response",
       "interview_rescheduled": "Interview updated",
       "job_approval_requested": "Job awaiting approval",
-      "offer_approval_requested": "Offer awaiting approval"
+      "offer_approval_requested": "Offer awaiting approval",
+      "job_auto_closed": "Job closed automatically",
+      "job_low_applications": "Few applications before closing"
     },
     "audience": {
       "candidate": "To the candidate",
@@ -758,5 +789,59 @@
     "directSource": "Careers page (direct)",
     "sourceHint": "Add ?source=linkedin, for example, to a job link when you share it to track where applicants come from.",
     "empty": "No data in this period."
+  },
+  "Automation": {
+    "title": "Automation",
+    "intro": "The system checks these rules every minute and logs each action. No rule rejects a candidate or sends an offer without a human decision.",
+    "runningNow": "Automation is on",
+    "pausedNow": "Automation is paused, including scheduled publishing",
+    "pause": "Pause all",
+    "resume": "Resume",
+    "runNow": "Check now",
+    "ranNow": "Checked. Actions run: {count}",
+    "matchingNow": "Jobs matching now: {count}.",
+    "mode": "How it runs",
+    "save": "Save rule",
+    "saved": "Saved.",
+    "log": "Recent actions",
+    "logEmpty": "No actions yet.",
+    "modes": {
+      "OFF": "Off",
+      "SUGGEST": "Suggest and wait",
+      "DELAYED": "Automatic after a delay",
+      "AUTO": "Automatic"
+    },
+    "params": {
+      "delayHours": "Delay in hours",
+      "days": "Days before closing",
+      "minApplications": "When applications are below"
+    },
+    "status": {
+      "SUGGESTED": "Awaiting a decision",
+      "SCHEDULED": "Scheduled",
+      "DONE": "Done",
+      "DISMISSED": "Stopped"
+    },
+    "errors": {
+      "invalid": "Check the values entered.",
+      "paused": "Automation is paused."
+    },
+    "rules": {
+      "job_publish": {
+        "title": "Publish on schedule"
+      },
+      "job_expired": {
+        "title": "Close jobs past their date",
+        "description": "Closes a published job after its closing date and tells the hiring team."
+      },
+      "job_filled": {
+        "title": "Close jobs once filled",
+        "description": "Stops applications when hires reach the number of openings. Staff then send regrets to the rest in one click."
+      },
+      "job_low_applications": {
+        "title": "Alert on few applications",
+        "description": "Emails the hiring team before a job with few applications closes."
+      }
+    }
   }
 }

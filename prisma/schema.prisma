@@ -48,6 +48,7 @@ model User {
   feedbacks        InterviewFeedback[]
   notes            Note[]
   activities       ActivityLog[]
+  automationRuns   AutomationRun[]
 }
 
 model Account {
@@ -93,6 +94,8 @@ model VerificationToken {
 enum JobStatus {
   DRAFT
   PENDING_APPROVAL
+  // معتمدة وتنتظر موعد نشرها
+  SCHEDULED
   PUBLISHED
   CLOSED
 }
@@ -138,7 +141,11 @@ model Job {
   showSalary     Boolean        @default(false)
   status         JobStatus      @default(DRAFT)
   publishedAt    DateTime?
+  // موعد النشر المطلوب بعد الاعتماد، وفارغ يعني النشر فورًا
+  publishAt      DateTime?
   closesAt       DateTime?
+  // عدد الشواغر، وفارغ يعني غير محدد فلا يُغلق التقديم بعدد التعيينات
+  openings       Int?
   createdAt      DateTime       @default(now())
   updatedAt      DateTime       @updatedAt
 
@@ -150,6 +157,7 @@ model Job {
   stages       PipelineStage[]
   questions    ScreeningQuestion[]
   criteria     JobCriterion[]
+  automations  AutomationRun[]
   applications Application[]
 
   @@index([status, publishedAt])
@@ -485,6 +493,59 @@ model ActivityLog {
 
   @@index([entityType, entityId])
   @@index([createdAt])
+}
+
+// ───────────── الأتمتة ─────────────
+
+enum AutomationMode {
+  OFF
+  // يجهّز الإجراء وينتظر ضغطة موظف
+  SUGGEST
+  // ينفذ بعد مهلة يمكن إيقافه خلالها
+  DELAYED
+  AUTO
+}
+
+// ما عدّلته الشركة من إعدادات القواعد الجاهزة. القاعدة بلا صف هنا تعمل بإعداداتها الافتراضية
+model AutomationRule {
+  key       String         @id
+  mode      AutomationMode
+  params    Json
+  updatedAt DateTime       @updatedAt
+}
+
+// صف واحد (id = 1): الإيقاف العام
+model AutomationControl {
+  id        Int      @id @default(1)
+  paused    Boolean  @default(false)
+  updatedAt DateTime @updatedAt
+}
+
+enum AutomationRunStatus {
+  SUGGESTED
+  SCHEDULED
+  DONE
+  DISMISSED
+}
+
+model AutomationRun {
+  id          String              @id @default(cuid())
+  ruleKey     String
+  jobId       String
+  // يمنع تكرار الإجراء نفسه للسبب نفسه
+  dedupeKey   String              @unique
+  status      AutomationRunStatus
+  runAt       DateTime
+  finishedAt  DateTime?
+  // الموظف الذي نفّذ أو أوقف، وفارغ عند التنفيذ التلقائي
+  decidedById String?
+  createdAt   DateTime            @default(now())
+
+  job       Job   @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  decidedBy User? @relation(fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@index([status, runAt])
+  @@index([jobId])
 }
 
 model EmailTemplate {
