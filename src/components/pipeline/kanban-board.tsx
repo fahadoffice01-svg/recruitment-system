@@ -10,6 +10,8 @@ export type KanbanCard = {
   stageId: string;
   name: string;
   hired: boolean;
+  /** سبب منع التعيين اليدوي، أو null لمدير التوظيف بعد إرسال عرض معتمد */
+  hireBlock: "hireNeedsManager" | "hireNeedsOffer" | null;
   rating: number | null;
   submittedAt: string;
   tags: string[];
@@ -41,6 +43,9 @@ export function KanbanBoard({ locale, stages, cards }: { locale: string; stages:
     const card = optimistic.find((c) => c.id === id);
     if (!card || card.hired || card.stageId === stageId) return;
     setError(null);
+    const toHired = stages.find((s) => s.id === stageId)?.kind === "HIRED";
+    if (toHired && card.hireBlock) return setError(t(`errors.${card.hireBlock}`));
+    if (toHired && !window.confirm(t("hireConfirm", { name: card.name }))) return;
     startTransition(async () => {
       moveOptimistic({ id, stageId });
       const fd = new FormData();
@@ -129,7 +134,7 @@ export function KanbanBoard({ locale, stages, cards }: { locale: string; stages:
                           className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-1 py-0.5 dark:border-slate-700 dark:bg-slate-900"
                         >
                           {stages.map((s) => (
-                            <option key={s.id} value={s.id}>{s.name}</option>
+                            <option key={s.id} value={s.id} disabled={s.kind === "HIRED" && !!card.hireBlock}>{s.name}</option>
                           ))}
                         </select>
                       </label>

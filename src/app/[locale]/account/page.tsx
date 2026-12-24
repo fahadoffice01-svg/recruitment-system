@@ -36,7 +36,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
         interviews: {
           where: { scheduledAt: { gt: now }, status: { in: ["SCHEDULED", "CONFIRMED", "RESCHEDULE_REQUESTED"] } },
           orderBy: { scheduledAt: "asc" },
-          select: { id: true, type: true, scheduledAt: true, durationMinutes: true, location: true, meetingUrl: true, status: true },
+          select: { id: true, type: true, scheduledAt: true, durationMinutes: true, location: true, meetingUrl: true, status: true, updatedAt: true },
         },
         // المتقدم يرى العرض بعد اعتماده وإرساله فقط
         offer: { where: { status: { in: ["SENT", "ACCEPTED", "DECLINED"] } } },
@@ -112,7 +112,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
                         {iv.meetingUrl ? <> · <a href={iv.meetingUrl} className="underline" rel="noreferrer noopener" target="_blank">{t("meetingLink")}</a></> : null}
                       </p>
                       <p className="text-slate-600 dark:text-slate-400">{tEnums(`InterviewStatus.${iv.status}`)}</p>
-                      <InterviewActions locale={locale} interviewId={iv.id} confirmed={iv.status === "CONFIRMED"} />
+                      <InterviewActions locale={locale} interviewId={iv.id} version={iv.updatedAt.toISOString()} confirmed={iv.status === "CONFIRMED"} />
                     </div>
                   ))
                 : null}

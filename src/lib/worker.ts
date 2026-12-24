@@ -16,6 +16,11 @@ export async function sendEmailJob(job: EmailJob) {
   const user = await db.user.findUnique({ where: { id: job.userId }, select: { email: true, name: true, locale: true, isActive: true } });
   // المستخدم حُذف أو عُطّل بعد إضافة الرسالة
   if (!user || !user.isActive) return;
+  // أُعيد إسناده بعد إزالته: رسالة الإلغاء لم تعد صحيحة
+  if (job.removed && job.interviewId) {
+    const back = await db.interviewerOnInterview.findUnique({ where: { interviewId_userId: { interviewId: job.interviewId, userId: job.userId } } });
+    if (back) return;
+  }
   const locale = user.locale;
   const defaults = EMAIL_EVENTS[job.event];
   const custom = isCustomizable(job.event) ? await db.emailTemplate.findUnique({ where: { event: job.event } }) : null;
@@ -33,7 +38,7 @@ export async function sendEmailJob(job: EmailJob) {
 
   const attachments = [];
   if (job.interviewId) {
-    const result = await interviewIcs(job.interviewId, !(await isStaff(job.userId)));
+    const result = await interviewIcs(job.interviewId, !(await isStaff(job.userId)), job.removed);
     if (result) {
       attachments.push({
         filename: "interview.ics",
@@ -107,7 +112,8 @@ export async function applyRetention(now = new Date()) {
 export async function startWorker() {
   const boss = await getBoss();
   // رسالة واحدة لكل مهمة، حتى لا تتكرر رسائل ناجحة عند إعادة محاولة رسالة فاشلة
-  await boss.work<EmailJob>(EMAIL_QUEUE, async ([job]) => {
+  // خمسة عمال معًا: رفض 50 مرشحًا دفعة واحدة لا يؤخر بقية الرسائل دقائق
+  await boss.work<EmailJob>(EMAIL_QUEUE, { localConcurrency: 5, pollingIntervalSeconds: 1 }, async ([job]) => {
     await sendEmailJob(job.data);
   });
   await boss.work(REMINDER_QUEUE, async () => {

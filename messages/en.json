@@ -182,7 +182,8 @@
     "declineOffer": "Decline offer",
     "errors": {
       "interviewUnavailable": "This interview can't be changed.",
-      "rescheduleNote": "Write the reason in 3 to 500 characters."
+      "rescheduleNote": "Write the reason in 3 to 500 characters.",
+      "interviewChanged": "The interview details changed. Review the updated details and try again."
     }
   },
   "Enums": {
@@ -433,7 +434,12 @@
       "bulkEmpty": "Select at least one candidate.",
       "bulkTooMany": "You can select up to 50 candidates at a time.",
       "bulkOperation": "Choose a valid action.",
-      "tagRequired": "Enter a tag."
+      "tagRequired": "Enter a tag.",
+      "hireNeedsManager": "A hire happens when the candidate accepts the offer, or an HR manager records it.",
+      "hireNeedsOffer": "You can't hire before an offer has been approved and sent.",
+      "interviewClosed": "This interview can no longer be edited.",
+      "interviewConflict": "The interview changed while you were editing. Refresh and try again.",
+      "offerChanged": "The offer changed after you opened it. Review the updated terms, then send it."
     },
     "notePlaceholder": "Internal note, not visible to the candidate",
     "addNote": "Add note",
@@ -539,7 +545,8 @@
         "noShow": "marked no show",
         "feedback": "submitted feedback",
         "confirmed": "confirmed the interview",
-        "reschedule_requested": "asked to reschedule"
+        "reschedule_requested": "asked to reschedule",
+        "rescheduled": "updated the interview"
       },
       "offer": {
         "saved": "prepared the offer",
@@ -595,7 +602,11 @@
       "new": "New, not reviewed",
       "offers": "Offers to send"
     },
-    "needsMyFeedback": "Needs my feedback"
+    "needsMyFeedback": "Needs my feedback",
+    "editInterview": "Edit interview",
+    "saveInterview": "Save changes",
+    "interviewSaved": "Changes saved.",
+    "hireConfirm": "Hire {name}? The sent offer will be recorded as accepted outside the system."
   },
   "Settings": {
     "emailsTitle": "Email templates",
@@ -609,12 +620,16 @@
       "interview_reminder": "Interview reminder",
       "interview_reschedule_requested": "Reschedule request",
       "offer_sent": "Job offer sent",
-      "offer_responded": "Offer response"
+      "offer_responded": "Offer response",
+      "interview_rescheduled": "Interview updated",
+      "job_approval_requested": "Job awaiting approval",
+      "offer_approval_requested": "Offer awaiting approval"
     },
     "audience": {
       "candidate": "To the candidate",
       "staff": "To the hiring team",
-      "both": "To the candidate and interviewers"
+      "both": "To the candidate and interviewers",
+      "approver": "To HR managers"
     },
     "customized": "Customized",
     "variables": "Variables",

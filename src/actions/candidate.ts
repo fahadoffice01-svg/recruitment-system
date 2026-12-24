@@ -12,6 +12,7 @@ import { saveResume } from "@/lib/resume";
 import { cleanSource } from "@/lib/source";
 import { answerPasses, isValidAnswer } from "@/lib/screening";
 import { deleteObjects } from "@/lib/storage";
+import { inTransaction } from "@/lib/transaction";
 import { redirect } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
 
@@ -239,13 +240,28 @@ async function ownUpcomingInterview(profileId: string, interviewId: string) {
   });
 }
 
-export async function confirmInterviewAction(formData: FormData) {
+/** يكتب رد المتقدم فقط إن لم تتغير المقابلة منذ عرضها له، فلا يؤكد موعدًا لم يره */
+async function answerInterview(id: string, formData: FormData, data: { status: "CONFIRMED" | "RESCHEDULE_REQUESTED"; candidateNote: string | null }) {
+  const seen = new Date(String(formData.get("version") ?? ""));
+  if (Number.isNaN(seen.getTime())) return false;
+  const { count } = await db.interview.updateMany({
+    where: { id, updatedAt: seen, status: { in: ["SCHEDULED", "CONFIRMED", "RESCHEDULE_REQUESTED"] } },
+    data,
+  });
+  revalidatePath("/[locale]", "layout");
+  return count === 1;
+}
+
+export async function confirmInterviewAction(
+  _prev: CandidateFormState,
+  formData: FormData,
+): Promise<CandidateFormState> {
   const { user, profile } = await requireCandidate(localeFrom(formData));
   const interview = await ownUpcomingInterview(profile.id, String(formData.get("interviewId") ?? ""));
-  if (!interview) return;
-  await db.interview.update({ where: { id: interview.id }, data: { status: "CONFIRMED", candidateNote: null } });
+  if (!interview) return { error: "interviewUnavailable" };
+  if (!(await answerInterview(interview.id, formData, { status: "CONFIRMED", candidateNote: null }))) return { error: "interviewChanged" };
   await logActivity({ actorId: user.id, action: "interview.confirmed", entityType: "Interview", entityId: interview.id });
-  revalidatePath("/[locale]", "layout");
+  return { ok: true };
 }
 
 export async function requestRescheduleAction(
@@ -257,10 +273,9 @@ export async function requestRescheduleAction(
   if (!interview) return { error: "interviewUnavailable" };
   const note = String(formData.get("note") ?? "").trim();
   if (note.length < 3 || note.length > 500) return { error: "rescheduleNote" };
-  await db.interview.update({ where: { id: interview.id }, data: { status: "RESCHEDULE_REQUESTED", candidateNote: note } });
+  if (!(await answerInterview(interview.id, formData, { status: "RESCHEDULE_REQUESTED", candidateNote: note }))) return { error: "interviewChanged" };
   await logActivity({ actorId: user.id, action: "interview.reschedule_requested", entityType: "Interview", entityId: interview.id });
   await notifyRescheduleRequested(interview.id);
-  revalidatePath("/[locale]", "layout");
   return { ok: true };
 }
 
@@ -281,15 +296,19 @@ export async function respondOfferAction(formData: FormData) {
       orderBy: { order: "asc" },
       select: { id: true },
     });
-    await db.$transaction([
-      db.offer.update({ where: { id: offer.id }, data: { status: "ACCEPTED", respondedAt: new Date() } }),
-      db.application.update({
-        where: { id: offer.application.id },
+    const accepted = await inTransaction(async (tx) => {
+      const active = await tx.application.updateMany({
+        where: { id: offer.application.id, status: "ACTIVE" },
         data: { status: "HIRED", ...(hired ? { stageId: hired.id, stageEnteredAt: new Date() } : {}) },
-      }),
-    ]);
+      });
+      const claimed = await tx.offer.updateMany({ where: { id: offer.id, status: "SENT" }, data: { status: "ACCEPTED", respondedAt: new Date() } });
+      return active.count === 1 && claimed.count === 1;
+    });
+    if (!accepted) return;
   } else {
-    await db.offer.update({ where: { id: offer.id }, data: { status: "DECLINED", respondedAt: new Date() } });
+    // قد يكون المدير سجّل القبول في اللحظة نفسها
+    const declined = await db.offer.updateMany({ where: { id: offer.id, status: "SENT" }, data: { status: "DECLINED", respondedAt: new Date() } });
+    if (declined.count !== 1) return;
   }
   await logActivity({
     actorId: user.id,
