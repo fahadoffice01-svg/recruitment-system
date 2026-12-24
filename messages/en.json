@@ -86,7 +86,8 @@
       "candidates": "Candidates",
       "interviews": "Interviews",
       "reports": "Reports",
-      "emails": "Email templates"
+      "emails": "Email templates",
+      "stages": "Pipelines"
     },
     "welcome": "Welcome, {name}",
     "roleLabel": "Your role: {role}",
@@ -184,6 +185,12 @@
       "interviewUnavailable": "This interview can't be changed.",
       "rescheduleNote": "Write the reason in 3 to 500 characters.",
       "interviewChanged": "The interview details changed. Review the updated details and try again."
+    },
+    "stageKind": {
+      "SCREENING": "Application review",
+      "INTERVIEW": "Interviews",
+      "OFFER": "Final review",
+      "HIRED": "Hired"
     }
   },
   "Enums": {
@@ -310,7 +317,9 @@
       "choiceNeedsOptions": "A choice question needs at least two options.",
       "knockoutNeedsAnswer": "A knockout question needs a required answer.",
       "notFound": "Job not found.",
-      "criterionDuplicate": "Two criteria have the same name."
+      "criterionDuplicate": "Two criteria have the same name.",
+      "templateMissing": "The selected pipeline no longer exists. Reload the page and choose another.",
+      "stagesLocked": "An application has arrived, so the stages can't be changed. Choose to keep the current stages, then save."
     },
     "pipeline": "Candidate pipeline",
     "sectionCriteria": "Interview scorecard",
@@ -320,7 +329,10 @@
     "addCriterion": "Add criterion",
     "removeCriterion": "Remove criterion",
     "suggestCriteria": "Use suggested criteria",
-    "noCriteria": "No criteria. Interviewers give an overall rating only."
+    "noCriteria": "No criteria. Interviewers give an overall rating only.",
+    "stageTemplate": "Hiring pipeline",
+    "keepStages": "Keep the current stages",
+    "stagesLocked": "Pipeline stages are locked because this job has applications."
   },
   "Departments": {
     "title": "Departments",
@@ -415,7 +427,8 @@
       "answerRequired": "Answer every job question with a valid answer.",
       "resumeMissing": "Choose a resume or upload a file.",
       "resumeTooLarge": "The file is larger than 5 MB.",
-      "resumeType": "The file must be PDF or DOCX."
+      "resumeType": "The file must be PDF or DOCX.",
+      "jobChanged": "The job changed while you were applying. Reload the page and submit again."
     }
   },
   "Pipeline": {
@@ -680,8 +693,36 @@
     "bodyEn": "Body (English)",
     "errors": {
       "invalidEvent": "Unknown template.",
-      "templateInvalid": "Subject needs 3+ characters and body 10+ characters."
-    }
+      "templateInvalid": "Subject needs 3+ characters and body 10+ characters.",
+      "stageTemplateInvalid": "Check the pipeline name and stage names.",
+      "stageOrder": "A pipeline starts with a review stage and ends with offer, then hired.",
+      "stageDuplicate": "Two stages have the same name.",
+      "stageTemplateChanged": "A colleague changed or deleted this pipeline. Reload the page and try again."
+    },
+    "stagesTitle": "Hiring pipelines",
+    "stagesIntro": "Prepare a pipeline for each type of job, then choose it when you create one. Changes here don't affect existing jobs. Stage names are internal; applicants don't see them.",
+    "defaultTemplate": "Default",
+    "makeDefault": "Make default",
+    "deleteTemplate": "Delete pipeline",
+    "newTemplate": "New pipeline",
+    "createTemplate": "Create pipeline",
+    "templateNameAr": "Pipeline name in Arabic",
+    "templateNameEn": "Pipeline name in English",
+    "stageAr": "Stage in Arabic",
+    "stageEn": "Stage in English",
+    "stageKind": "Stage type",
+    "fixedStage": "{kind} (fixed position)",
+    "addStage": "Add stage",
+    "moveUp": "Move {name} up",
+    "moveDown": "Move {name} down",
+    "removeStage": "Remove stage {name}",
+    "kinds": {
+      "SCREENING": "Review",
+      "INTERVIEW": "Interview",
+      "OFFER": "Offer",
+      "HIRED": "Hired"
+    },
+    "deleteConfirm": "Delete {name}? This can't be undone. Existing jobs are not affected."
   },
   "Reports": {
     "title": "Reports",

@@ -44,6 +44,16 @@ export async function getJobForEdit(id: string) {
   return { values, applicationCount: job._count.applications };
 }
 
+/** قوالب المراحل لنموذج الوظيفة، والافتراضي أولًا */
+export async function stageTemplateOptions(locale: string) {
+  const rows = await db.stageTemplate.findMany({
+    orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
+    include: { stages: { orderBy: { order: "asc" } } },
+  });
+  const name = (r: { nameAr: string; nameEn: string }) => (locale === "ar" ? r.nameAr : r.nameEn);
+  return rows.map((r) => ({ id: r.id, name: name(r), stages: r.stages.map(name) }));
+}
+
 export async function departmentOptions(locale: string) {
   const rows = await db.department.findMany({ orderBy: { nameEn: "asc" } });
   return rows.map((d) => ({ id: d.id, name: locale === "ar" ? d.nameAr : d.nameEn }));

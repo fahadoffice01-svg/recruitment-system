@@ -32,7 +32,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
       orderBy: { submittedAt: "desc" },
       include: {
         job: { select: { titleAr: true, titleEn: true, slug: true } },
-        stage: { select: { nameAr: true, nameEn: true } },
+        stage: { select: { kind: true } },
         interviews: {
           where: { scheduledAt: { gt: now }, status: { in: ["SCHEDULED", "CONFIRMED", "RESCHEDULE_REQUESTED"] } },
           orderBy: { scheduledAt: "asc" },
@@ -79,7 +79,8 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
                   </p>
                   {a.status === "ACTIVE" && a.stage ? (
                     <p className="text-sm text-slate-600 dark:text-slate-400">
-                      {t("stage", { stage: ar ? a.stage.nameAr : a.stage.nameEn })}
+                      {/* أسماء المراحل داخلية، فيرى المتقدم وصفًا عامًا لها */}
+                      {t("stage", { stage: t(`stageKind.${a.stage.kind}`) })}
                     </p>
                   ) : null}
                   {a.rejectionReason === "knockout" ? (

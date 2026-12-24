@@ -78,17 +78,21 @@ const QUESTION_TYPES: QuestionType[] = ["YES_NO", "NUMBER", "SHORT_TEXT", "SINGL
 export function JobForm({
   initial,
   departments,
-  questionsLocked = false,
+  templates,
+  hasApplications = false,
 }: {
   initial: JobFormValues;
   departments: { id: string; name: string }[];
-  questionsLocked?: boolean;
+  templates: { id: string; name: string; stages: string[] }[];
+  hasApplications?: boolean;
 }) {
   const t = useTranslations("Jobs");
   const tEnums = useTranslations("Enums");
   const locale = useLocale();
   const [state, action, pending] = useActionState(saveJobAction, undefined);
   const [questions, setQuestions] = useState<QuestionDraft[]>(initial.questions);
+  const [templateId, setTemplateId] = useState(initial.id ? "" : (templates[0]?.id ?? ""));
+  const template = templates.find((x) => x.id === templateId);
   const [criteria, setCriteria] = useState<CriterionDraft[]>(initial.criteria);
   // نص الخيارات كما يكتبه المستخدم، ويُحوَّل إلى قائمة عند الإرسال
   const [optionsText, setOptionsText] = useState<string[]>(
@@ -183,12 +187,34 @@ export function JobForm({
         </label>
       </Section>
 
+      <Section title={t("stages")}>
+        {hasApplications ? (
+          <p className="text-sm text-slate-600 dark:text-slate-400">{t("stagesLocked")}</p>
+        ) : (
+          <>
+            <Select label={t("stageTemplate")} name="stageTemplateId" value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
+              {initial.id ? <option value="">{t("keepStages")}</option> : null}
+              {templates.map((x) => (
+                <option key={x.id} value={x.id}>{x.name}</option>
+              ))}
+            </Select>
+            {template ? (
+              <ol data-stage-preview className="flex list-inside list-decimal flex-wrap gap-2 text-sm">
+                {template.stages.map((name, i) => (
+                  <li key={i} className="rounded-full bg-slate-100 px-3 py-1 dark:bg-slate-800">{name}</li>
+                ))}
+              </ol>
+            ) : null}
+          </>
+        )}
+      </Section>
+
       <Section title={t("sectionQuestions")}>
         <p className="text-sm text-slate-600 dark:text-slate-400">
-          {questionsLocked ? t("questionsLocked") : t("questionsHint")}
+          {hasApplications ? t("questionsLocked") : t("questionsHint")}
         </p>
         {questions.map((q, i) => (
-          <fieldset key={i} disabled={questionsLocked} className="space-y-3 rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+          <fieldset key={i} disabled={hasApplications} className="space-y-3 rounded-lg border border-slate-200 p-4 dark:border-slate-800">
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block space-y-1.5">
                 <span className="text-sm font-medium">{t("questionAr")}</span>
@@ -240,7 +266,7 @@ export function JobForm({
             </div>
           </fieldset>
         ))}
-        {questionsLocked ? null : (
+        {hasApplications ? null : (
           <button
             type="button"
             className={secondaryButtonClass}

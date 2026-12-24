@@ -40,7 +40,7 @@ const optionalInt = (max: number) =>
 
 const optionalText = (max: number) =>
   z.preprocess(
-    (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
+    (v) => (v === null || (typeof v === "string" && v.trim() === "") ? undefined : v),
     z.string().trim().max(max).optional(),
   );
 
@@ -69,6 +69,36 @@ export const criterionSchema = z.object({
   nameEn: z.string().trim().min(2).max(100),
 });
 
+export const MAX_STAGES = 12;
+
+const uniqueNames = (rows: { nameAr: string; nameEn: string }[]) =>
+  (["nameAr", "nameEn"] as const).every((k) => new Set(rows.map((r) => r[k].toLowerCase())).size === rows.length);
+
+/** يبدأ المسار بمرحلة مراجعة وينتهي بالعرض ثم التعيين، وما بينهما مراجعة أو مقابلة بأي ترتيب */
+export const stageTemplateSchema = z.object({
+  nameAr: z.string().trim().min(2).max(100),
+  nameEn: z.string().trim().min(2).max(100),
+  stages: z
+    .array(
+      z.object({
+        nameAr: z.string().trim().min(2).max(60),
+        nameEn: z.string().trim().min(2).max(60),
+        kind: z.enum(["SCREENING", "INTERVIEW", "OFFER", "HIRED"]),
+      }),
+    )
+    .min(3)
+    .max(MAX_STAGES)
+    .refine(
+      (s) =>
+        s[0]?.kind === "SCREENING" &&
+        s.at(-2)?.kind === "OFFER" &&
+        s.at(-1)?.kind === "HIRED" &&
+        s.slice(0, -2).every((x) => x.kind === "SCREENING" || x.kind === "INTERVIEW"),
+      { message: "stageOrder" },
+    )
+    .refine(uniqueNames, { message: "stageDuplicate" }),
+});
+
 export const jobSchema = z
   .object({
     titleAr: z.string().trim().min(2).max(150),
@@ -89,6 +119,7 @@ export const jobSchema = z
       (v) => (v === "" || v == null ? undefined : v),
       z.iso.date().optional(),
     ),
+    stageTemplateId: optionalText(50),
     questions: z.array(screeningQuestionSchema).max(15),
     criteria: z.array(criterionSchema).max(MAX_CRITERIA),
   })
@@ -98,7 +129,7 @@ export const jobSchema = z
   )
   // الملخص يجمع الدرجات بالاسم، فلا يتكرر اسم في الوظيفة نفسها
   .refine(
-    (j) => (["nameAr", "nameEn"] as const).every((k) => new Set(j.criteria.map((c) => c[k].toLowerCase())).size === j.criteria.length),
+    (j) => uniqueNames(j.criteria),
     { message: "criterionDuplicate", path: ["criteria"] },
   );
 

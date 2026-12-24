@@ -7,17 +7,6 @@ import type { Prisma } from "@/generated/prisma/client";
 export const JOBS_TAG = "jobs";
 export const DEPARTMENTS_TAG = "departments";
 
-/** مراحل المسار الافتراضية لكل وظيفة جديدة */
-export const DEFAULT_STAGES = [
-  { nameAr: "جديد", nameEn: "New", kind: "SCREENING" },
-  { nameAr: "فرز أولي", nameEn: "Screening", kind: "SCREENING" },
-  { nameAr: "مقابلة هاتفية", nameEn: "Phone interview", kind: "INTERVIEW" },
-  { nameAr: "مقابلة تقنية", nameEn: "Technical interview", kind: "INTERVIEW" },
-  { nameAr: "مقابلة نهائية", nameEn: "Final interview", kind: "INTERVIEW" },
-  { nameAr: "عرض وظيفي", nameEn: "Offer", kind: "OFFER" },
-  { nameAr: "تعيين", nameEn: "Hired", kind: "HIRED" },
-] as const;
-
 export type CareersFilters = {
   q?: string;
   department?: string;

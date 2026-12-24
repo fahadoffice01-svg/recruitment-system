@@ -19,6 +19,7 @@ export async function DashboardNav() {
   if (canApproveJobs(user.role)) {
     items.push({ href: "/dashboard/reports", label: t("reports") });
     items.push({ href: "/dashboard/departments", label: t("departments") });
+    items.push({ href: "/dashboard/settings/stages", label: t("stages") });
     items.push({ href: "/dashboard/settings/emails", label: t("emails") });
   }
   if (user.role === "ADMIN") items.push({ href: "/dashboard/users", label: t("users") });

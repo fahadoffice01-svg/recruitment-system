@@ -39,7 +39,7 @@ function refresh(applicationId: string) {
 async function activeApplication(id: string) {
   return db.application.findUnique({
     where: { id },
-    select: { id: true, jobId: true, status: true, stageId: true, stage: { select: { kind: true } } },
+    select: { id: true, jobId: true, status: true, stageId: true, stage: { select: { kind: true, order: true } } },
   });
 }
 
@@ -234,9 +234,13 @@ export async function scheduleInterviewAction(
     },
   });
 
-  // إن كان المرشح في مرحلة فرز ننقله تلقائيًا إلى أول مرحلة مقابلات
+  // إن كان المرشح في مرحلة مراجعة ننقله إلى مرحلة المقابلات التالية لها، ولا نعيده إلى مرحلة سابقة
   if (app.stage?.kind === "SCREENING" || !app.stageId) {
-    const stage = await stageOfKind(app.jobId, "INTERVIEW");
+    const stage = await db.pipelineStage.findFirst({
+      where: { jobId: app.jobId, kind: "INTERVIEW", order: { gt: app.stage?.order ?? -1 } },
+      orderBy: { order: "asc" },
+      select: { id: true },
+    });
     if (stage) await db.application.update({ where: { id: app.id }, data: { stageId: stage.id, stageEnteredAt: new Date() } });
   }
   await logActivity({ actorId: user.id, action: "interview.scheduled", entityType: "Interview", entityId: interview.id, metadata: { applicationId: app.id } });
