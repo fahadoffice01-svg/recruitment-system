@@ -6,7 +6,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { logActivity } from "@/lib/activity";
-import { isEmailEvent } from "@/lib/email-templates";
+import { isCustomizable, isEmailEvent } from "@/lib/email-templates";
 import { JOB_APPROVERS } from "@/lib/roles";
 import { routing } from "@/i18n/routing";
 
@@ -28,7 +28,7 @@ const templateSchema = z.object({
 export async function saveEmailTemplateAction(_prev: SettingsState, formData: FormData): Promise<SettingsState> {
   const user = await requireRole(localeFrom(formData), JOB_APPROVERS);
   const event = String(formData.get("event") ?? "");
-  if (!isEmailEvent(event)) return { error: "invalidEvent" };
+  if (!isEmailEvent(event) || !isCustomizable(event)) return { error: "invalidEvent" };
   const parsed = templateSchema.safeParse(Object.fromEntries(["subjectAr", "subjectEn", "bodyAr", "bodyEn"].map((k) => [k, formData.get(k) ?? ""])));
   if (!parsed.success) return { error: "templateInvalid" };
   await db.emailTemplate.upsert({ where: { event }, update: parsed.data, create: { event, ...parsed.data } });

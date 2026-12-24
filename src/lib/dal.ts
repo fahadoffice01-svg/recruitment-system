@@ -27,9 +27,11 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 
   const user = await db.user.findUnique({
     where: { id },
-    select: { id: true, name: true, email: true, role: true, isActive: true },
+    select: { id: true, name: true, email: true, role: true, isActive: true, passwordChangedAt: true },
   });
   if (!user || !user.isActive) return null;
+  // تغيير كلمة المرور ينهي كل الجلسات السابقة
+  if (user.passwordChangedAt && (session.user.loginAt ?? 0) < user.passwordChangedAt.getTime()) return null;
 
   return { id: user.id, name: user.name, email: user.email, role: user.role };
 });

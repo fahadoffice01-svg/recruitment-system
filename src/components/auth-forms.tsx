@@ -3,7 +3,7 @@
 import { useActionState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { loginAction, registerAction } from "@/actions/auth";
+import { loginAction, registerAction, requestPasswordResetAction, resetPasswordAction } from "@/actions/auth";
 import { Link } from "@/i18n/navigation";
 import { Field, FormError, buttonClass } from "./ui";
 
@@ -27,6 +27,9 @@ export function LoginForm() {
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
       <Field label={t("email")} name="email" type="email" autoComplete="email" required dir="ltr" />
       <Field label={t("password")} name="password" type="password" autoComplete="current-password" required dir="ltr" />
+      <p className="text-end text-sm">
+        <Link href="/forgot-password" className="text-slate-600 underline dark:text-slate-400">{t("forgotLink")}</Link>
+      </p>
       <button type="submit" disabled={pending || !!state?.redirectTo} className={`${buttonClass} w-full`}>
         {pending ? t("pending") : t("submitLogin")}
       </button>
@@ -78,6 +81,61 @@ export function RegisterForm() {
           {t("submitLogin")}
         </Link>
       </p>
+    </form>
+  );
+}
+
+function Success({ children }: { children: React.ReactNode }) {
+  return (
+    <p role="status" className="rounded-md bg-green-50 px-3 py-2 text-sm text-green-800 dark:bg-green-950 dark:text-green-300">
+      {children}
+    </p>
+  );
+}
+
+export function ForgotPasswordForm() {
+  const t = useTranslations("Auth");
+  const locale = useLocale();
+  const [state, action, pending] = useActionState(requestPasswordResetAction, undefined);
+  if (state?.ok) return <Success>{t("resetSent")}</Success>;
+
+  return (
+    <form action={action} className="space-y-4">
+      <input type="hidden" name="locale" value={locale} />
+      <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
+      <Field label={t("email")} name="email" type="email" autoComplete="email" required dir="ltr" />
+      <button type="submit" disabled={pending} className={`${buttonClass} w-full`}>
+        {pending ? t("pending") : t("sendResetLink")}
+      </button>
+    </form>
+  );
+}
+
+export function ResetPasswordForm() {
+  const t = useTranslations("Auth");
+  const token = useSearchParams().get("token") ?? "";
+  const [state, action, pending] = useActionState(resetPasswordAction, undefined);
+  if (state?.ok) {
+    return (
+      <div className="space-y-4">
+        <Success>{t("resetDone")}</Success>
+        <Link href="/login" className={`${buttonClass} w-full`}>{t("submitLogin")}</Link>
+      </div>
+    );
+  }
+
+  return (
+    <form action={action} className="space-y-4">
+      <input type="hidden" name="token" value={token} />
+      <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
+      <Field label={t("newPassword")} name="password" type="password" autoComplete="new-password" required minLength={10} maxLength={128} hint={t("passwordHint")} dir="ltr" />
+      <Field label={t("confirmPassword")} name="confirm" type="password" autoComplete="new-password" required minLength={10} maxLength={128} dir="ltr" />
+      <button type="submit" disabled={pending} className={`${buttonClass} w-full`}>
+        {pending ? t("pending") : t("savePassword")}
+      </button>
+      {state?.error === "resetInvalid" ? (
+        <p className="text-center text-sm"><Link href="/forgot-password" className="underline">{t("requestNewLink")}</Link></p>
+      ) : null}
     </form>
   );
 }

@@ -3,7 +3,7 @@ import { locale as rootLocale } from "next/root-params";
 import { resetEmailTemplateAction } from "@/actions/settings";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
-import { EMAIL_EVENTS, type EmailEvent } from "@/lib/email-templates";
+import { EMAIL_EVENTS, isCustomizable, type EmailEvent } from "@/lib/email-templates";
 import { JOB_APPROVERS } from "@/lib/roles";
 import { secondaryButtonClass } from "@/components/ui";
 import { TemplateForm } from "@/components/settings/template-form";
@@ -21,7 +21,7 @@ export default async function EmailTemplatesPage() {
         <h1 className="text-3xl font-bold">{t("emailsTitle")}</h1>
         <p className="text-sm text-slate-600 dark:text-slate-400">{t("emailsIntro")}</p>
       </div>
-      {(Object.keys(EMAIL_EVENTS) as EmailEvent[]).map((event) => {
+      {(Object.keys(EMAIL_EVENTS) as EmailEvent[]).filter(isCustomizable).map((event) => {
         const d = EMAIL_EVENTS[event];
         const c = byEvent.get(event);
         return (

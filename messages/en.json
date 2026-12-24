@@ -51,8 +51,24 @@
       "invalidInput": "Please check the information you entered.",
       "registrationFailed": "Could not create the account. If you already have one, sign in.",
       "emailTaken": "This email is already in use.",
-      "tooManyRegistrations": "Too many accounts were created from this device. Try again in an hour."
-    }
+      "tooManyRegistrations": "Too many accounts were created from this device. Try again in an hour.",
+      "invalidEmail": "Enter a valid email.",
+      "tooManyResets": "Too many attempts. Try again in an hour.",
+      "passwordMismatch": "The passwords don't match.",
+      "resetInvalid": "This link is invalid or has expired."
+    },
+    "forgotLink": "Forgot your password?",
+    "forgotTitle": "Reset your password",
+    "forgotSubtitle": "Enter your email and we'll send you a link to choose a new password.",
+    "sendResetLink": "Send link",
+    "resetSent": "If this email is registered, you'll receive a message within minutes. The link is valid for one hour.",
+    "resetTitle": "Choose a new password",
+    "resetSubtitle": "Saving signs you out of all previous sessions.",
+    "newPassword": "New password",
+    "confirmPassword": "Confirm password",
+    "savePassword": "Save password",
+    "resetDone": "Your password has been changed. You can sign in now.",
+    "requestNewLink": "Request a new link"
   },
   "Roles": {
     "ADMIN": "Admin",
@@ -74,8 +90,39 @@
     },
     "welcome": "Welcome, {name}",
     "roleLabel": "Your role: {role}",
-    "overviewBody": "Manage jobs, candidates, interviews and reports from the menu above.",
-    "loading": "Loading..."
+    "loading": "Loading...",
+    "allClear": "Nothing is waiting for you right now. Great work!",
+    "viewAll": "View all",
+    "queues": {
+      "feedbackDue": {
+        "title": "Interviews awaiting your feedback",
+        "hint": "Write it while the interview is still fresh"
+      },
+      "jobsToApprove": {
+        "title": "Jobs awaiting your approval",
+        "hint": "They stay unpublished until approved"
+      },
+      "offersToSend": {
+        "title": "Offers waiting to be sent",
+        "hint": "Review, then approve and send"
+      },
+      "reschedules": {
+        "title": "Reschedule requests",
+        "hint": "The candidate is waiting for a new time"
+      },
+      "stuck": {
+        "title": "Stuck candidates",
+        "hint": "In the same stage for {days} or more workdays"
+      },
+      "newApplications": {
+        "title": "New applications to review",
+        "hint": "Not rated or moved yet"
+      },
+      "upcoming": {
+        "title": "Interviews in the next 48 hours",
+        "hint": "Review the resume beforehand"
+      }
+    }
   },
   "Users": {
     "title": "User management",
@@ -382,7 +429,11 @@
       "notAssigned": "You are not assigned to this interview.",
       "feedbackInvalid": "Choose a rating and a recommendation.",
       "offerLocked": "The offer was sent and can no longer be edited.",
-      "offerInvalid": "Check the salary and start date."
+      "offerInvalid": "Check the salary and start date.",
+      "bulkEmpty": "Select at least one candidate.",
+      "bulkTooMany": "You can select up to 50 candidates at a time.",
+      "bulkOperation": "Choose a valid action.",
+      "tagRequired": "Enter a tag."
     },
     "notePlaceholder": "Internal note, not visible to the candidate",
     "addNote": "Add note",
@@ -523,7 +574,28 @@
     "interviewsTitle": "Interviews",
     "upcoming": "Upcoming",
     "past": "Past",
-    "feedbackDue": "Feedback due"
+    "feedbackDue": "Feedback due",
+    "stuckFor": "{count, plural, one {# workday} other {# workdays}} in stage",
+    "bulkSelected": "Selected: {count}",
+    "bulkOperation": "Bulk action",
+    "bulkMove": "Move to stage",
+    "bulkTag": "Add tag",
+    "bulkReject": "Reject",
+    "bulkPickJob": "Filter by a job first to see its stages",
+    "bulkApply": "Apply",
+    "bulkRejectConfirm": "Reject {count} selected and email each candidate?",
+    "bulkDone": "Applied to {count}.",
+    "bulkSkipped": "Skipped {count} where the action did not apply.",
+    "bulkSelectAll": "Select all on this page",
+    "bulkSelectOne": "Select {name}",
+    "filterQueue": "Task",
+    "allQueues": "All tasks",
+    "queues": {
+      "stuck": "Stuck in their stage",
+      "new": "New, not reviewed",
+      "offers": "Offers to send"
+    },
+    "needsMyFeedback": "Needs my feedback"
   },
   "Settings": {
     "emailsTitle": "Email templates",

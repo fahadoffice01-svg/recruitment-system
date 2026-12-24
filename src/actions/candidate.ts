@@ -285,7 +285,7 @@ export async function respondOfferAction(formData: FormData) {
       db.offer.update({ where: { id: offer.id }, data: { status: "ACCEPTED", respondedAt: new Date() } }),
       db.application.update({
         where: { id: offer.application.id },
-        data: { status: "HIRED", ...(hired ? { stageId: hired.id } : {}) },
+        data: { status: "HIRED", ...(hired ? { stageId: hired.id, stageEnteredAt: new Date() } : {}) },
       }),
     ]);
   } else {

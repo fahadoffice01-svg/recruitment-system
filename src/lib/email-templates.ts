@@ -4,6 +4,14 @@
  * المتغيرات تُكتب بالشكل {{name}} وتُستبدل بقيم مهرَّبة (escaped).
  */
 export const EMAIL_EVENTS = {
+  "auth.password_reset": {
+    audience: "user",
+    vars: ["name", "link"],
+    subjectAr: "إعادة تعيين كلمة المرور",
+    subjectEn: "Reset your password",
+    bodyAr: "مرحبًا {{name}}،\n\nوصلنا طلب لإعادة تعيين كلمة مرور حسابك. افتح الرابط أدناه خلال ساعة واحدة لاختيار كلمة مرور جديدة.\n\nإن لم تطلب ذلك فتجاهل هذه الرسالة، ولن يتغير شيء في حسابك.",
+    bodyEn: "Hello {{name}},\n\nWe received a request to reset your account password. Open the link below within one hour to choose a new one.\n\nIf you didn't ask for this, ignore this email and nothing will change.",
+  },
   "application.received": {
     audience: "candidate",
     vars: ["name", "job", "link"],
@@ -80,6 +88,12 @@ export const EMAIL_EVENTS = {
 
 export type EmailEvent = keyof typeof EMAIL_EVENTS;
 
+/**
+ * رسالة إعادة التعيين تحمل رابطًا سريًا، فلا يعدّلها أحد من لوحة التحكم:
+ * نص معدّل قد يرسل الرابط إلى موقع آخر ويتيح الاستيلاء على حساب المدير.
+ */
+export const isCustomizable = (event: EmailEvent) => event !== "auth.password_reset";
+
 export function isEmailEvent(value: string): value is EmailEvent {
   return Object.hasOwn(EMAIL_EVENTS, value);
 }
@@ -110,7 +124,8 @@ export function renderEmail(
   const subject = fill(template.subject, vars, (s) => s).replace(/[\r\n]+/g, " ").slice(0, 200);
   const text = fill(template.body, vars, (s) => s) + (vars.link ? `\n\n${opts.linkLabel}: ${vars.link}` : "");
   const dir = locale === "ar" ? "rtl" : "ltr";
-  const paragraphs = fill(template.body, vars, escapeHtml)
+  // نص القالب نفسه يُهرَّب أيضًا، فهو نص عادي وليس HTML
+  const paragraphs = fill(escapeHtml(template.body), vars, escapeHtml)
     .split(/\n{2,}/)
     .map((p) => `<p style="margin:0 0 16px">${p.replace(/\n/g, "<br>")}</p>`)
     .join("");

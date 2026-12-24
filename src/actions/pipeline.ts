@@ -7,7 +7,8 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { logActivity } from "@/lib/activity";
 import { REJECTION_REASONS, zonedLocalToUtc } from "@/lib/pipeline";
-import { notifyInterview, notifyOfferSent, notifyRejected } from "@/lib/notify";
+import { notifyInterview, notifyOfferSent } from "@/lib/notify";
+import { rejectApplication } from "@/lib/reject";
 import { JOB_APPROVERS, JOB_EDITORS, STAFF_ROLES } from "@/lib/roles";
 import { routing } from "@/i18n/routing";
 import type { StageKind } from "@/generated/prisma/enums";
@@ -51,7 +52,7 @@ export async function moveStageAction(formData: FormData): Promise<PipelineState
   await db.application.update({
     where: { id: app.id },
     // الوصول إلى مرحلة التعيين يعني اكتمال التوظيف
-    data: { stageId: stage.id, status: stage.kind === "HIRED" ? "HIRED" : "ACTIVE" },
+    data: { stageId: stage.id, stageEnteredAt: new Date(), status: stage.kind === "HIRED" ? "HIRED" : "ACTIVE" },
   });
   await logActivity({
     actorId: user.id,
@@ -76,35 +77,7 @@ export async function rejectAction(_prev: PipelineState, formData: FormData): Pr
   if (!app || app.status !== "ACTIVE") return { error: "notActive" };
   const parsed = rejectSchema.safeParse({ reason: str(formData, "reason"), note: str(formData, "note") || undefined });
   if (!parsed.success) return { error: "reasonRequired" };
-  const openInterviews = await db.interview.findMany({
-    where: { applicationId: app.id, status: { in: ["SCHEDULED", "CONFIRMED", "RESCHEDULE_REQUESTED"] } },
-    select: { id: true },
-  });
-
-  await db.$transaction(async (tx) => {
-    await tx.application.update({
-      where: { id: app.id },
-      data: { status: "REJECTED", rejectionReason: parsed.data.reason },
-    });
-    if (parsed.data.note) {
-      await tx.note.create({ data: { applicationId: app.id, authorId: user.id, body: parsed.data.note } });
-    }
-    // إلغاء المقابلات القادمة للطلب المرفوض
-    await tx.interview.updateMany({
-      where: { applicationId: app.id, status: { in: ["SCHEDULED", "CONFIRMED", "RESCHEDULE_REQUESTED"] } },
-      data: { status: "CANCELLED" },
-    });
-  });
-  await logActivity({
-    actorId: user.id,
-    action: "application.rejected",
-    entityType: "Application",
-    entityId: app.id,
-    metadata: { reason: parsed.data.reason },
-  });
-  // المتقدم يتلقى رسالة رفض لطيفة، والمقيّمون يُبلَّغون بإلغاء مقابلاتهم
-  await notifyRejected(app.id);
-  for (const iv of openInterviews) await notifyInterview(iv.id, "interview.cancelled", { candidate: false });
+  if (!(await rejectApplication(user.id, app.id, parsed.data.reason, parsed.data.note))) return { error: "notActive" };
   refresh(app.id);
   return { ok: true };
 }
@@ -114,7 +87,7 @@ export async function reopenApplicationAction(formData: FormData) {
   const user = await requireRole(localeFrom(formData), JOB_EDITORS);
   const app = await activeApplication(str(formData, "applicationId"));
   if (!app || app.status !== "REJECTED") return;
-  await db.application.update({ where: { id: app.id }, data: { status: "ACTIVE", rejectionReason: null } });
+  await db.application.update({ where: { id: app.id }, data: { status: "ACTIVE", rejectionReason: null, stageEnteredAt: new Date() } });
   await logActivity({ actorId: user.id, action: "application.reopened", entityType: "Application", entityId: app.id });
   refresh(app.id);
 }
@@ -230,7 +203,7 @@ export async function scheduleInterviewAction(
   // إن كان المرشح في مرحلة فرز ننقله تلقائيًا إلى أول مرحلة مقابلات
   if (app.stage?.kind === "SCREENING" || !app.stageId) {
     const stage = await stageOfKind(app.jobId, "INTERVIEW");
-    if (stage) await db.application.update({ where: { id: app.id }, data: { stageId: stage.id } });
+    if (stage) await db.application.update({ where: { id: app.id }, data: { stageId: stage.id, stageEnteredAt: new Date() } });
   }
   await logActivity({ actorId: user.id, action: "interview.scheduled", entityType: "Interview", entityId: interview.id, metadata: { applicationId: app.id } });
   await notifyInterview(interview.id, "interview.scheduled");
@@ -345,7 +318,7 @@ export async function sendOfferAction(formData: FormData) {
   const stage = await stageOfKind(offer.application.jobId, "OFFER");
   await db.$transaction([
     db.offer.update({ where: { id: offer.id }, data: { status: "SENT", sentAt: new Date() } }),
-    ...(stage ? [db.application.update({ where: { id: offer.application.id }, data: { stageId: stage.id } })] : []),
+    ...(stage ? [db.application.update({ where: { id: offer.application.id }, data: { stageId: stage.id, stageEnteredAt: new Date() } })] : []),
   ]);
   await logActivity({ actorId: user.id, action: "offer.sent", entityType: "Application", entityId: offer.application.id });
   await notifyOfferSent(offer.application.id);

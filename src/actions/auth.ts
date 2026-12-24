@@ -6,19 +6,26 @@ import { db } from "@/lib/db";
 import { getCurrentUser } from "@/lib/dal";
 import { hashPassword } from "@/lib/password";
 import { homePathFor } from "@/lib/roles";
-import { loginSchema, registerSchema } from "@/lib/validation";
+import { loginSchema, passwordSchema, registerSchema } from "@/lib/validation";
 import { logActivity } from "@/lib/activity";
 import { getPathname, redirect } from "@/i18n/navigation";
 import { hasLocale } from "next-intl";
 import { routing } from "@/i18n/routing";
 import { headers } from "next/headers";
-import { allowHit } from "@/lib/rate-limit";
+import { after } from "next/server";
+import { allowHit, clearFailures } from "@/lib/rate-limit";
+import { enqueueEmails } from "@/lib/queue";
+import { consumeResetToken } from "@/lib/password-reset";
 
-export type FormState = { error?: string; redirectTo?: string } | undefined;
+export type FormState = { error?: string; redirectTo?: string; ok?: boolean } | undefined;
 
 function localeFrom(formData: FormData) {
   const value = String(formData.get("locale") ?? "");
   return hasLocale(routing.locales, value) ? value : routing.defaultLocale;
+}
+
+async function clientIp() {
+  return (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
 }
 
 /** مسار داخلي آمن للعودة إليه بعد الدخول (يمنع التحويل إلى موقع خارجي) */
@@ -89,7 +96,7 @@ export async function registerAction(
   const { name, email, password } = parsed.data;
 
   // حد لإنشاء الحسابات من عنوان واحد، لمنع الإغراق الآلي
-  const ip = (await headers()).get("x-forwarded-for")?.split(",")[0]?.trim() || "unknown";
+  const ip = await clientIp();
   if (!allowHit(`register:${ip}`, 20, 60 * 60 * 1000)) return { error: "tooManyRegistrations" };
 
   const existing = await db.user.findUnique({ where: { email }, select: { id: true } });
@@ -114,6 +121,39 @@ export async function registerAction(
   });
 
   return signInAndRoute(email, password, locale, safeNext(formData));
+}
+
+/** طلب رابط إعادة تعيين كلمة المرور. الرد واحد دائمًا حتى لا يكشف إن كان البريد مسجلًا */
+export async function requestPasswordResetAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const parsed = loginSchema.shape.email.safeParse(formData.get("email"));
+  if (!parsed.success) return { error: "invalidEmail" };
+  const email = parsed.data;
+  const hour = 60 * 60 * 1000;
+  if (!allowHit(`reset-ip:${await clientIp()}`, 20, hour)) return { error: "tooManyResets" };
+  // تجاوز حد البريد الواحد يُتجاهل بصمت
+  if (!allowHit(`reset:${email}`, 3, hour)) return { ok: true };
+
+  // بعد إرسال الرد، حتى لا يكشف زمن الاستجابة إن كان البريد مسجلًا
+  after(async () => {
+    const user = await db.user.findUnique({ where: { email }, select: { id: true, isActive: true } });
+    if (!user?.isActive) return;
+    await enqueueEmails([{ event: "auth.password_reset", userId: user.id, vars: {} }]);
+    await logActivity({ actorId: null, action: "auth.password_reset_requested", entityType: "User", entityId: user.id });
+  });
+  return { ok: true };
+}
+
+export async function resetPasswordAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  const password = passwordSchema.safeParse(formData.get("password"));
+  if (!password.success) return { error: "weakPassword" };
+  if (formData.get("confirm") !== password.data) return { error: "passwordMismatch" };
+  if (!allowHit(`reset-use:${await clientIp()}`, 30, 60 * 60 * 1000)) return { error: "tooManyResets" };
+
+  const user = await consumeResetToken(String(formData.get("token") ?? ""), await hashPassword(password.data));
+  if (!user) return { error: "resetInvalid" };
+  clearFailures(user.email);
+  await logActivity({ actorId: user.id, action: "auth.password_reset", entityType: "User", entityId: user.id });
+  return { ok: true };
 }
 
 export async function logoutAction(formData: FormData) {

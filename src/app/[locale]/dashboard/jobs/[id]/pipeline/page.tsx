@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
 import { db } from "@/lib/db";
+import { businessDaysBetween, isStuck } from "@/lib/sla";
 import { requireRole } from "@/lib/dal";
 import { JOB_EDITORS } from "@/lib/roles";
 import { Link } from "@/i18n/navigation";
@@ -30,6 +31,7 @@ export default async function PipelinePage({ params }: PageProps<"/[locale]/dash
             status: true,
             rating: true,
             submittedAt: true,
+            stageEnteredAt: true,
             profile: { select: { user: { select: { name: true, email: true } } } },
             tags: { select: { tag: { select: { name: true } } } },
             answers: { where: { passed: false }, select: { id: true } },
@@ -43,6 +45,7 @@ export default async function PipelinePage({ params }: PageProps<"/[locale]/dash
   if (!job) notFound();
 
   const ar = locale === "ar";
+  const now = new Date();
   const cards: KanbanCard[] = job.applications.map((a) => ({
     id: a.id,
     stageId: a.stageId ?? job.stages[0]?.id ?? "",
@@ -53,6 +56,7 @@ export default async function PipelinePage({ params }: PageProps<"/[locale]/dash
     tags: a.tags.map((x) => x.tag.name),
     failedAnswers: a.answers.length,
     interviews: a._count.interviews,
+    stuckDays: a.status === "ACTIVE" && isStuck(a.stageEnteredAt, now) ? businessDaysBetween(a.stageEnteredAt, now) : null,
   }));
 
   return (

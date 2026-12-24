@@ -13,7 +13,7 @@ const INTERVIEW_TYPE: Record<Loc, Record<InterviewType, string>> = {
   en: { PHONE: "phone interview", TECHNICAL: "technical interview", ONSITE: "onsite interview", FINAL: "final interview" },
 };
 
-const appUrl = () => (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
+export const appUrl = () => (process.env.APP_URL || "http://localhost:3000").replace(/\/$/, "");
 
 export function formatWhen(date: Date, locale: Loc) {
   const text = new Intl.DateTimeFormat(locale === "ar" ? "ar-SA-u-ca-gregory-nu-latn" : "en-GB", {

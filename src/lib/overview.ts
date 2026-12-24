@@ -1,0 +1,143 @@
+import "server-only";
+import { db } from "@/lib/db";
+import type { CurrentUser } from "@/lib/dal";
+import { canApproveJobs, canEditJobs } from "@/lib/roles";
+import { slaCutoff } from "@/lib/sla";
+import type { Prisma } from "@/generated/prisma/client";
+
+const TOP = 5;
+
+export type QueueKey = "feedbackDue" | "jobsToApprove" | "offersToSend" | "reschedules" | "stuck" | "newApplications" | "upcoming";
+export type QueueItem = { id: string; href: string; title: string; jobAr: string; jobEn: string; date: Date };
+export type Queue = { key: QueueKey; count: number; items: QueueItem[]; allHref?: string };
+
+/** قوائم المرشحين نفسها في لوحة المهام وفي فلتر صفحة المرشحين */
+export const CANDIDATE_QUEUES = ["stuck", "new", "offers"] as const;
+export type CandidateQueue = (typeof CANDIDATE_QUEUES)[number];
+
+export function candidateQueueWhere(queue: CandidateQueue, now: Date): Prisma.ApplicationWhereInput {
+  switch (queue) {
+    case "stuck":
+      return { status: "ACTIVE", stageEnteredAt: { lt: slaCutoff(now) } };
+    case "new":
+      // لم يبدأ أحد بمراجعتها: في المرحلة الأولى وبلا تقييم، ولم تصبح متأخرة بعد
+      return { status: "ACTIVE", rating: null, stage: { order: 0 }, stageEnteredAt: { gte: slaCutoff(now) } };
+    case "offers":
+      return { status: "ACTIVE", offer: { status: "DRAFT" } };
+  }
+}
+
+/** مقابلات مضى موعدها وتنتظر تقييم هذا المقيّم */
+export function feedbackDueWhere(userId: string, now: Date): Prisma.InterviewWhereInput {
+  return {
+    interviewers: { some: { userId } },
+    scheduledAt: { lt: now },
+    // طلب تغيير الموعد المعلّق يعني أن المقابلة لم تتم غالبًا
+    status: { in: ["SCHEDULED", "CONFIRMED", "COMPLETED"] },
+    feedbacks: { none: { interviewerId: userId } },
+    application: { status: "ACTIVE" },
+  };
+}
+
+const person = { select: { user: { select: { name: true, email: true } } } } as const;
+const jobTitle = { select: { titleAr: true, titleEn: true } } as const;
+
+async function applicationQueue(
+  key: QueueKey,
+  where: Prisma.ApplicationWhereInput,
+  sort: "stageEnteredAt" | "submittedAt",
+  allHref?: string,
+): Promise<Queue> {
+  const [count, rows] = await Promise.all([
+    db.application.count({ where }),
+    db.application.findMany({ where, orderBy: { [sort]: "asc" }, take: TOP, select: { id: true, stageEnteredAt: true, submittedAt: true, job: jobTitle, profile: person } }),
+  ]);
+  return {
+    key,
+    count,
+    allHref,
+    items: rows.map((a) => ({
+      id: a.id,
+      href: `/dashboard/applications/${a.id}`,
+      title: a.profile.user.name ?? a.profile.user.email,
+      jobAr: a.job.titleAr,
+      jobEn: a.job.titleEn,
+      date: a[sort],
+    })),
+  };
+}
+
+async function interviewQueue(key: QueueKey, where: Prisma.InterviewWhereInput, showEmail: boolean, allHref: string): Promise<Queue> {
+  const [count, rows] = await Promise.all([
+    db.interview.count({ where }),
+    db.interview.findMany({ where, orderBy: { scheduledAt: "asc" }, take: TOP, select: { id: true, scheduledAt: true, application: { select: { id: true, job: jobTitle, profile: person } } } }),
+  ]);
+  return {
+    key,
+    count,
+    allHref,
+    items: rows.map((i) => ({
+      id: i.id,
+      href: `/dashboard/applications/${i.application.id}`,
+      // المقيّم لا يرى بريد المتقدم
+      title: i.application.profile.user.name ?? (showEmail ? i.application.profile.user.email : "—"),
+      jobAr: i.application.job.titleAr,
+      jobEn: i.application.job.titleEn,
+      date: i.scheduledAt,
+    })),
+  };
+}
+
+/** قائمة المهام التي تنتظر المستخدم الحالي، حسب دوره. القوائم الفارغة لا تُعاد */
+export async function getWorkQueues(user: CurrentUser, now = new Date()): Promise<Queue[]> {
+  const editor = canEditJobs(user.role);
+  const approver = canApproveJobs(user.role);
+  const mine = { some: { userId: user.id } };
+
+  const tasks: Promise<Queue>[] = [
+    interviewQueue(
+      "feedbackDue",
+      feedbackDueWhere(user.id, now),
+      editor,
+      "/dashboard/interviews?view=feedback",
+    ),
+  ];
+  if (approver) {
+    tasks.push(
+      (async (): Promise<Queue> => {
+        const where = { status: "PENDING_APPROVAL" } as const;
+        const [count, rows] = await Promise.all([
+          db.job.count({ where }),
+          db.job.findMany({ where, orderBy: { updatedAt: "asc" }, take: TOP, select: { id: true, titleAr: true, titleEn: true, updatedAt: true } }),
+        ]);
+        return {
+          key: "jobsToApprove",
+          count,
+          allHref: "/dashboard/jobs",
+          items: rows.map((j) => ({ id: j.id, href: `/dashboard/jobs/${j.id}`, title: "", jobAr: j.titleAr, jobEn: j.titleEn, date: j.updatedAt })),
+        };
+      })(),
+      applicationQueue("offersToSend", candidateQueueWhere("offers", now), "stageEnteredAt", "/dashboard/candidates?queue=offers"),
+    );
+  }
+  if (editor) {
+    tasks.push(
+      interviewQueue("reschedules", { status: "RESCHEDULE_REQUESTED", application: { status: "ACTIVE" } }, true, "/dashboard/interviews"),
+      applicationQueue("stuck", candidateQueueWhere("stuck", now), "stageEnteredAt", "/dashboard/candidates?queue=stuck"),
+      applicationQueue("newApplications", candidateQueueWhere("new", now), "submittedAt", "/dashboard/candidates?queue=new"),
+    );
+  }
+  tasks.push(
+    interviewQueue(
+      "upcoming",
+      {
+        ...(editor ? {} : { interviewers: mine }),
+        scheduledAt: { gte: now, lt: new Date(now.getTime() + 48 * 3600 * 1000) },
+        status: { in: ["SCHEDULED", "CONFIRMED"] },
+      },
+      editor,
+      "/dashboard/interviews",
+    ),
+  );
+  return (await Promise.all(tasks)).filter((q) => q.count > 0);
+}
