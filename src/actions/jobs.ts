@@ -134,6 +134,7 @@ export async function saveJobAction(
     let requestId: string | null = null;
     let managerChanged = false;
     let weightsChanged = false;
+    let oldWeights: number[] = [];
     let error = "stagesLocked";
     const saved = await inTransaction(async (tx) => {
       // قفل الوظيفة يؤخر أي طلب جديد حتى تنتهي المعاملة، فلا يصل طلب إلى مرحلة تُستبدل الآن
@@ -203,6 +204,7 @@ export async function saveJobAction(
         const changed = asked.flatMap((q, i) => (q.weight !== questions[i].weight ? [{ id: q.id, weight: questions[i].weight }] : []));
         for (const { id: questionId, weight } of changed) await tx.screeningQuestion.update({ where: { id: questionId }, data: { weight } });
         weightsChanged = changed.length > 0;
+        oldWeights = asked.map((q) => q.weight);
         if (weightsChanged) await rescoreApplications(tx, jobId);
       }
       if (criteriaChanged) {
@@ -215,7 +217,7 @@ export async function saveJobAction(
     if (!saved) return { error };
     id = jobId;
     await logActivity({ actorId: user.id, action: "job.updated", entityType: "Job", entityId: id });
-    if (weightsChanged) await logActivity({ actorId: user.id, action: "job.weights_changed", entityType: "Job", entityId: id, metadata: { weights: questions.map((q) => q.weight) } });
+    if (weightsChanged) await logActivity({ actorId: user.id, action: "job.weights_changed", entityType: "Job", entityId: id, metadata: { from: oldWeights, to: questions.map((q) => q.weight) } });
     if (managerChanged) {
       // المدير الجديد يرث المرشحين الذين ينتظرون رأي سابقه
       const waiting = await db.managerReview.count({ where: { status: "PENDING", application: { jobId, status: "ACTIVE" } } });

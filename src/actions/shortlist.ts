@@ -24,7 +24,7 @@ export async function shortlistAction(_prev: ShortlistState, formData: FormData)
   const stages = await db.pipelineStage.findMany({ where: { jobId }, orderBy: { order: "asc" }, select: { id: true, kind: true } });
   const { first, next } = shortlistStages(stages);
   if (!first || !next) return { error: "invalidStage" };
-  const moved = await moveApplications(user.id, ids, { id: next.id, jobId }, first.id);
+  const moved = await moveApplications(user.id, ids, { ...next, jobId }, first.id);
   // من قبله المدير سابقًا لا يُسأل عنه مرة أخرى
   const accepted = await db.managerReview.findMany({ where: { applicationId: { in: moved }, isLatest: true, status: "ACCEPTED" }, select: { applicationId: true } });
   const known = new Set(accepted.map((r) => r.applicationId));

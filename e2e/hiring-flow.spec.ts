@@ -74,7 +74,7 @@ test("rating, tags, notes and interview scheduling", async () => {
   await admin.selectOption("select[name=type]", "TECHNICAL");
   await admin.fill("input[name=scheduledAt]", `${ymd}T10:00`);
   await admin.fill("input[name=meetingUrl]", "http://insecure.example.com");
-  await admin.check(`label:has-text("${ivName}") input`);
+  await admin.check(`label:has-text("${ivName}") input[name=interviewerIds]`);
   await admin.click('button:has-text("جدولة المقابلة")');
   await expect(admin.locator("[role=alert]", { hasText: "https://" })).toBeVisible();
   await expect(admin.locator("input[name=scheduledAt]")).toHaveValue(`${ymd}T10:00`);

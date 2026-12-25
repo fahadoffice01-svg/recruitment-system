@@ -10,12 +10,12 @@ import type { Prisma } from "@/generated/prisma/client";
 
 const TOP = 5;
 
-export type QueueKey = "feedbackDue" | "approvals" | "reviews" | "managerAccepted" | "managerDeclined" | "jobsToApprove" | "offersToSend" | "automation" | "wrapUp" | "reschedules" | "stuck" | "newApplications" | "upcoming";
+export type QueueKey = "feedbackDue" | "approvals" | "reviews" | "managerAccepted" | "managerDeclined" | "jobsToApprove" | "offersToSend" | "automation" | "wrapUp" | "reschedules" | "inviteExpired" | "stuck" | "newApplications" | "upcoming";
 export type QueueItem = { id: string; href: string; title: string; jobAr: string; jobEn: string; date: Date };
 export type Queue = { key: QueueKey; count: number; items: QueueItem[]; allHref?: string };
 
 /** قوائم المرشحين نفسها في لوحة المهام وفي فلتر صفحة المرشحين */
-export const CANDIDATE_QUEUES = ["stuck", "new", "accepted", "declined", "offers"] as const;
+export const CANDIDATE_QUEUES = ["stuck", "new", "accepted", "declined", "noslot", "offers"] as const;
 export type CandidateQueue = (typeof CANDIDATE_QUEUES)[number];
 
 export function candidateQueueWhere(queue: CandidateQueue, now: Date): Prisma.ApplicationWhereInput {
@@ -30,6 +30,9 @@ export function candidateQueueWhere(queue: CandidateQueue, now: Date): Prisma.Ap
       return { status: "ACTIVE", offer: null, managerReviews: { some: { status: "ACCEPTED", isLatest: true, handledAt: null } } };
     case "declined":
       return { status: "ACTIVE", offer: null, managerReviews: { some: { status: "DECLINED", isLatest: true, handledAt: null } } };
+    case "noslot":
+      // انتهت مهلة اختيار الموعد دون حجز، وينتظر دعوة جديدة أو جدولة يدوية
+      return { status: "ACTIVE", offer: null, invites: { some: { status: "EXPIRED" } } };
     case "offers":
       return { status: "ACTIVE", offer: { status: "DRAFT" }, approvals: { none: { status: "PENDING" } } };
   }
@@ -207,6 +210,7 @@ export async function getWorkQueues(user: CurrentUser, now = new Date()): Promis
         };
       })(),
       interviewQueue("reschedules", { status: "RESCHEDULE_REQUESTED", application: { status: "ACTIVE" } }, true, "/dashboard/interviews"),
+      applicationQueue("inviteExpired", candidateQueueWhere("noslot", now), "stageEnteredAt", "/dashboard/candidates?queue=noslot"),
       applicationQueue("managerAccepted", candidateQueueWhere("accepted", now), "stageEnteredAt", "/dashboard/candidates?queue=accepted"),
       applicationQueue("managerDeclined", candidateQueueWhere("declined", now), "stageEnteredAt", "/dashboard/candidates?queue=declined"),
       applicationQueue("stuck", candidateQueueWhere("stuck", now), "stageEnteredAt", "/dashboard/candidates?queue=stuck"),

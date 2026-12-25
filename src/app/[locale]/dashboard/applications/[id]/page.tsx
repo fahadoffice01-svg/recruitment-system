@@ -1,9 +1,11 @@
 import { notFound, redirect as nextRedirect } from "next/navigation";
+import { InviteForm } from "@/components/pipeline/invite-form";
+import { availableSlots } from "@/lib/interviews";
 import { findDuplicates } from "@/lib/duplicates";
 import { answerShare } from "@/lib/screening";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
-import {
+import { cancelInviteAction,
   addTagAction,
   deleteNoteAction,
   interviewStatusAction,
@@ -68,6 +70,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
         tags: { include: { tag: true } },
         offer: true,
         approvals: latestApproval,
+        invites: { orderBy: { createdAt: "desc" }, take: 1, include: { interviewers: { include: { user: { select: { name: true, email: true } } } } } },
         managerReviews: { orderBy: { createdAt: "desc" }, include: { decidedBy: { select: { name: true, email: true } } } },
       },
     }),
@@ -112,6 +115,11 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
   const interviews = full ? app.interviews : app.interviews.filter((i) => i.interviewers.some((x) => x.userId === user.id));
   const seen = interviews.flatMap((i) => visibleFeedbacks(i, user.id));
   const summary = summarizeScores(seen);
+  const invite = app.invites.find((i) => i.status === "OPEN" || i.status === "EXPIRED");
+  const freeSlots =
+    full && invite?.status === "OPEN"
+      ? (await availableSlots({ interviewerIds: invite.interviewers.map((i) => i.userId), profileId: app.profileId, durationMinutes: invite.durationMinutes, until: invite.until })).length
+      : 0;
   const isActive = app.status === "ACTIVE";
   const review = app.managerReviews[0];
   const isHiringManager = app.job.hiringManager?.id === user.id;
@@ -403,6 +411,30 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
             </ul>
             {full && isActive ? (
               <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
+                <h3 className="text-sm font-semibold">{t("inviteTitle")}</h3>
+                {invite ? (
+                  <div data-invite={invite.status} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 p-3 text-sm dark:bg-slate-900">
+                    <div className="space-y-1">
+                      <p className="font-medium">
+                        {tEnums(`InterviewType.${invite.type}`)} · {invite.status === "OPEN" ? t("inviteOpen", { date: dt(invite.expiresAt) }) : t("inviteExpired")}
+                      </p>
+                      <p className="text-slate-600 dark:text-slate-400" dir="auto">{invite.interviewers.map((i) => who(i.user)).join(t("listSeparator"))}</p>
+                      {invite.status === "OPEN" ? (
+                        <p className={freeSlots ? "text-slate-600 dark:text-slate-400" : "text-red-700 dark:text-red-400"}>{t("inviteSlots", { count: freeSlots })}</p>
+                      ) : null}
+                    </div>
+                    <form action={cancelInviteAction}>
+                      {hidden("applicationId", app.id)}
+                      <button type="submit" className={secondaryButtonClass}>{t("cancelInvite")}</button>
+                    </form>
+                  </div>
+                ) : null}
+                <details open={invite?.status === "EXPIRED"} className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+                  <summary className="cursor-pointer text-sm font-medium">{t(invite ? "newInvite" : "inviteOpenForm")}</summary>
+                  <div className="mt-3">
+                    <InviteForm locale={locale} applicationId={app.id} staff={staff.map((s) => ({ id: s.id, name: `${who(s)} (${tRoles(s.role)})` }))} />
+                  </div>
+                </details>
                 <h3 className="text-sm font-semibold">{t("scheduleTitle")}</h3>
                 <InterviewForm
                   locale={locale}

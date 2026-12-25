@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { EMAIL_EVENTS, isCustomizable, renderEmail } from "@/lib/email-templates";
+import { processInvites } from "@/lib/interviews";
 import { interviewIcs } from "@/lib/interview-ics";
 import { getTransporter, mailFrom } from "@/lib/mailer";
 import { appUrl, notifyInterview } from "@/lib/notify";
@@ -119,6 +120,7 @@ export async function startWorker() {
   });
   await boss.work(REMINDER_QUEUE, async () => {
     await sendDueReminders();
+    await processInvites();
   });
   await boss.work(RETENTION_QUEUE, async () => {
     await applyRetention();

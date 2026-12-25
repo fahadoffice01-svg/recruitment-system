@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { closeInvites } from "@/lib/interviews";
 import { logActivity } from "@/lib/activity";
 import { selectPolicy, type ApprovalFacts } from "@/lib/approval-policy";
 import type { CurrentUser } from "@/lib/dal";
@@ -124,6 +125,7 @@ export async function sendOffer(tx: Tx, applicationId: string, seen?: Date): Pro
     where: { applicationId, status: "DRAFT", ...(seen ? { updatedAt: seen } : {}) },
     data: { status: "SENT", sentAt: new Date() },
   });
+  await closeInvites(tx, applicationId);
   return active.count === 1 && claimed.count === 1;
 }
 

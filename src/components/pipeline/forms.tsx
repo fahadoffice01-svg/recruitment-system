@@ -116,6 +116,15 @@ export function InterviewForm({
       <Hidden locale={locale} name={existing ? "interviewId" : "applicationId"} value={existing?.id ?? applicationId} />
       {existing ? <input type="hidden" name="version" value={existing.version} /> : null}
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
+      {state?.error === "timeConflict" ? (
+        <div data-conflict className="space-y-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-300">
+          <p dir="auto">{[...(state.conflict ?? []), ...(state.candidateBusy ? [t("candidateBusy")] : [])].join(t("listSeparator"))}</p>
+          <label className="flex items-center gap-2">
+            <input key={state.conflictKey} type="checkbox" name="allowConflict" value={state.conflictKey} />
+            {t("allowConflict")}
+          </label>
+        </div>
+      ) : null}
       {state?.ok ? <p role="status" className="text-sm text-green-700 dark:text-green-400">{t(existing ? "interviewSaved" : "scheduled")}</p> : null}
       <div className="grid gap-3 sm:grid-cols-3">
         <label className="block space-y-1 text-sm">

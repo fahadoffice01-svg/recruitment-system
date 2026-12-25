@@ -36,8 +36,8 @@ test("scorecards are independent, locked once shared, and keep their criteria", 
   await admin.goto(url);
   await admin.fill("input[name=scheduledAt]", `${new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10)}T10:00`);
   await admin.fill("input[name=location]", "المكتب الرئيسي");
-  await admin.check(`label:has-text("Viewer-A ${id}") input`);
-  await admin.check(`label:has-text("Recruiter ${id}") input`);
+  await admin.check(`label:has-text("Viewer-A ${id}") input[name=interviewerIds]`);
+  await admin.check(`label:has-text("Recruiter ${id}") input[name=interviewerIds]`);
   await admin.click('button:has-text("جدولة المقابلة")');
   await expect(admin.locator("li[data-interview]")).toHaveCount(1);
 
