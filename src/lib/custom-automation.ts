@@ -37,7 +37,7 @@ export type CustomMatch = { applicationId: string; jobId: string; stageId: strin
  * since فارغ يشمل ما سبق تفعيل القاعدة، كما في التجربة.
  */
 export async function findCustomMatches(
-  rule: Pick<CustomRule, "id" | "event" | "waitDays" | "conditions" | "action" | "tag" | "since">,
+  rule: Pick<CustomRule, "id" | "companyId" | "event" | "waitDays" | "conditions" | "action" | "tag" | "since">,
   now: Date,
   applicationId?: string,
   client: Prisma.TransactionClient = db,
@@ -57,6 +57,7 @@ export async function findCustomMatches(
       ...(c.stageKind ? { stage: { kind: c.stageKind } } : {}),
     },
   ];
+  if (rule.companyId) where.push({ job: { companyId: rule.companyId } });
   if (rule.event === "APPLICATION_RECEIVED") where.push({ submittedAt: after, stage: { order: 0 } });
   if (rule.event === "STAGE_ENTERED") where.push({ stageEnteredAt: after, stage: { order: { gt: 0 } } });
   if (rule.event === "STAGE_WAITING") {

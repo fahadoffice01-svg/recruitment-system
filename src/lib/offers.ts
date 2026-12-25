@@ -1,20 +1,20 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
-import { ruleConfig } from "@/lib/automation-rules";
+import { loadHours, ruleFor } from "@/lib/company-settings";
 import { notifyOffer } from "@/lib/notify";
 import { inTransaction } from "@/lib/transaction";
 import { endOfWorkingDay } from "@/lib/zoned-time";
 import type { Prisma } from "@/generated/prisma/client";
 
-/** آخر وقت لقبول عرض يُرسل الآن: أيام عمل الشركة من أوقاتها الأسبوعية. فارغ إن أوقفت الشركة صلاحية العروض */
-export async function offerExpiry(tx: Prisma.TransactionClient, now: Date): Promise<Date | null> {
-  const { mode, params } = ruleConfig("offer_expiry", await tx.automationRule.findUnique({ where: { key: "offer_expiry" } }));
-  return mode === "OFF" ? null : workingDaysFrom(tx, params.validDays, now);
+/** آخر وقت لقبول عرض يُرسل الآن: أيام عمل شركة الوظيفة من أوقاتها الأسبوعية. فارغ إن أوقفت صلاحية العروض */
+export async function offerExpiry(tx: Prisma.TransactionClient, companyId: string, now: Date): Promise<Date | null> {
+  const { mode, params } = await ruleFor("offer_expiry", companyId, tx);
+  return mode === "OFF" ? null : workingDaysFrom(tx, companyId, params.validDays, now);
 }
 
-async function workingDaysFrom(tx: Prisma.TransactionClient, days: number, now: Date) {
-  const hours = await tx.availabilityWindow.findMany({ where: { userId: null }, select: { weekday: true } });
+async function workingDaysFrom(tx: Prisma.TransactionClient, companyId: string, days: number, now: Date) {
+  const { hours } = (await loadHours([companyId], tx))(companyId);
   return endOfWorkingDay(now, days, hours.map((h) => h.weekday));
 }
 
@@ -26,8 +26,11 @@ export const isOfferExpired = (offer: { status: string; expiresAt: Date | null }
 /** تمديد عرض مُرسل بمدة الصلاحية نفسها من اليوم. الشروط لم تتغير فلا يحتاج اعتمادًا جديدًا */
 export async function extendOffer(actorId: string, applicationId: string): Promise<boolean> {
   const now = new Date();
-  const { params } = ruleConfig("offer_expiry", await db.automationRule.findUnique({ where: { key: "offer_expiry" } }));
-  const expiresAt = await workingDaysFrom(db, params.validDays, now);
+  const app = await db.application.findUnique({ where: { id: applicationId }, select: { job: { select: { companyId: true } } } });
+  if (!app) return false;
+  const { companyId } = app.job;
+  const { params } = await ruleFor("offer_expiry", companyId);
+  const expiresAt = await workingDaysFrom(db, companyId, params.validDays, now);
   // ضغطتان، أو تمديد لا يضيف وقتًا، لا يرسلان بريدًا ثانيًا
   const extended = await inTransaction(async (tx) => {
     // القفل نفسه في تجهيز عرض معدّل، فلا يُبلّغ المتقدم بتمديد عرض سُحب

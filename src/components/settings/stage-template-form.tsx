@@ -12,12 +12,13 @@ const MAX_STAGES = 12;
 
 type Props = {
   locale: string;
+  companyId: string | null;
   template?: { id: string; version: string; nameAr: string; nameEn: string };
   initialStages: StageDraft[];
 };
 
 /** نموذج قالب: المرحلة الأولى والعرض والتعيين ثابتة المكان، وما بينها يُضاف ويُرتَّب بحرية */
-export function StageTemplateForm({ locale, ...props }: Props) {
+export function StageTemplateForm({ locale, companyId, ...props }: Props) {
   const t = useTranslations("Settings");
   const [state, dispatch, pending] = useActionState(async (prev: (SettingsState & { saves: number }) | undefined, formData: FormData) => {
     const result = await saveStageTemplateAction(undefined, formData);
@@ -33,6 +34,7 @@ export function StageTemplateForm({ locale, ...props }: Props) {
       }}
     >
       <input type="hidden" name="locale" value={locale} />
+      <input type="hidden" name="companyId" value={companyId ?? ""} />
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
       {state?.ok ? <p role="status" className="text-sm text-green-700 dark:text-green-400">{t("saved")}</p> : null}
       {/* تبدأ الحقول من جديد بعد الحفظ فقط، وتبقى رسالة النجاح ظاهرة */}

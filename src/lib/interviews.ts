@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { loadHours } from "@/lib/company-settings";
 import { logActivity } from "@/lib/activity";
 import { markReviewHandled } from "@/lib/manager-review";
 import { notifyInterview, notifyInterviewChanged, notifyInvite } from "@/lib/notify";
@@ -67,13 +68,13 @@ export async function availableSlots(request: SlotRequest, client: Tx = db, now 
   const { interviewerIds, profileId, durationMinutes, until, excludeInterviewId } = request;
   const from = new Date(now.getTime() + MIN_NOTICE_MS);
   if (!interviewerIds.length || until <= from) return [];
-  const [users, company, busy] = await Promise.all([
-    client.user.findMany({ where: { id: { in: interviewerIds }, isActive: true }, select: { id: true, customAvailability: true, availability: true } }),
-    client.availabilityWindow.findMany({ where: { userId: null } }),
+  const [users, busy] = await Promise.all([
+    client.user.findMany({ where: { id: { in: interviewerIds }, isActive: true }, select: { id: true, companyId: true, customAvailability: true, availability: true } }),
     loadBusy(client, interviewerIds, profileId, { start: from, end: until }, excludeInterviewId),
   ]);
   if (users.length !== new Set(interviewerIds).size) return [];
-  const people: Person[] = users.map((u) => ({ windows: u.customAvailability ? u.availability : company, busy: busy.of(u.id) }));
+  const hoursOf = await loadHours(users.map((u) => u.companyId), client);
+  const people: Person[] = users.map((u) => ({ windows: u.customAvailability ? u.availability : hoursOf(u.companyId).hours, busy: busy.of(u.id) }));
   people[0].busy.push(...busy.candidate);
   return commonSlots({ from, until, durationMinutes, people });
 }

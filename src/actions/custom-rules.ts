@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { hasLocale } from "next-intl";
 import { db } from "@/lib/db";
-import { requireGroup, requireScoped } from "@/lib/scope-guard";
+import { requireScoped, requireSettings } from "@/lib/scope-guard";
 import { logActivity } from "@/lib/activity";
 import { dismissCustomRuns, executeCustomRuns } from "@/lib/custom-automation";
 import { MAX_CUSTOM_RULES, customRuleSchema } from "@/lib/custom-rules";
@@ -32,10 +32,10 @@ function versionFrom(formData: FormData): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-/** تعديل قاعدة لم تتغير منذ عُرضت، وحذف ما ينتظر من اقتراحاتها لأنه سُجل بحالها السابق */
-function updateRule(id: string, version: Date, data: Prisma.CustomRuleUncheckedUpdateManyInput) {
+/** companyId نطاق من يعدّل: موظف الشركة لا يمس قاعدة المجموعة ولا قاعدة شركة أخرى. تعديل قاعدة لم تتغير منذ عُرضت، وحذف ما ينتظر من اقتراحاتها لأنه سُجل بحالها السابق */
+function updateRule(id: string, companyId: string | null, version: Date, data: Prisma.CustomRuleUncheckedUpdateManyInput) {
   return inTransaction(async (tx) => {
-    const { count } = await tx.customRule.updateMany({ where: { id, updatedAt: version, archivedAt: null }, data });
+    const { count } = await tx.customRule.updateMany({ where: { id, ...(companyId ? { companyId } : {}), updatedAt: version, archivedAt: null }, data });
     if (count !== 1) return false;
     await tx.automationRun.deleteMany({ where: { customRuleId: id, status: { in: ["SUGGESTED", "SCHEDULED"] } } });
     return true;
@@ -45,7 +45,7 @@ function updateRule(id: string, version: Date, data: Prisma.CustomRuleUncheckedU
 /** إنشاء قاعدة أو تعديلها. تُحفظ متوقفة دائمًا، وتُفعَّل بعد رؤية نتيجة تجربتها */
 export async function saveCustomRuleAction(_prev: CustomRuleState, formData: FormData): Promise<CustomRuleState> {
   const locale = localeFrom(formData);
-  const user = await requireGroup(locale, JOB_APPROVERS);
+  const { user, companyId } = await requireSettings(locale, JOB_APPROVERS, formData);
   const source = str(formData, "source");
   if (source && !cleanSource(source)) return { error: "ruleSource" };
   const event = str(formData, "event");
@@ -69,15 +69,17 @@ export async function saveCustomRuleAction(_prev: CustomRuleState, formData: For
   });
   if (!parsed.success) return { error: "invalid" };
   const { departmentId } = parsed.data.conditions;
-  if (departmentId && !(await db.department.findUnique({ where: { id: departmentId }, select: { id: true } }))) return { error: "invalid" };
-
   let id = str(formData, "ruleId");
+  // شركة القاعدة تُحدد عند إنشائها ولا تتغير
+  const ruleCompany = id ? (await db.customRule.findUnique({ where: { id }, select: { companyId: true } }))?.companyId : companyId;
+  if (departmentId && !(await db.department.count({ where: { id: departmentId, ...(ruleCompany ? { companyId: ruleCompany } : {}) } }))) return { error: "invalid" };
+
   if (id) {
     const version = versionFrom(formData);
-    if (!version || !(await updateRule(id, version, { ...parsed.data, active: false, since: null, revision: { increment: 1 } }))) return { error: "ruleChanged" };
+    if (!version || !(await updateRule(id, user.companyId, version, { ...parsed.data, active: false, since: null, revision: { increment: 1 } }))) return { error: "ruleChanged" };
   } else {
-    if ((await db.customRule.count({ where: { archivedAt: null } })) >= MAX_CUSTOM_RULES) return { error: "tooManyRules" };
-    ({ id } = await db.customRule.create({ data: { ...parsed.data, createdById: user.id }, select: { id: true } }));
+    if ((await db.customRule.count({ where: { companyId, archivedAt: null } })) >= MAX_CUSTOM_RULES) return { error: "tooManyRules" };
+    ({ id } = await db.customRule.create({ data: { ...parsed.data, companyId, createdById: user.id }, select: { id: true } }));
   }
   await logActivity({ actorId: user.id, action: "automation.custom_saved", entityType: "CustomRule", entityId: id, metadata: parsed.data });
   revalidatePath("/[locale]/dashboard", "layout");
@@ -88,7 +90,7 @@ export async function saveCustomRuleAction(_prev: CustomRuleState, formData: For
 /** تفعيل القاعدة التي رأى المدير تجربتها، أو إيقافها، أو حذفها مع بقاء سجلها */
 export async function setCustomRuleAction(_prev: CustomRuleState, formData: FormData): Promise<CustomRuleState> {
   const locale = localeFrom(formData);
-  const user = await requireGroup(locale, JOB_APPROVERS);
+  const { user, companyId } = await requireSettings(locale, JOB_APPROVERS, formData);
   const id = str(formData, "ruleId");
   const version = versionFrom(formData);
   const change = str(formData, "change");
@@ -99,10 +101,10 @@ export async function setCustomRuleAction(_prev: CustomRuleState, formData: Form
     stop: { active: false },
     archive: { active: false, archivedAt: now },
   }[change];
-  if (!version || !data || !(await updateRule(id, version, data))) return { error: "ruleChanged" };
+  if (!version || !data || !(await updateRule(id, user.companyId, version, data))) return { error: "ruleChanged" };
   await logActivity({ actorId: user.id, action: `automation.custom_${data.active ? "activated" : change === "stop" ? "stopped" : "archived"}`, entityType: "CustomRule", entityId: id, metadata: { change } });
   revalidatePath("/[locale]/dashboard", "layout");
-  if (change === "archive") redirect({ href: "/dashboard/settings/automation", locale });
+  if (change === "archive") redirect({ href: `/dashboard/settings/automation${companyId ? `?company=${companyId}` : ""}`, locale });
   return { ok: true };
 }
 

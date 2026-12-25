@@ -14,12 +14,11 @@ function Saved({ show }: { show?: boolean }) {
   return show ? <p role="status" className="text-sm text-green-700 dark:text-green-400">{t("saved")}</p> : null;
 }
 
-/** أيام العمل وساعاتها. scope=company يحدد الافتراضي لكل من لم يحدد أوقاته */
-export function HoursForm({ scope, hours, useCompany = false }: { scope: "mine" | "company"; hours: DayHours[]; useCompany?: boolean }) {
+/** أيام العمل وساعاتها. scope=company يحدد الافتراضي للمجموعة، أو لشركة تستطيع أن ترثه */
+export function HoursForm({ scope, companyId, hours, useCompany = false }: { scope: "mine" | "company"; companyId?: string | null; hours: DayHours[]; useCompany?: boolean }) {
   const t = useTranslations("Availability");
   const locale = useLocale();
   const [state, dispatch, pending] = useActionState(saveHoursAction, undefined);
-  const [shared, setShared] = useState(useCompany);
   return (
     <form
       data-hours={scope}
@@ -32,12 +31,25 @@ export function HoursForm({ scope, hours, useCompany = false }: { scope: "mine" 
     >
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="scope" value={scope} />
+      <input type="hidden" name="companyId" value={companyId ?? ""} />
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
       <Saved show={state?.ok} />
-      {scope === "mine" ? (
+      <HoursFields key={JSON.stringify([hours, useCompany])} hours={hours} inherits={scope === "mine" ? t("useCompany") : companyId ? t("useGroup") : null} useCompany={useCompany} />
+      <button type="submit" disabled={pending} className={buttonClass}>{t("save")}</button>
+    </form>
+  );
+}
+
+/** inherits: نص خيار الوراثة، وفارغ لأوقات المجموعة فهي لا ترث */
+function HoursFields({ hours, inherits, useCompany }: { hours: DayHours[]; inherits: string | null; useCompany: boolean }) {
+  const t = useTranslations("Availability");
+  const [shared, setShared] = useState(useCompany);
+  return (
+    <>
+      {inherits ? (
         <label className="flex items-center gap-2 text-sm">
           <input type="checkbox" name="useCompany" checked={shared} onChange={(e) => setShared(e.target.checked)} />
-          {t("useCompany")}
+          {inherits}
         </label>
       ) : null}
       {shared ? null : (
@@ -58,8 +70,7 @@ export function HoursForm({ scope, hours, useCompany = false }: { scope: "mine" 
           })}
         </ul>
       )}
-      <button type="submit" disabled={pending} className={buttonClass}>{t("save")}</button>
-    </form>
+    </>
   );
 }
 

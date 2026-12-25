@@ -1,7 +1,8 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
-import { AUTOMATION_RULES, RULE_KEYS, isRuleKey, ruleConfig, type RuleConfig, type RuleKey } from "@/lib/automation-rules";
+import { AUTOMATION_RULES, RULE_KEYS, isRuleKey, type RuleConfig, type RuleKey } from "@/lib/automation-rules";
+import { jobsUnder, loadRules, ruleFor } from "@/lib/company-settings";
 import { runCustomRules } from "@/lib/custom-automation";
 import { createInviteIn, inviteWindow } from "@/lib/interviews";
 import { notifyApprovalStep, notifyDocuments, notifyFeedbackLate, notifyInvite, notifyJobClosed, notifyLowApplications, notifyOffer, notifyReviewsOverdue } from "@/lib/notify";
@@ -40,10 +41,10 @@ const inviteReadyWhere = {
 const openingsSelect = { openings: true, _count: { select: { applications: { where: { status: "HIRED" } } } } } satisfies Prisma.JobSelect;
 const isFilled = (job: { openings: number | null; _count: { applications: number } }) => job.openings !== null && job._count.applications >= job.openings;
 
-/** ما ينطبق عليه شرط القاعدة، لكل الوظائف أو لوظيفة واحدة */
-export async function findMatches(key: RuleKey, params: RuleConfig["params"], now = new Date(), jobId?: string): Promise<Match[]> {
+/** ما ينطبق عليه شرط القاعدة في وظائف scope، أو كل الوظائف إن كان فارغًا */
+export async function findMatches(key: RuleKey, params: RuleConfig["params"], now = new Date(), scope: Prisma.JobWhereInput = {}): Promise<Match[]> {
   const match = (id: string, version: Date, cause: string): Match => ({ jobId: id, version, dedupeKey: `${key}:${id}:${cause}` });
-  const base = { status: "PUBLISHED", ...(jobId ? { id: jobId } : {}) } satisfies Prisma.JobWhereInput;
+  const base = { ...scope, status: "PUBLISHED" } satisfies Prisma.JobWhereInput;
 
   if (key === "job_expired") {
     const jobs = await db.job.findMany({ where: { ...base, closesAt: { lt: now } }, select: { id: true, updatedAt: true, closesAt: true } });
@@ -60,7 +61,7 @@ export async function findMatches(key: RuleKey, params: RuleConfig["params"], no
   if (key === "review_overdue") {
     const jobs = await db.job.findMany({
       where: {
-        ...(jobId ? { id: jobId } : {}),
+        ...scope,
         hiringManager: { isActive: true },
         applications: { some: { status: "ACTIVE", managerReviews: { some: { status: "PENDING", createdAt: { lte: new Date(now.getTime() - params.remindHours * 3_600_000) } } } } },
       },
@@ -79,7 +80,7 @@ export async function findMatches(key: RuleKey, params: RuleConfig["params"], no
     });
   }
   if (key === "invite_accepted") {
-    const apps = await db.application.findMany({ where: { AND: [inviteReadyWhere, jobId ? { jobId } : {}] }, select: { id: true, jobId: true, job: { select: openingsSelect }, managerReviews: { where: { isLatest: true }, select: { id: true } } } });
+    const apps = await db.application.findMany({ where: { AND: [inviteReadyWhere, { job: scope }] }, select: { id: true, jobId: true, job: { select: openingsSelect }, managerReviews: { where: { isLatest: true }, select: { id: true } } } });
     return apps.filter((a) => !isFilled(a.job)).map((a) => ({ jobId: a.jobId, applicationId: a.id, dedupeKey: `${key}:${a.id}:${a.managerReviews[0].id}` }));
   }
   if (key === "feedback_overdue") {
@@ -87,7 +88,7 @@ export async function findMatches(key: RuleKey, params: RuleConfig["params"], no
       where: {
         // طلب تغيير الموعد المعلّق يعني أن المقابلة لم تتم غالبًا
         status: { in: ["SCHEDULED", "CONFIRMED", "COMPLETED"] },
-        application: { status: "ACTIVE", ...(jobId ? { jobId } : {}) },
+        application: { status: "ACTIVE", job: scope },
         // الأقدم من ذلك لا يُلاحق، فتفعيل القاعدة لا يرسل بريدًا عن مقابلات قديمة
         scheduledAt: { lt: now, gte: new Date(now.getTime() - FEEDBACK_LOOKBACK_MS) },
       },
@@ -112,7 +113,7 @@ export async function findMatches(key: RuleKey, params: RuleConfig["params"], no
   if (key === "offer_expiry") {
     const day = 86_400_000;
     const offers = await db.offer.findMany({
-      where: { status: "SENT", expiresAt: { lte: new Date(now.getTime() + day) }, application: { status: "ACTIVE", ...(jobId ? { jobId } : {}) } },
+      where: { status: "SENT", expiresAt: { lte: new Date(now.getTime() + day) }, application: { status: "ACTIVE", job: scope } },
       select: { id: true, expiresAt: true, sentAt: true, applicationId: true, application: { select: { jobId: true } } },
     });
     return offers.flatMap((o) => {
@@ -124,7 +125,7 @@ export async function findMatches(key: RuleKey, params: RuleConfig["params"], no
   }
   if (key === "documents_missing") {
     const apps = await db.application.findMany({
-      where: { status: "ACTIVE", job: { ...(jobId ? { id: jobId } : {}), stages: { some: { requirements: { some: { type: "DOCUMENT" } } } } } },
+      where: { status: "ACTIVE", job: { ...scope, stages: { some: { requirements: { some: { type: "DOCUMENT" } } } } } },
       select: {
         id: true,
         jobId: true,
@@ -164,8 +165,8 @@ export async function findMatches(key: RuleKey, params: RuleConfig["params"], no
         request: {
           status: "PENDING",
           OR: [
-            { kind: "JOB", ...(jobId ? { jobId } : {}) },
-            { kind: "OFFER", application: { status: "ACTIVE", ...(jobId ? { jobId } : {}) } },
+            { kind: "JOB", job: scope },
+            { kind: "OFFER", application: { status: "ACTIVE", job: scope } },
           ],
         },
       },
@@ -196,11 +197,6 @@ export async function findMatches(key: RuleKey, params: RuleConfig["params"], no
     select: { id: true, updatedAt: true, closesAt: true, _count: { select: { applications: true } } },
   });
   return jobs.filter((j) => j._count.applications < params.minApplications).map((j) => match(j.id, j.updatedAt, j.closesAt!.toISOString()));
-}
-
-export async function loadRules(): Promise<Record<RuleKey, RuleConfig>> {
-  const saved = new Map((await db.automationRule.findMany()).map((r) => [r.key, r]));
-  return Object.fromEntries(RULE_KEYS.map((key) => [key, ruleConfig(key, saved.get(key))])) as Record<RuleKey, RuleConfig>;
 }
 
 export async function isAutomationPaused() {
@@ -239,26 +235,22 @@ export async function runAutomations(now = new Date()): Promise<{ paused: boolea
 
   const rules = await loadRules();
   for (const key of RULE_KEYS) {
-    const { mode, params } = rules[key];
+    const wanted: Prisma.AutomationRunCreateManyInput[] = [];
+    // كل شركة بإعدادها، وما بقي من الشركات بإعداد المجموعة
+    for (const rule of rules[key]) {
+      const { mode, params } = rule.config;
+      if (mode === "OFF" && !RUNS_WHEN_OFF.has(key)) continue;
+      const status = mode === "SUGGEST" ? ("SUGGESTED" as const) : ("SCHEDULED" as const);
+      const runAt = mode === "DELAYED" ? new Date(now.getTime() + params.delayHours * 3_600_000) : now;
+      const matches = await findMatches(key, params, now, jobsUnder(rule, rules[key]));
+      wanted.push(...matches.map((m) => ({ ruleKey: key, jobId: m.jobId, applicationId: m.applicationId, dedupeKey: m.dedupeKey, status, runAt })));
+    }
     const pending = await db.automationRun.findMany({ where: { ruleKey: key, status: { in: ["SUGGESTED", "SCHEDULED"] } }, select: { id: true, dedupeKey: true, status: true } });
-    const matches = mode === "OFF" && !RUNS_WHEN_OFF.has(key) ? [] : await findMatches(key, params, now);
-    const status = mode === "SUGGEST" ? ("SUGGESTED" as const) : ("SCHEDULED" as const);
     // ما لم يعد شرطه قائمًا (مُدّد الموعد) أو سُجل بوضع سابق يُحذف، فيُسجل من جديد إن كان قائمًا
-    const current = new Set(matches.map((m) => m.dedupeKey));
-    const stale = pending.filter((p) => !current.has(p.dedupeKey) || p.status !== status).map((p) => p.id);
+    const current = new Map(wanted.map((w) => [w.dedupeKey, w.status]));
+    const stale = pending.filter((p) => current.get(p.dedupeKey) !== p.status).map((p) => p.id);
     if (stale.length) await db.automationRun.deleteMany({ where: { id: { in: stale }, status: { in: ["SUGGESTED", "SCHEDULED"] } } });
-    if (!matches.length) continue;
-    await db.automationRun.createMany({
-      data: matches.map((m) => ({
-        ruleKey: key,
-        jobId: m.jobId,
-        applicationId: m.applicationId,
-        dedupeKey: m.dedupeKey,
-        status,
-        runAt: mode === "DELAYED" ? new Date(now.getTime() + params.delayHours * 3_600_000) : now,
-      })),
-      skipDuplicates: true,
-    });
+    if (wanted.length) await db.automationRun.createMany({ data: wanted, skipDuplicates: true });
   }
 
   const due = await db.automationRun.findMany({ where: { status: "SCHEDULED", runAt: { lte: now }, customRuleId: null }, select: { id: true }, orderBy: { runAt: "asc" } });
@@ -277,13 +269,13 @@ export async function runAutomations(now = new Date()): Promise<{ paused: boolea
 
 /** تنفيذ إجراء مسجل: تلقائيًا (actorId فارغ) أو بضغطة موظف. يعيد false إن لم يعد الإجراء صالحًا */
 export async function executeRun(id: string, actorId: string | null, now = new Date()): Promise<boolean> {
-  const run = await db.automationRun.findUnique({ where: { id } });
+  const run = await db.automationRun.findUnique({ where: { id }, include: { job: { select: { companyId: true } } } });
   if (!run || !isRuleKey(run.ruleKey)) return false;
   const key = run.ruleKey;
-  const config = (await loadRules())[key];
+  const config = await ruleFor(key, run.job.companyId);
   // قد يكون الوضع تغيّر بعد بدء الدورة
   if (!actorId && ((config.mode === "OFF" && !RUNS_WHEN_OFF.has(key)) || config.mode === "SUGGEST")) return false;
-  const match = (await findMatches(key, config.params, now, run.jobId)).find((m) => m.dedupeKey === run.dedupeKey);
+  const match = (await findMatches(key, config.params, now, { id: run.jobId })).find((m) => m.dedupeKey === run.dedupeKey);
   if (!match) return false;
 
   const { action } = AUTOMATION_RULES[key];

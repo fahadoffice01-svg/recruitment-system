@@ -3,12 +3,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const count = vi.fn();
 const table = { count: (args: unknown) => count(args) };
-vi.mock("@/lib/db", () => ({ db: { job: table, application: table, interview: table, note: table, pipelineStage: table, automationRun: table } }));
-vi.mock("@/lib/dal", () => ({ requireRole: vi.fn() }));
-vi.mock("@/i18n/navigation", () => ({ redirect: vi.fn() }));
+const company = vi.fn();
+vi.mock("@/lib/db", () => ({ db: { company: { count: (args: unknown) => company(args) }, job: table, application: table, interview: table, note: table, pipelineStage: table, automationRun: table } }));
+const requireRole = vi.fn();
+vi.mock("@/lib/dal", () => ({ requireRole: () => requireRole() }));
+vi.mock("@/i18n/navigation", () => ({ redirect: vi.fn(() => { throw new Error("redirected"); }) }));
 
 const { applicationScope, covers, jobScope, staffOf } = await import("@/lib/scope");
-const { SCOPED_FIELDS, formInScope } = await import("@/lib/scope-guard");
+const { SCOPED_FIELDS, formInScope, requireSettings } = await import("@/lib/scope-guard");
 
 const group = { companyId: null };
 const branch = { companyId: "b" };
@@ -55,6 +57,23 @@ describe("formInScope", () => {
   });
 });
 
+describe("requireSettings", () => {
+  const settings = (user: object, companyId?: string) => {
+    requireRole.mockResolvedValue(user);
+    company.mockResolvedValue(companyId === "gone" ? 0 : 1);
+    return requireSettings("ar", ["HR_MANAGER"], form(companyId ? [["companyId", companyId]] : []));
+  };
+  it("saves for the group or the company a group manager chose", async () => {
+    expect((await settings(group)).companyId).toBeNull();
+    expect((await settings(group, "a")).companyId).toBe("a");
+    await expect(settings(group, "gone")).rejects.toThrow("redirected");
+  });
+  it("keeps a company manager in their company, even when the form omits it or names another", async () => {
+    expect((await settings(branch)).companyId).toBe("b");
+    await expect(settings(branch, "a")).rejects.toThrow("redirected");
+  });
+});
+
 // حراسة: ملف جديد ينسى النطاق يفشل هنا قبل أن يصل إلى المستخدمين
 describe("every hiring-team entry point is scoped", () => {
   const read = (path: string) => readFileSync(path, "utf8");
@@ -78,6 +97,11 @@ describe("every hiring-team entry point is scoped", () => {
     const pages = files("src/app/[locale]/dashboard", /page\.tsx$/).filter((f) => editorsOnly.test(read(f)));
     expect(pages.length).toBeGreaterThan(5);
     for (const file of pages) expect(read(file), file).toMatch(/Scope\(user\)|companyOptions\(user|user\.companyId/);
+  });
+  it("settings pages edit one company or are for the system admin", () => {
+    const pages = files("src/app/[locale]/dashboard/settings", /page\.tsx$/);
+    expect(pages.length).toBeGreaterThan(4);
+    for (const file of pages) expect(read(file), file).toMatch(/settingsPage\(|requireRole\(locale, \["ADMIN"\]\)/);
   });
   it("downloads never rely on the role alone", () => {
     for (const file of files("src/app/api", /route\.ts$/)) expect(read(file), file).not.toContain("canEditJobs");

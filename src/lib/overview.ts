@@ -197,8 +197,7 @@ export async function getWorkQueues(user: CurrentUser, now = new Date()): Promis
         return {
           key: "automation",
           count,
-          // الإعدادات لمن نطاقه المجموعة
-          allHref: user.companyId ? undefined : "/dashboard/settings/automation",
+          allHref: "/dashboard/settings/automation",
           items: rows.map((r) => ({ id: r.id, href: `/dashboard/jobs/${r.job.id}`, title: "", jobAr: r.job.titleAr, jobEn: r.job.titleEn, date: r.runAt })),
         };
       })(),

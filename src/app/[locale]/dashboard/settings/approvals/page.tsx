@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
 import { deletePolicyAction } from "@/actions/approvals";
+import { companyOptions } from "@/lib/companies";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { departmentOptions, staffOptions } from "@/lib/job-admin";
@@ -16,10 +17,11 @@ export default async function ApprovalPoliciesPage() {
     getTranslations("Approvals"),
     db.approvalPolicy.findMany({
       orderBy: [{ kind: "asc" }, { priority: "asc" }, { createdAt: "asc" }],
-      include: { steps: { orderBy: { order: "asc" }, include: { user: { select: { id: true, name: true, email: true, isActive: true } } } } },
+      include: { company: { select: { nameAr: true, nameEn: true } }, department: { select: { nameAr: true, nameEn: true } }, steps: { orderBy: { order: "asc" }, include: { user: { select: { id: true, name: true, email: true, isActive: true } } } } },
     }),
     staffOptions(),
   ]);
+  const companies = await companyOptions(user, locale);
   const departments = await departmentOptions(user, locale, { withCompany: true, selected: policies.map((p) => p.departmentId) });
   const ar = locale === "ar";
 
@@ -32,11 +34,12 @@ export default async function ApprovalPoliciesPage() {
       {policies.map((p) => {
         // معتمد عُطّل حسابه يبقى ظاهرًا حتى يستبدله المدير
         const inactive = p.steps.flatMap((s) => (s.user && !s.user.isActive ? [{ id: s.user.id, name: t("inactiveUser", { name: s.user.name ?? s.user.email }) }] : []));
+        const scope = p.department ?? p.company;
         return (
           <details key={p.id} data-policy={p.id} className="rounded-xl border border-slate-200 p-5 dark:border-slate-800">
             <summary className="cursor-pointer">
               <span className="font-semibold">{ar ? p.nameAr : p.nameEn}</span>
-              <span className="ms-2 text-xs text-slate-500">{t(`kinds.${p.kind}`)} · {t("priorityN", { n: p.priority })}</span>
+              <span className="ms-2 text-xs text-slate-500">{t(`kinds.${p.kind}`)} · {t("priorityN", { n: p.priority })}{scope ? ` · ${ar ? scope.nameAr : scope.nameEn}` : ""}</span>
               <span className="mt-1 block text-sm text-slate-600 dark:text-slate-400">
                 {p.steps.map((s) => (s.user ? (s.user.name ?? s.user.email) : t(`types.${s.type}`))).join(ar ? " ← " : " → ")}
               </span>
@@ -45,6 +48,7 @@ export default async function ApprovalPoliciesPage() {
               <PolicyForm
                 key={p.updatedAt.toISOString()}
                 locale={locale}
+                companies={companies}
                 departments={departments}
                 staff={[...staff, ...inactive]}
                 initial={{
@@ -54,6 +58,7 @@ export default async function ApprovalPoliciesPage() {
                   nameAr: p.nameAr,
                   nameEn: p.nameEn,
                   priority: p.priority,
+                  companyId: p.companyId ?? "",
                   departmentId: p.departmentId ?? "",
                   minSalary: p.minSalary?.toString() ?? "",
                   minOpenings: p.minOpenings?.toString() ?? "",
@@ -74,9 +79,10 @@ export default async function ApprovalPoliciesPage() {
         <PolicyForm
           key={policies.length}
           locale={locale}
+          companies={companies}
           departments={departments}
           staff={staff}
-          initial={{ kind: "JOB", nameAr: "", nameEn: "", priority: 10, departmentId: "", minSalary: "", minOpenings: "", aboveRange: false, steps: [{ type: "HIRING_MANAGER", userId: null }, { type: "HR_MANAGER", userId: null }] }}
+          initial={{ kind: "JOB", nameAr: "", nameEn: "", priority: 10, companyId: "", departmentId: "", minSalary: "", minOpenings: "", aboveRange: false, steps: [{ type: "HIRING_MANAGER", userId: null }, { type: "HR_MANAGER", userId: null }] }}
         />
       </Section>
     </div>

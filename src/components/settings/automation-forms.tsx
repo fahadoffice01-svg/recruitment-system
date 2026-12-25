@@ -14,46 +14,56 @@ const submit = (dispatch: (formData: FormData) => void) => (event: FormEvent<HTM
   startTransition(() => dispatch(formData));
 };
 
+type RuleValues = { modes: AutomationMode[]; mode: AutomationMode; params: { name: string; value: number; min: number; max: number }[] };
+
 export function RuleForm({
   locale,
+  companyId,
   ruleKey,
   modes,
-  mode: savedMode,
+  mode,
   params,
 }: {
   locale: string;
+  companyId: string | null;
   ruleKey: string;
-  modes: AutomationMode[];
-  mode: AutomationMode;
-  params: { name: string; value: number; min: number; max: number }[];
-}) {
+} & RuleValues) {
   const t = useTranslations("Automation");
   const [state, dispatch, pending] = useActionState(saveRuleAction, undefined);
-  const [mode, setMode] = useState(savedMode);
   return (
     <form data-rule={ruleKey} onSubmit={submit(dispatch)} className="space-y-3">
       <input type="hidden" name="locale" value={locale} />
+      <input type="hidden" name="companyId" value={companyId ?? ""} />
       <input type="hidden" name="key" value={ruleKey} />
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
       {state?.ok ? <p role="status" className="text-sm text-green-700 dark:text-green-400">{t("saved")}</p> : null}
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Select label={t("mode")} name="mode" value={mode} onChange={(e) => setMode(e.target.value as AutomationMode)}>
-          {modes.map((m) => (
-            <option key={m} value={m}>{t(`modes.${m}`)}</option>
-          ))}
-        </Select>
-        {params.map((p) => {
-          // المهلة لا معنى لها إلا في وضع التنفيذ بمهلة، وتُرسل قيمتها مخفية في غيره
-          const hidden = p.name === "delayHours" && mode !== "DELAYED";
-          return hidden ? (
-            <input key={p.name} type="hidden" name={p.name} value={p.value} />
-          ) : (
-            <Field key={p.name} label={t(`params.${p.name}`)} name={p.name} type="number" required min={p.min} max={p.max} defaultValue={p.value} />
-          );
-        })}
-      </div>
+      {/* تبدأ الحقول من جديد إن تغيّر المحفوظ، كالرجوع إلى إعداد المجموعة، وتبقى رسالة النجاح */}
+      <RuleFields key={JSON.stringify([mode, params])} modes={modes} mode={mode} params={params} />
       <button type="submit" disabled={pending} className={buttonClass}>{t("save")}</button>
     </form>
+  );
+}
+
+function RuleFields({ modes, mode: savedMode, params }: RuleValues) {
+  const t = useTranslations("Automation");
+  const [mode, setMode] = useState(savedMode);
+  return (
+    <div className="grid gap-4 sm:grid-cols-3">
+      <Select label={t("mode")} name="mode" value={mode} onChange={(e) => setMode(e.target.value as AutomationMode)}>
+        {modes.map((m) => (
+          <option key={m} value={m}>{t(`modes.${m}`)}</option>
+        ))}
+      </Select>
+      {params.map((p) => {
+        // المهلة لا معنى لها إلا في وضع التنفيذ بمهلة، وتُرسل قيمتها مخفية في غيره
+        const hidden = p.name === "delayHours" && mode !== "DELAYED";
+        return hidden ? (
+          <input key={p.name} type="hidden" name={p.name} value={p.value} />
+        ) : (
+          <Field key={p.name} label={t(`params.${p.name}`)} name={p.name} type="number" required min={p.min} max={p.max} defaultValue={p.value} />
+        );
+      })}
+    </div>
   );
 }
 

@@ -16,7 +16,7 @@ export default async function EditJobPage({ params }: PageProps<"/[locale]/dashb
     getTranslations("Jobs"),
     getJobForEdit(user, id),
     companyOptions(user, locale),
-    stageTemplateOptions(locale),
+    stageTemplateOptions(user, locale),
   ]);
   if (!job) notFound();
   const [departments, staff] = await Promise.all([

@@ -8,21 +8,21 @@ import { findCustomMatches } from "@/lib/custom-automation";
 import { parseConditions } from "@/lib/custom-rules";
 import { db } from "@/lib/db";
 import { departmentOptions } from "@/lib/job-admin";
-import { requireGroup } from "@/lib/scope-guard";
+import { settingsPage } from "@/lib/scope-guard";
 import { JOB_APPROVERS } from "@/lib/roles";
 import { Link } from "@/i18n/navigation";
 
 const SHOWN = 20;
 
 /** قاعدة للشركة: تعديلها، وتجربتها على الطلبات الحالية دون تنفيذ، ثم تفعيلها */
-export default async function CustomRulePage({ params }: PageProps<"/[locale]/dashboard/settings/automation/custom/[id]">) {
+export default async function CustomRulePage({ params, searchParams }: PageProps<"/[locale]/dashboard/settings/automation/custom/[id]">) {
   const locale = await rootLocale();
-  const user = await requireGroup(locale, JOB_APPROVERS);
+  const { user } = await settingsPage(locale, JOB_APPROVERS, searchParams);
   const { id } = await params;
   const [t, format, rule] = await Promise.all([
     getTranslations("Automation"),
     getFormatter(),
-    db.customRule.findFirst({ where: { id, archivedAt: null } }),
+    db.customRule.findFirst({ where: { id, archivedAt: null, ...(user.companyId ? { companyId: user.companyId } : {}) }, include: { company: { select: { nameAr: true, nameEn: true } } } }),
   ]);
   if (!rule) notFound();
   const ar = locale === "ar";
@@ -41,18 +41,19 @@ export default async function CustomRulePage({ params }: PageProps<"/[locale]/da
     ).map((a) => [a.id, a]),
   );
   const conditions = parseConditions(rule.conditions);
-  const departments = await departmentOptions(user, locale, { withCompany: true, selected: [conditions?.departmentId] });
+  const departments = await departmentOptions({ companyId: rule.companyId }, locale, { withCompany: true, selected: [conditions?.departmentId] });
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-6 py-12">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <h1 className="text-3xl font-bold" dir="auto">{ar ? rule.nameAr : rule.nameEn}</h1>
+          {rule.company ? <p className="text-sm text-slate-600 dark:text-slate-400">{ar ? rule.company.nameAr : rule.company.nameEn}</p> : null}
           <p data-rule-state={rule.active ? "active" : "stopped"} className="text-sm text-slate-600 dark:text-slate-400">
             {rule.active ? `${t(`custom.modes.${rule.mode}`)} · ${rule.since ? t("custom.since", { date: format.dateTime(rule.since, { dateStyle: "medium", timeStyle: "short" }) }) : t("custom.sinceAll")}` : t("custom.stopped")}
           </p>
         </div>
-        <Link href="/dashboard/settings/automation" className={secondaryButtonClass}>{t("custom.back")}</Link>
+        <Link href={`/dashboard/settings/automation${rule.companyId ? `?company=${rule.companyId}` : ""}`} className={secondaryButtonClass}>{t("custom.back")}</Link>
       </div>
 
       <Section title={t("custom.trial")}>
@@ -80,13 +81,14 @@ export default async function CustomRulePage({ params }: PageProps<"/[locale]/da
           </ul>
         ) : null}
         {fresh.length > SHOWN ? <p className="text-sm text-slate-500">{t("custom.trialMore", { count: fresh.length - SHOWN })}</p> : null}
-        <CustomRuleControls key={rule.updatedAt.toISOString()} locale={locale} id={rule.id} version={rule.updatedAt.toISOString()} active={rule.active} current={fresh.length} />
+        <CustomRuleControls key={rule.updatedAt.toISOString()} locale={locale} companyId={rule.companyId} id={rule.id} version={rule.updatedAt.toISOString()} active={rule.active} current={fresh.length} />
       </Section>
 
       <Section title={t("custom.definition")}>
         <p className="text-sm text-slate-600 dark:text-slate-400">{t("custom.editHint")}</p>
         <CustomRuleForm
           locale={locale}
+          companyId={rule.companyId}
           departments={departments}
           rule={{ id: rule.id, version: rule.updatedAt.toISOString(), nameAr: rule.nameAr, nameEn: rule.nameEn, event: rule.event, waitDays: rule.waitDays, conditions: conditions ?? {}, action: rule.action, tag: rule.tag, mode: rule.mode === "AUTO" ? "AUTO" : "SUGGEST" }}
         />

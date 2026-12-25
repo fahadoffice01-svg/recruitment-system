@@ -1,6 +1,7 @@
 import { getFormatter, getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
 import { connection } from "next/server";
+import { CompanyTabs } from "@/components/company-tabs";
 import { companyOptions } from "@/lib/companies";
 import { requireRole } from "@/lib/dal";
 import { PERIODS, getReport, type Period } from "@/lib/reports";
@@ -54,20 +55,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/[locale]
             </Link>
           ))}
         </nav>
-        {companies.length > 1 ? (
-          <nav className="flex w-full flex-wrap gap-2" aria-label={t("company")}>
-            {[{ id: undefined, name: t("allCompanies") }, ...companies].map((c) => (
-              <Link
-                key={c.id ?? "all"}
-                href={href(period, c.id)}
-                aria-current={c.id === company ? "page" : undefined}
-                className={`rounded-full px-3 py-1 text-sm ${c.id === company ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"}`}
-              >
-                {c.name}
-              </Link>
-            ))}
-          </nav>
-        ) : null}
+        {companies.length > 1 ? <CompanyTabs label={t("company")} all={t("allCompanies")} companies={companies} current={company} href={(c) => href(period, c)} /> : null}
       </div>
 
       <dl className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">

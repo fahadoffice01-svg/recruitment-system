@@ -18,15 +18,15 @@ type Subject = { kind: "JOB"; jobId: string } | { kind: "OFFER"; applicationId: 
 const subjectWhere = (s: Subject) => (s.kind === "JOB" ? { jobId: s.jobId } : { applicationId: s.applicationId });
 
 /** حقائق الوظيفة التي تُقارن بها السلاسل: أعلى راتب في النطاق، أو أدناه إن لم يُحدد غيره */
-export function jobFacts(job: { departmentId: string | null; salaryMin: number | null; salaryMax: number | null; openings: number | null }): ApprovalFacts {
-  return { departmentId: job.departmentId, salary: job.salaryMax ?? job.salaryMin, currency: "SAR", openings: job.openings, aboveRange: false };
+export function jobFacts(job: { companyId: string; departmentId: string | null; salaryMin: number | null; salaryMax: number | null; openings: number | null }): ApprovalFacts {
+  return { companyId: job.companyId, departmentId: job.departmentId, salary: job.salaryMax ?? job.salaryMin, currency: "SAR", openings: job.openings, aboveRange: false };
 }
 
-type OfferJob = { departmentId: string | null; openings: number | null; salaryMax: number | null; salaryCurrency: string | null };
-export const offerJobSelect = { departmentId: true, openings: true, salaryMax: true, salaryCurrency: true } satisfies Prisma.JobSelect;
+type OfferJob = { companyId: string; departmentId: string | null; openings: number | null; salaryMax: number | null; salaryCurrency: string | null };
+export const offerJobSelect = { companyId: true, departmentId: true, openings: true, salaryMax: true, salaryCurrency: true } satisfies Prisma.JobSelect;
 
 export function offerFacts(job: OfferJob, offer: { salary: number; currency: string }): ApprovalFacts {
-  return { departmentId: job.departmentId, openings: job.openings, salary: offer.salary, currency: offer.currency, aboveRange: isAboveRange(job, offer.salary, offer.currency) };
+  return { companyId: job.companyId, departmentId: job.departmentId, openings: job.openings, salary: offer.salary, currency: offer.currency, aboveRange: isAboveRange(job, offer.salary, offer.currency) };
 }
 
 type Policy = { nameAr: string; nameEn: string; steps: { type: ApproverType; userId: string | null }[] };
@@ -113,9 +113,13 @@ export async function decidableSteps(user: CurrentUser, scope: "mine" | "all" = 
   const unmanaged: Prisma.ApprovalStepWhereInput[] = hrManagers.some((m) => !m.companyId) ? [] : [{ request: ofCompanies({ companyId: { notIn: hrManagers.flatMap((m) => m.companyId ?? []) } }) }];
   const direct: Prisma.ApprovalStepWhereInput[] = [
     ...[user, ...delegators].map((owner) => ({
-      // لا ينيب أحد غيره لاعتماد طلب قدّمه بنفسه
-      ...(owner.id === user.id ? {} : { request: { NOT: { submitterIds: { has: owner.id } } } }),
-      OR: [{ approverId: owner.id }, { escalatedToId: owner.id }, ...(owner.role === "HR_MANAGER" ? [{ type: "HR_MANAGER" as const, ...(owner.companyId ? { request: ofCompanies({ companyId: owner.companyId }) } : {}) }] : [])],
+      AND: [
+        // لا ينيب أحد غيره لاعتماد طلب قدّمه بنفسه
+        ...(owner.id === user.id ? [] : [{ request: { NOT: { submitterIds: { has: owner.id } } } }]),
+        // معتمد نُقل إلى شركة أخرى لا يرى طلبات شركته السابقة، وتصل خطوته إلى مدراء النظام
+        ...(owner.companyId ? [{ request: ofCompanies({ companyId: owner.companyId }) }] : []),
+      ],
+      OR: [{ approverId: owner.id }, { escalatedToId: owner.id }, ...(owner.role === "HR_MANAGER" ? [{ type: "HR_MANAGER" as const }] : [])],
     })),
     // ما صُعّد ولا مدير لصاحبه يصل إلى مدراء النظام
     ...(isAdmin ? [{ escalatedAt: { not: null }, escalatedToId: null }] : []),
@@ -141,7 +145,7 @@ export async function decidableSteps(user: CurrentUser, scope: "mine" | "all" = 
 
 /** إرسال العرض: ينقل المرشح إلى مرحلة العرض. على المستدعي قفل الطلب والتحقق من المتطلبات قبله. seen يضمن أن الشروط المُرسلة هي التي رآها المعتمد */
 export async function sendOffer(tx: Tx, applicationId: string, seen?: Date): Promise<boolean> {
-  const app = await tx.application.findUnique({ where: { id: applicationId }, select: { jobId: true } });
+  const app = await tx.application.findUnique({ where: { id: applicationId }, select: { jobId: true, job: { select: { companyId: true } } } });
   if (!app) return false;
   const now = new Date();
   const stage = await tx.pipelineStage.findFirst({ where: { jobId: app.jobId, kind: "OFFER" }, orderBy: { order: "asc" }, select: { id: true } });
@@ -151,7 +155,7 @@ export async function sendOffer(tx: Tx, applicationId: string, seen?: Date): Pro
   });
   const claimed = await tx.offer.updateMany({
     where: { applicationId, status: "DRAFT", ...(seen ? { updatedAt: seen } : {}) },
-    data: { status: "SENT", sentAt: now, expiresAt: await offerExpiry(tx, now) },
+    data: { status: "SENT", sentAt: now, expiresAt: await offerExpiry(tx, app.job.companyId, now) },
   });
   await closeInvites(tx, applicationId);
   return active.count === 1 && claimed.count === 1;

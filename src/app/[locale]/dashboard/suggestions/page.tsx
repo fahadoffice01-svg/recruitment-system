@@ -3,6 +3,7 @@ import { locale as rootLocale } from "next/root-params";
 import { connection } from "next/server";
 import { SuggestionsForm } from "@/components/pipeline/suggestions-form";
 import { Section } from "@/components/ui-extra";
+import { rulesReaching } from "@/lib/company-settings";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { jobScope } from "@/lib/scope";
@@ -17,7 +18,7 @@ export default async function SuggestionsPage() {
   const user = await requireRole(locale, JOB_EDITORS);
   await connection();
   const pending = { status: "SUGGESTED" as const, job: jobScope(user) };
-  const [t, rules] = await Promise.all([
+  const [t, active] = await Promise.all([
     getTranslations("Automation"),
     db.customRule.findMany({
       where: { active: true },
@@ -33,6 +34,7 @@ export default async function SuggestionsPage() {
       },
     }),
   ]);
+  const rules = await rulesReaching(user.companyId, active);
   const ar = locale === "ar";
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-6 py-12">

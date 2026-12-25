@@ -154,9 +154,19 @@ model Company {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
-  departments Department[]
-  jobs        Job[]
-  staff       User[]
+  // القالب المختار تلقائيًا لوظائف الشركة. فارغ يعني القالب الافتراضي للمجموعة
+  stageTemplateId String?
+  stageTemplate   StageTemplate? @relation("CompanyDefaultTemplate", fields: [stageTemplateId], references: [id], onDelete: SetNull)
+
+  departments      Department[]
+  jobs             Job[]
+  staff            User[]
+  hours            AvailabilityWindow[]
+  automationRules  CompanyAutomationRule[]
+  emailTemplates   CompanyEmailTemplate[]
+  stageTemplates   StageTemplate[]         @relation("CompanyTemplates")
+  customRules      CustomRule[]
+  approvalPolicies ApprovalPolicy[]
 }
 
 model Department {
@@ -309,13 +319,19 @@ model ApplicationRequirement {
 // قالب مراحل يُنسخ إلى الوظيفة عند إنشائها، فتعديله لا يغيّر الوظائف القائمة
 model StageTemplate {
   id        String   @id @default(cuid())
+  // قالب يخص شركة، أو للمجموعة كلها إن كان فارغًا. الافتراضي (isDefault) من قوالب المجموعة دائمًا
+  companyId String?
   nameAr    String
   nameEn    String
   isDefault Boolean  @default(false)
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  stages StageTemplateStage[]
+  company    Company?             @relation("CompanyTemplates", fields: [companyId], references: [id], onDelete: Cascade)
+  defaultFor Company[]            @relation("CompanyDefaultTemplate")
+  stages     StageTemplateStage[]
+
+  @@index([companyId])
 }
 
 model StageTemplateStage {
@@ -520,18 +536,21 @@ model InterviewerOnInterview {
   @@id([interviewId, userId])
 }
 
-// أوقات العمل الأسبوعية بتوقيت الشركة. بلا موظف: الافتراضي للجميع
+// أوقات العمل الأسبوعية. لموظف (userId)، أو لشركة (companyId)، أو للمجموعة كلها إن كانا فارغين
 model AvailabilityWindow {
   id          String  @id @default(cuid())
   userId      String?
+  companyId   String?
   // 0 الأحد إلى 6 السبت
   weekday     Int
   startMinute Int
   endMinute   Int
 
-  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user    User?    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@unique([userId, weekday])
+  @@unique([companyId, weekday])
 }
 
 // انشغال أو إجازة. السبب يراه صاحبه فقط
@@ -731,6 +750,19 @@ model AutomationRule {
   updatedAt DateTime       @updatedAt
 }
 
+// ما تجاوزت به شركة إعدادات المجموعة لقاعدة جاهزة. بلا صف هنا ترث الشركة إعدادات المجموعة
+model CompanyAutomationRule {
+  companyId String
+  key       String
+  mode      AutomationMode
+  params    Json
+  updatedAt DateTime       @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@id([companyId, key])
+}
+
 // صف واحد (id = 1): الإيقاف العام
 model AutomationControl {
   id        Int      @id @default(1)
@@ -763,6 +795,8 @@ enum CustomRuleAction {
 // قاعدة تنشئها الشركة من قوائم محددة. الرفض والعرض والتعيين ليست من الإجراءات عمدًا
 model CustomRule {
   id          String           @id @default(cuid())
+  // تنطبق على وظائف شركة واحدة، أو كل الشركات إن كان فارغًا
+  companyId   String?
   nameAr      String
   nameEn      String
   event       CustomRuleEvent
@@ -786,8 +820,11 @@ model CustomRule {
   createdAt   DateTime         @default(now())
   updatedAt   DateTime         @updatedAt
 
+  company   Company?        @relation(fields: [companyId], references: [id], onDelete: Cascade)
   createdBy User?           @relation(fields: [createdById], references: [id], onDelete: SetNull)
   runs      AutomationRun[]
+
+  @@index([companyId])
 }
 
 model AutomationRun {
@@ -837,8 +874,10 @@ model ApprovalPolicy {
   kind         ApprovalKind
   nameAr       String
   nameEn       String
-  // الأصغر يُفحص أولًا، وتُطبق أول سلسلة تنطبق شروطها
+  // الأكثر تحديدًا أولًا: القسم ثم الشركة ثم المجموعة. وعند التساوي الأصغر أولًا
   priority     Int          @default(10)
+  // الشركة هنا للسلاسل التي تشمل كل أقسامها. سلسلة القسم تعرف شركتها منه
+  companyId    String?
   departmentId String?
   minSalary    Int?
   minOpenings  Int?
@@ -847,6 +886,7 @@ model ApprovalPolicy {
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
 
+  company    Company?             @relation(fields: [companyId], references: [id], onDelete: Restrict)
   // حذف قسم له سلسلة ممنوع، حتى لا تصير السلسلة لكل الأقسام
   department Department?          @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   steps      ApprovalPolicyStep[]
@@ -967,4 +1007,19 @@ model EmailTemplate {
   bodyAr    String
   bodyEn    String
   updatedAt DateTime @updatedAt
+}
+
+// نص رسالة تجاوزت به شركة قالب المجموعة
+model CompanyEmailTemplate {
+  companyId String
+  event     String
+  subjectAr String
+  subjectEn String
+  bodyAr    String
+  bodyEn    String
+  updatedAt DateTime @updatedAt
+
+  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@id([companyId, event])
 }

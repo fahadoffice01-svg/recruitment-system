@@ -7,7 +7,7 @@ import { FormError, buttonClass, inputClass } from "@/components/ui";
 
 export type TemplateValues = { subjectAr: string; subjectEn: string; bodyAr: string; bodyEn: string };
 
-export function TemplateForm({ locale, event, values }: { locale: string; event: string; values: TemplateValues }) {
+export function TemplateForm({ locale, companyId, event, values }: { locale: string; companyId: string | null; event: string; values: TemplateValues }) {
   const t = useTranslations("Settings");
   const [state, dispatch, pending] = useActionState(saveEmailTemplateAction, undefined);
   return (
@@ -21,9 +21,11 @@ export function TemplateForm({ locale, event, values }: { locale: string; event:
     >
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="event" value={event} />
+      <input type="hidden" name="companyId" value={companyId ?? ""} />
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
       {state?.ok ? <p role="status" className="text-sm text-green-700 dark:text-green-400">{t("saved")}</p> : null}
-      <div className="grid gap-4 md:grid-cols-2">
+      {/* تبدأ الحقول من جديد إن تغيّر المحفوظ، كالرجوع إلى قالب المجموعة، وتبقى رسالة النجاح */}
+      <div key={JSON.stringify(values)} className="grid gap-4 md:grid-cols-2">
         {(["Ar", "En"] as const).map((lang) => (
           <div key={lang} className="space-y-2" dir={lang === "Ar" ? "rtl" : "ltr"}>
             <label className="block space-y-1 text-sm">
