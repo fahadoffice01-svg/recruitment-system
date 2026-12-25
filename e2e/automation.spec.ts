@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, createDraftJob, createUser, login, newPage, registerAndApply, stamp, waitForMail } from "./helpers";
+import { ADMIN, createDraftJob, createUser, login, newPage, registerAndApply, runAutomationNow, stamp, waitForMail } from "./helpers";
 
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toISOString().slice(0, 10);
 const SETTINGS = "/ar/dashboard/settings/automation";
@@ -10,12 +10,6 @@ async function setRule(page: Page, key: string, mode: string) {
   await form.locator("select[name=mode]").selectOption(mode);
   await form.locator('button:has-text("حفظ القاعدة")').click();
   await expect(form.locator("[role=status]")).toBeVisible();
-}
-
-async function runNow(page: Page) {
-  await page.goto(SETTINGS);
-  await page.click('button:has-text("فحص الآن")');
-  await expect(page.getByText(/تم الفحص/)).toBeVisible();
 }
 
 test("jobs publish on schedule, close when filled or expired, and wrap up in one click", async ({ browser }) => {
@@ -32,7 +26,7 @@ test("jobs publish on schedule, close when filled or expired, and wrap up in one
   const jobUrl = `/ar/dashboard/jobs/${jobId}`;
   await admin.click('button:has-text("اعتماد وجدولة النشر")');
   await expect(admin.getByText(/ستُنشر تلقائيًا في/)).toBeVisible();
-  await runNow(admin);
+  await runAutomationNow(admin);
   await admin.goto(jobUrl);
   await expect(admin.getByText(/ستُنشر تلقائيًا في/)).toBeVisible();
   await expect(admin.getByText("عرض صفحة الوظيفة العامة")).toHaveCount(0);
@@ -61,7 +55,7 @@ test("jobs publish on schedule, close when filled or expired, and wrap up in one
   await admin.fill("input[name=publishAt]", `${day(-1)}T09:00`);
   await admin.click('button:has-text("حفظ")');
   await admin.waitForURL(new RegExp(`/jobs/${jobId}$`));
-  await runNow(admin);
+  await runAutomationNow(admin);
   await admin.goto(jobUrl);
   const link = admin.getByText("عرض صفحة الوظيفة العامة");
   await expect(link).toBeVisible();
@@ -87,7 +81,7 @@ test("jobs publish on schedule, close when filled or expired, and wrap up in one
     await hired.click('button:has-text("قبول العرض")');
     await waitForMail(admin, ADMIN.email, /رد على العرض الوظيفي/);
 
-    await runNow(admin);
+    await runAutomationNow(admin);
     await admin.goto(jobUrl);
     await expect(admin.getByText("المعيّنون 1 من 1")).toBeVisible();
     const pending = admin.locator("[data-automation=job_filled]");
@@ -111,7 +105,7 @@ test("jobs publish on schedule, close when filled or expired, and wrap up in one
   // إعادة النشر بعد الاكتمال لا تُغلق مرة أخرى للسبب نفسه، وانتهاء الموعد يغلقها
   await admin.click('button:has-text("إعادة")');
   await expect(link).toBeVisible();
-  await runNow(admin);
+  await runAutomationNow(admin);
   await admin.goto(jobUrl);
   await expect(link).toBeVisible();
   // تغيير الشواغر ثم إعادتها يبدأ حسابًا جديدًا، فتُغلق الوظيفة المكتملة من جديد
@@ -121,7 +115,7 @@ test("jobs publish on schedule, close when filled or expired, and wrap up in one
     await admin.click('button:has-text("حفظ")');
     await admin.waitForURL(new RegExp(`/jobs/${jobId}$`));
   }
-  await runNow(admin);
+  await runAutomationNow(admin);
   await admin.goto(jobUrl);
   await expect(link).toHaveCount(0);
   await admin.click('button:has-text("إعادة النشر")');
@@ -131,7 +125,7 @@ test("jobs publish on schedule, close when filled or expired, and wrap up in one
   await admin.fill("input[name=publishAt]", "");
   await admin.click('button:has-text("حفظ")');
   await admin.waitForURL(new RegExp(`/jobs/${jobId}$`));
-  await runNow(admin);
+  await runAutomationNow(admin);
   const log = admin.locator("li[data-run]", { hasText: id }).filter({ visible: true });
   await expect(log.filter({ hasText: "إغلاق الوظيفة عند انتهاء موعدها" })).toContainText("نُفّذ");
   await admin.goto(jobUrl);

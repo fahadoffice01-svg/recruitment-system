@@ -1,6 +1,7 @@
 import { getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { getCurrentUser } from "@/lib/dal";
+import { db } from "@/lib/db";
 import { canApproveJobs, canEditJobs } from "@/lib/roles";
 
 /** روابط لوحة التحكم حسب الدور */
@@ -16,6 +17,8 @@ export async function DashboardNav() {
     items.push({ href: "/dashboard/candidates", label: t("candidates") });
   }
   items.push({ href: "/dashboard/interviews", label: t("interviews") });
+  // لمن هو مدير مباشر لوظيفة
+  if (await db.job.findFirst({ where: { hiringManagerId: user.id }, select: { id: true } })) items.push({ href: "/dashboard/reviews", label: t("reviews") });
   items.push({ href: "/dashboard/approvals", label: t("approvals") });
   if (canApproveJobs(user.role)) {
     items.push({ href: "/dashboard/reports", label: t("reports") });

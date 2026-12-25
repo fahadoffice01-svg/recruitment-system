@@ -1,25 +1,45 @@
 import { getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
-import { setManagerAction, toggleActiveAction, updateRoleAction } from "@/actions/users";
+import { toggleActiveAction, updateRoleAction } from "@/actions/users";
 import { secondaryButtonClass, inputClass } from "@/components/ui";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { STAFF_ROLES } from "@/lib/roles";
+import { Link } from "@/i18n/navigation";
+import type { Prisma } from "@/generated/prisma/client";
 import { CreateUserForm } from "./create-user-form";
+import { ManagerForm } from "./manager-form";
 
-export default async function UsersPage() {
+const PAGE_SIZE = 50;
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
+
+export default async function UsersPage({ searchParams }: PageProps<"/[locale]/dashboard/users">) {
   const locale = await rootLocale();
   const admin = await requireRole(locale, ["ADMIN"]);
-  const [t, tRoles, staff, candidateCount] = await Promise.all([
+  const sp = await searchParams;
+  const q = one(sp.q).trim().slice(0, 100);
+  const page = Math.max(Math.trunc(Number(one(sp.page))) || 1, 1);
+  const isStaff = { role: { in: [...STAFF_ROLES] } } satisfies Prisma.UserWhereInput;
+  const where: Prisma.UserWhereInput = q
+    ? { ...isStaff, OR: [{ name: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }] }
+    : isStaff;
+  const [t, tRoles, tPipeline, staff, total, managers, candidateCount] = await Promise.all([
     getTranslations("Users"),
     getTranslations("Roles"),
+    getTranslations("Pipeline"),
     db.user.findMany({
-      where: { role: { in: [...STAFF_ROLES] } },
-      orderBy: { createdAt: "asc" },
-      select: { id: true, name: true, email: true, role: true, isActive: true, managerId: true },
+      where,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      skip: (page - 1) * PAGE_SIZE,
+      take: PAGE_SIZE,
+      select: { id: true, name: true, email: true, role: true, isActive: true, manager: { select: { email: true } } },
     }),
+    db.user.count({ where }),
+    db.user.findMany({ where: { ...isStaff, isActive: true }, orderBy: { name: "asc" }, select: { email: true, name: true } }),
     db.user.count({ where: { role: "CANDIDATE" } }),
   ]);
+  const pages = Math.max(Math.ceil(total / PAGE_SIZE), 1);
+  const pageHref = (n: number) => `/dashboard/users?${new URLSearchParams({ ...(q ? { q } : {}), page: String(n) })}`;
 
   return (
     <div className="mx-auto max-w-5xl space-y-8 px-6 py-12">
@@ -30,6 +50,16 @@ export default async function UsersPage() {
       </div>
 
       <CreateUserForm />
+
+      <form className="flex gap-2" role="search">
+        <input type="search" name="q" defaultValue={q} placeholder={t("search")} aria-label={t("search")} className={`${inputClass} max-w-sm`} />
+        <button type="submit" className={secondaryButtonClass}>{t("searchButton")}</button>
+      </form>
+      <datalist id="staff-emails">
+        {managers.map((m) => (
+          <option key={m.email} value={m.email}>{m.name ?? m.email}</option>
+        ))}
+      </datalist>
 
       <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
         <table className="w-full text-start text-sm">
@@ -70,17 +100,7 @@ export default async function UsersPage() {
                     )}
                   </td>
                   <td className="px-4 py-3">
-                    <form action={setManagerAction} className="flex items-center gap-2">
-                      <input type="hidden" name="locale" value={locale} />
-                      <input type="hidden" name="userId" value={user.id} />
-                      <select name="managerId" defaultValue={user.managerId ?? ""} aria-label={t("colManager")} className={`${inputClass} w-auto`}>
-                        <option value="">{t("noManager")}</option>
-                        {staff.filter((m) => m.id !== user.id && (m.isActive || m.id === user.managerId)).map((m) => (
-                          <option key={m.id} value={m.id}>{m.name ?? m.email}</option>
-                        ))}
-                      </select>
-                      <button type="submit" className={secondaryButtonClass}>{t("setManager")}</button>
-                    </form>
+                    <ManagerForm userId={user.id} managerEmail={user.manager?.email ?? ""} listId="staff-emails" />
                   </td>
                   <td className="px-4 py-3">
                     <span className={user.isActive ? "text-green-700 dark:text-green-400" : "text-slate-500"}>
@@ -104,6 +124,14 @@ export default async function UsersPage() {
           </tbody>
         </table>
       </div>
+      {staff.length === 0 ? <p className="text-sm text-slate-600 dark:text-slate-400">{t("noResults")}</p> : null}
+      {pages > 1 ? (
+        <nav className="flex items-center justify-center gap-3 text-sm" aria-label={tPipeline("pagination")}>
+          {page > 1 ? <Link href={pageHref(page - 1)} className={secondaryButtonClass}>{tPipeline("prev")}</Link> : null}
+          <span>{tPipeline("pageOf", { page, pages })}</span>
+          {page < pages ? <Link href={pageHref(page + 1)} className={secondaryButtonClass}>{tPipeline("next")}</Link> : null}
+        </nav>
+      ) : null}
     </div>
   );
 }

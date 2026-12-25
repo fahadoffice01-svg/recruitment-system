@@ -1,0 +1,61 @@
+import "server-only";
+import { db } from "@/lib/db";
+import { logActivity } from "@/lib/activity";
+import type { CurrentUser } from "@/lib/dal";
+import { notifyReviewDecided, notifyReviewsRequested } from "@/lib/notify";
+import { inTransaction } from "@/lib/transaction";
+import type { Prisma } from "@/generated/prisma/client";
+
+/** ما ينتظر رأي هذا الموظف بصفته المدير المباشر للوظيفة الآن، فيتبع تغيير المدير */
+export function pendingReviewsWhere(managerId: string): Prisma.ManagerReviewWhereInput {
+  return { status: "PENDING", application: { status: "ACTIVE", job: { hiringManagerId: managerId } } };
+}
+
+/**
+ * إرسال مرشحين إلى المدير المباشر لوظائفهم. يعيد عدد من أُرسل فعلًا:
+ * يتخطى غير النشط، ومن ينتظر رأي المدير أصلًا، ووظيفة بلا مدير مباشر نشط.
+ */
+export async function requestReviews(user: CurrentUser, applicationIds: string[]): Promise<number> {
+  const sent = new Map<string, number>();
+  for (const id of applicationIds) {
+    let jobId = "";
+    const created = await inTransaction(async (tx) => {
+      // القفل يمنع طلبين معلّقين للمرشح نفسه
+      await tx.$queryRaw`SELECT "id" FROM "Application" WHERE "id" = ${id} FOR UPDATE`;
+      const app = await tx.application.findFirst({
+        where: { id, status: "ACTIVE", job: { hiringManager: { isActive: true } }, managerReviews: { none: { status: "PENDING" } } },
+        select: { jobId: true },
+      });
+      if (!app) return false;
+      jobId = app.jobId;
+      await tx.managerReview.updateMany({ where: { applicationId: id, isLatest: true }, data: { isLatest: false } });
+      await tx.managerReview.create({ data: { applicationId: id, requestedById: user.id } });
+      return true;
+    });
+    if (!created) continue;
+    sent.set(jobId, (sent.get(jobId) ?? 0) + 1);
+    await logActivity({ actorId: user.id, action: "review.requested", entityType: "Application", entityId: id });
+  }
+  // رسالة واحدة لكل وظيفة، لا رسالة لكل مرشح
+  for (const [jobId, count] of sent) await notifyReviewsRequested(jobId, count, user.id);
+  return [...sent.values()].reduce((a, b) => a + b, 0);
+}
+
+/** فريق التوظيف اتخذ الخطوة التالية بعد رأي المدير، فلا يبقى المرشح في المهام */
+export async function markReviewHandled(applicationId: string) {
+  await db.managerReview.updateMany({ where: { applicationId, isLatest: true, status: { not: "PENDING" }, handledAt: null }, data: { handledAt: new Date() } });
+}
+
+/** رأي المدير المباشر. لا ينقل المرشح ولا يرفضه: القرار التالي لفريق التوظيف */
+export async function decideReview(user: CurrentUser, reviewId: string, accept: boolean, comment: string | null): Promise<boolean> {
+  const review = await db.managerReview.findFirst({ where: { AND: [{ id: reviewId }, pendingReviewsWhere(user.id)] }, select: { applicationId: true } });
+  if (!review) return false;
+  const claimed = await db.managerReview.updateMany({
+    where: { AND: [{ id: reviewId }, pendingReviewsWhere(user.id)] },
+    data: { status: accept ? "ACCEPTED" : "DECLINED", comment, decidedById: user.id, decidedAt: new Date() },
+  });
+  if (claimed.count !== 1) return false;
+  await logActivity({ actorId: user.id, action: accept ? "review.accepted" : "review.declined", entityType: "Application", entityId: review.applicationId });
+  await notifyReviewDecided(reviewId);
+  return true;
+}

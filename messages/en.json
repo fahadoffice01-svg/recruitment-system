@@ -90,7 +90,8 @@
       "stages": "Pipelines",
       "automation": "Automation",
       "approvals": "Approvals",
-      "approvalPolicies": "Approval chains"
+      "approvalPolicies": "Approval chains",
+      "reviews": "My candidates"
     },
     "welcome": "Welcome, {name}",
     "roleLabel": "Your role: {role}",
@@ -137,6 +138,18 @@
       "approvals": {
         "title": "Awaiting your approval",
         "hint": "Jobs and offers that reached your approval step"
+      },
+      "reviews": {
+        "title": "Candidates awaiting your review",
+        "hint": "Sent by the hiring team for your jobs"
+      },
+      "managerAccepted": {
+        "title": "Accepted by the hiring manager",
+        "hint": "Schedule an interview or move them forward"
+      },
+      "managerDeclined": {
+        "title": "Declined by the hiring manager",
+        "hint": "Check the reason, then decide"
       }
     }
   },
@@ -162,7 +175,11 @@
     "candidates": "Registered applicants: {count}",
     "colManager": "Manager",
     "noManager": "No manager",
-    "setManager": "Update"
+    "setManager": "Update",
+    "search": "Search by name or email",
+    "searchButton": "Search",
+    "noResults": "No matching staff.",
+    "managerNotFound": "No other staff member has this email."
   },
   "Account": {
     "title": "My account",
@@ -514,7 +531,10 @@
       "addendumExists": "You have already added an addendum to this feedback.",
       "removeSelfBlind": "You can't remove yourself from the panel before submitting your feedback, because a colleague has already submitted theirs. Ask someone else in HR to remove you.",
       "offerNeedsChain": "This offer goes through an approval chain and can't be sent directly.",
-      "hiringManagerMissing": "The approval chain needs a hiring manager. Set one on the job's edit page."
+      "hiringManagerMissing": "The approval chain needs a hiring manager. Set one on the job's edit page.",
+      "reviewNotSent": "Not sent. The application may be closed, already with the manager, or the job has no active hiring manager.",
+      "reviewChanged": "This application changed and no longer awaits your review.",
+      "declineReasonRequired": "Give a reason so the hiring team can learn from it."
     },
     "notePlaceholder": "Internal note, not visible to the candidate",
     "addNote": "Add note",
@@ -629,6 +649,15 @@
         "sent": "approved and sent the offer",
         "accepted": "accepted the offer",
         "declined": "declined the offer"
+      },
+      "review": {
+        "requested": "Sent to the hiring manager",
+        "accepted": "Accepted by the hiring manager",
+        "declined": "Declined by the hiring manager"
+      },
+      "approval": {
+        "approved": "Approved in the approval chain",
+        "rejected": "Rejected in the approval chain"
       }
     },
     "candidatesTitle": "Candidates",
@@ -676,7 +705,9 @@
     "queues": {
       "stuck": "Stuck in their stage",
       "new": "New, not reviewed",
-      "offers": "Offers to send"
+      "offers": "Offers to send",
+      "accepted": "Accepted by the hiring manager",
+      "declined": "Declined by the hiring manager"
     },
     "needsMyFeedback": "Needs my feedback",
     "editInterview": "Edit interview",
@@ -706,7 +737,23 @@
     "averageOf": "{value} of 5 ({count})",
     "scoreRange": "Lowest and highest",
     "scoresDiffer": "Scores differ",
-    "offerStartChain": "An approval chain applies to this offer. Save the draft to send it to the approvers."
+    "offerStartChain": "An approval chain applies to this offer. Save the draft to send it to the approvers.",
+    "reviewSection": "Hiring manager's review",
+    "reviewSend": "Send to the hiring manager",
+    "reviewAgain": "Ask again",
+    "reviewNoManager": "This job has no active hiring manager. Set one on the job's edit page.",
+    "reviewComment": "Comment (required to decline)",
+    "reviewAccept": "Accept for interview",
+    "reviewDecline": "Decline",
+    "reviewStatus": {
+      "PENDING": "Awaiting manager",
+      "ACCEPTED": "Manager accepted",
+      "DECLINED": "Manager declined"
+    },
+    "reviewsTitle": "My candidates",
+    "reviewsIntro": "Candidates the hiring team sent for your jobs. Your decision goes to the team, not to the candidate.",
+    "reviewsEmpty": "No candidates await your review.",
+    "bulkReview": "Send to the hiring manager"
   },
   "Settings": {
     "emailsTitle": "Email templates",
@@ -729,7 +776,10 @@
       "approval_reminder": "Overdue approval reminder",
       "approval_escalated": "Overdue approval escalated",
       "approval_approved": "Approval chain complete",
-      "approval_rejected": "Approval chain rejected"
+      "approval_rejected": "Approval chain rejected",
+      "review_requested": "Candidates awaiting the hiring manager",
+      "review_reminder": "Hiring manager reminder",
+      "review_decided": "Hiring manager's decision"
     },
     "audience": {
       "candidate": "To the candidate",
@@ -871,6 +921,10 @@
       "approval_overdue": {
         "title": "Chase overdue approvals",
         "description": "Reminds a late approver by email, then also lets their manager decide, or an administrator if they have none."
+      },
+      "review_overdue": {
+        "title": "Remind the hiring manager about candidates",
+        "description": "While a job's manager is late reviewing a candidate, sends them one reminder every 24 hours."
       }
     }
   },

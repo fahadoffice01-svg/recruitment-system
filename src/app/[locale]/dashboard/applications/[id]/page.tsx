@@ -19,6 +19,7 @@ import { criterionAverage, isFeedbackLocked, summarizeScores, visibleFeedbacks }
 import { Link } from "@/i18n/navigation";
 import { inputClass, secondaryButtonClass } from "@/components/ui";
 import { Section, StatusBadge } from "@/components/ui-extra";
+import { DecideReviewForm, RequestReviewForm } from "@/components/pipeline/review-forms";
 import { AddendumForm, FeedbackForm, InterviewForm, NoteForm, OfferForm, RejectForm, SendOfferForm } from "@/components/pipeline/forms";
 
 const APP_STATUS_STYLE: Record<string, string> = {
@@ -46,7 +47,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
     db.application.findUnique({
       where: { id },
       include: {
-        job: { select: { id: true, titleAr: true, titleEn: true, departmentId: true, openings: true, criteria: { orderBy: { order: "asc" } } } },
+        job: { select: { id: true, titleAr: true, titleEn: true, departmentId: true, openings: true, hiringManager: { select: { id: true, name: true, email: true, isActive: true } }, criteria: { orderBy: { order: "asc" } } } },
         stage: { select: { nameAr: true, nameEn: true } },
         resume: { select: { id: true, fileName: true } },
         profile: { include: { user: { select: { name: true, email: true } } } },
@@ -65,6 +66,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
         tags: { include: { tag: true } },
         offer: true,
         approvals: latestApproval,
+        managerReviews: { orderBy: { createdAt: "desc" }, include: { decidedBy: { select: { name: true, email: true } } } },
       },
     }),
   ]);
@@ -101,6 +103,8 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
   const seen = interviews.flatMap((i) => visibleFeedbacks(i, user.id));
   const summary = summarizeScores(seen);
   const isActive = app.status === "ACTIVE";
+  const review = app.managerReviews[0];
+  const isHiringManager = app.job.hiringManager?.id === user.id;
   const approval = app.approvals[0];
   const chainPending = approval?.status === "PENDING";
   const draftOffer = full && app.offer?.status === "DRAFT" ? app.offer : null;
@@ -140,6 +144,27 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
+          {(full && isActive) || ((full || isHiringManager) && app.managerReviews.length) ? (
+            <Section title={t("reviewSection")}>
+              <ul className="space-y-2 text-sm">
+                {app.managerReviews.map((r) => (
+                  <li key={r.id} data-review-status={r.status}>
+                    {t(`reviewStatus.${r.status}`)} · {dt(r.decidedAt ?? r.createdAt)}
+                    {r.decidedBy ? ` · ${who(r.decidedBy)}` : ""}
+                    {r.comment ? <span className="block whitespace-pre-line text-slate-600 dark:text-slate-400" dir="auto">{r.comment}</span> : null}
+                  </li>
+                ))}
+              </ul>
+              {isActive && review?.status === "PENDING" && isHiringManager ? <DecideReviewForm locale={locale} reviewId={review.id} /> : null}
+              {full && isActive && (review?.status !== "PENDING" || !app.job.hiringManager?.isActive) ? (
+                app.job.hiringManager?.isActive ? (
+                  <RequestReviewForm locale={locale} applicationId={app.id} again={!!review} />
+                ) : (
+                  <p className="text-sm text-slate-500">{t("reviewNoManager")}</p>
+                )
+              ) : null}
+            </Section>
+          ) : null}
           <Section title={t("profile")}>
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
               {full ? <Item label={t("email")} value={p.user.email} ltr /> : null}

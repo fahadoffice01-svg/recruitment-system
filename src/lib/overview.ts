@@ -4,17 +4,18 @@ import type { CurrentUser } from "@/lib/dal";
 import { canApproveJobs, canEditJobs } from "@/lib/roles";
 import { isHiringDone, remainingWhere } from "@/lib/jobs";
 import { decidableSteps } from "@/lib/approvals";
+import { pendingReviewsWhere } from "@/lib/manager-review";
 import { slaCutoff } from "@/lib/sla";
 import type { Prisma } from "@/generated/prisma/client";
 
 const TOP = 5;
 
-export type QueueKey = "feedbackDue" | "approvals" | "jobsToApprove" | "offersToSend" | "automation" | "wrapUp" | "reschedules" | "stuck" | "newApplications" | "upcoming";
+export type QueueKey = "feedbackDue" | "approvals" | "reviews" | "managerAccepted" | "managerDeclined" | "jobsToApprove" | "offersToSend" | "automation" | "wrapUp" | "reschedules" | "stuck" | "newApplications" | "upcoming";
 export type QueueItem = { id: string; href: string; title: string; jobAr: string; jobEn: string; date: Date };
 export type Queue = { key: QueueKey; count: number; items: QueueItem[]; allHref?: string };
 
 /** قوائم المرشحين نفسها في لوحة المهام وفي فلتر صفحة المرشحين */
-export const CANDIDATE_QUEUES = ["stuck", "new", "offers"] as const;
+export const CANDIDATE_QUEUES = ["stuck", "new", "accepted", "declined", "offers"] as const;
 export type CandidateQueue = (typeof CANDIDATE_QUEUES)[number];
 
 export function candidateQueueWhere(queue: CandidateQueue, now: Date): Prisma.ApplicationWhereInput {
@@ -24,6 +25,11 @@ export function candidateQueueWhere(queue: CandidateQueue, now: Date): Prisma.Ap
     case "new":
       // لم يبدأ أحد بمراجعتها: في المرحلة الأولى وبلا تقييم، ولم تصبح متأخرة بعد
       return { status: "ACTIVE", rating: null, stage: { order: 0 }, stageEnteredAt: { gte: slaCutoff(now) } };
+    case "accepted":
+      // قبلهم المدير المباشر ولم يتخذ فريق التوظيف الخطوة التالية بعد
+      return { status: "ACTIVE", offer: null, managerReviews: { some: { status: "ACCEPTED", isLatest: true, handledAt: null } } };
+    case "declined":
+      return { status: "ACTIVE", offer: null, managerReviews: { some: { status: "DECLINED", isLatest: true, handledAt: null } } };
     case "offers":
       return { status: "ACTIVE", offer: { status: "DRAFT" }, approvals: { none: { status: "PENDING" } } };
   }
@@ -104,6 +110,24 @@ export async function getWorkQueues(user: CurrentUser, now = new Date()): Promis
       "/dashboard/interviews?view=feedback",
     ),
     (async (): Promise<Queue> => {
+      const where = pendingReviewsWhere(user.id);
+      const [count, rows] = await Promise.all([
+        db.managerReview.count({ where }),
+        db.managerReview.findMany({
+          where,
+          orderBy: { createdAt: "asc" },
+          take: TOP,
+          select: { id: true, createdAt: true, application: { select: { job: jobTitle, profile: { select: { user: { select: { name: true } } } } } } },
+        }),
+      ]);
+      return {
+        key: "reviews",
+        count,
+        allHref: "/dashboard/reviews",
+        items: rows.map(({ id, createdAt, application: a }) => ({ id, href: "/dashboard/reviews", title: a.profile.user.name ?? "—", jobAr: a.job.titleAr, jobEn: a.job.titleEn, date: createdAt })),
+      };
+    })(),
+    (async (): Promise<Queue> => {
       const where = await decidableSteps(user, "mine");
       const [count, rows] = await Promise.all([
         db.approvalStep.count({ where }),
@@ -183,6 +207,8 @@ export async function getWorkQueues(user: CurrentUser, now = new Date()): Promis
         };
       })(),
       interviewQueue("reschedules", { status: "RESCHEDULE_REQUESTED", application: { status: "ACTIVE" } }, true, "/dashboard/interviews"),
+      applicationQueue("managerAccepted", candidateQueueWhere("accepted", now), "stageEnteredAt", "/dashboard/candidates?queue=accepted"),
+      applicationQueue("managerDeclined", candidateQueueWhere("declined", now), "stageEnteredAt", "/dashboard/candidates?queue=declined"),
       applicationQueue("stuck", candidateQueueWhere("stuck", now), "stageEnteredAt", "/dashboard/candidates?queue=stuck"),
       applicationQueue("newApplications", candidateQueueWhere("new", now), "submittedAt", "/dashboard/candidates?queue=new"),
     );

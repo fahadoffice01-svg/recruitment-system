@@ -30,14 +30,23 @@ export async function applicationAccess(
     where: { userId: user.id, interview: { applicationId } },
     select: { interviewId: true },
   });
-  return assigned ? "interviewer" : null;
+  if (assigned) return "interviewer";
+  // المدير المباشر يرى من أُرسل إليه فقط، لا كل المتقدمين
+  const reviewed = await db.managerReview.findFirst({
+    where: { application: { id: applicationId, job: { hiringManagerId: user.id } } },
+    select: { id: true },
+  });
+  return reviewed ? "interviewer" : null;
 }
 
-/** هل المستخدم مقيّم مسند إلى مقابلة ضمن طلب يحمل هذه السيرة */
+/** هل المستخدم مقيّم مسند إلى مقابلة، أو مدير مباشر أُرسل إليه المرشح، ضمن طلب يحمل هذه السيرة */
 export async function interviewerCanSeeResume(userId: string, resumeId: string) {
-  const found = await db.interviewerOnInterview.findFirst({
-    where: { userId, interview: { application: { resumeId } } },
-    select: { interviewId: true },
+  const found = await db.application.findFirst({
+    where: {
+      resumeId,
+      OR: [{ interviews: { some: { interviewers: { some: { userId } } } } }, { managerReviews: { some: {} }, job: { hiringManagerId: userId } }],
+    },
+    select: { id: true },
   });
   return !!found;
 }
