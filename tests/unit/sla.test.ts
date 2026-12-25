@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { businessDaysBetween, isStuck, slaCutoff, slaDays, subtractBusinessDays } from "@/lib/sla";
+import { businessDaysBetween, isStuck, slaCutoff, slaDays, subtractBusinessDays, workingDaysCutoff } from "@/lib/sla";
 
 const at = (iso: string) => new Date(`${iso}T12:00:00+03:00`);
 
@@ -33,5 +33,24 @@ describe("stage SLA in Saudi workdays (Sunday to Thursday)", () => {
     vi.stubEnv("STAGE_SLA_DAYS", "abc");
     expect(slaDays()).toBe(5);
     expect(subtractBusinessDays(at("2026-12-24"), 1)).toEqual(at("2026-12-23"));
+  });
+});
+
+describe("workingDaysCutoff", () => {
+  const riyadh = (iso: string) => new Date(`${iso}+03:00`);
+  it("skips the weekend", () => {
+    // الأحد 10 صباحًا ناقص يوم عمل = الخميس 10 صباحًا
+    expect(workingDaysCutoff(riyadh("2026-12-27T10:00:00"), 1)).toEqual(riyadh("2026-12-24T10:00:00"));
+    expect(workingDaysCutoff(riyadh("2026-12-23T10:00:00"), 2)).toEqual(riyadh("2026-12-21T10:00:00"));
+  });
+  it("never moves backwards as time passes", () => {
+    for (const days of [1, 2, 5]) {
+      let last = 0;
+      for (let t = riyadh("2026-12-20T00:00:00").getTime(); t < riyadh("2027-01-05T00:00:00").getTime(); t += 1_800_000) {
+        const cutoff = workingDaysCutoff(new Date(t), days).getTime();
+        expect(cutoff).toBeGreaterThanOrEqual(last);
+        last = cutoff;
+      }
+    }
   });
 });

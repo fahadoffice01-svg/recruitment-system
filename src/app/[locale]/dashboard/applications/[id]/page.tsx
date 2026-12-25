@@ -26,6 +26,7 @@ import { isFeedbackLocked, overallScore, summarizeScores, visibleFeedbacks, weig
 import { Link } from "@/i18n/navigation";
 import { inputClass, secondaryButtonClass } from "@/components/ui";
 import { Section, StatusBadge } from "@/components/ui-extra";
+import { Suggestions } from "@/components/pipeline/suggestions";
 import { DecideReviewForm, RequestReviewForm } from "@/components/pipeline/review-forms";
 import { AddendumForm, ExtendOfferForm, FeedbackForm, InterviewForm, NoteForm, OfferForm, RejectForm, SendOfferForm } from "@/components/pipeline/forms";
 
@@ -172,6 +173,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
+          {full && isActive ? <Suggestions locale={locale} applicationId={app.id} /> : null}
           {(full && isActive) || ((full || isHiringManager) && app.managerReviews.length) ? (
             <Section title={t("reviewSection")}>
               <ul className="space-y-2 text-sm">

@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { AUTOMATION_RULES, RULE_KEYS, isRuleKey, ruleConfig, type RuleConfig, type RuleKey } from "@/lib/automation-rules";
+import { runCustomRules } from "@/lib/custom-automation";
 import { createInviteIn, inviteWindow } from "@/lib/interviews";
 import { notifyApprovalStep, notifyDocuments, notifyFeedbackLate, notifyInvite, notifyJobClosed, notifyLowApplications, notifyOffer, notifyReviewsOverdue } from "@/lib/notify";
 import { awaitingCandidate } from "@/lib/requirement-rules";
@@ -258,7 +259,7 @@ export async function runAutomations(now = new Date()): Promise<{ paused: boolea
     });
   }
 
-  const due = await db.automationRun.findMany({ where: { status: "SCHEDULED", runAt: { lte: now } }, select: { id: true }, orderBy: { runAt: "asc" } });
+  const due = await db.automationRun.findMany({ where: { status: "SCHEDULED", runAt: { lte: now }, customRuleId: null }, select: { id: true }, orderBy: { runAt: "asc" } });
   for (const { id } of due) {
     // خطأ في إجراء لا يوقف بقية الدورة، ويُعاد في الدورة التالية
     try {
@@ -267,6 +268,8 @@ export async function runAutomations(now = new Date()): Promise<{ paused: boolea
       console.error("[automation] run failed", id, error);
     }
   }
+  // بعد القواعد الجاهزة، فالدعوة التي تجهزها تسبق نقل المرشح
+  done += await runCustomRules(now);
   return { paused: false, done };
 }
 

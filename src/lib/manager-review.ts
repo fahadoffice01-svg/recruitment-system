@@ -11,6 +11,20 @@ export function pendingReviewsWhere(managerId: string): Prisma.ManagerReviewWher
   return { status: "PENDING", application: { status: "ACTIVE", job: { hiringManagerId: managerId } } };
 }
 
+/** طلب رأي المدير المباشر في مرشح داخل معاملة. فارغ إن لم يكن الطلب صالحًا. requestedById فارغ لقاعدة تلقائية */
+export async function requestReviewIn(tx: Prisma.TransactionClient, applicationId: string, requestedById: string | null): Promise<{ jobId: string } | null> {
+  // القفل يمنع طلبين معلّقين للمرشح نفسه
+  await tx.$queryRaw`SELECT "id" FROM "Application" WHERE "id" = ${applicationId} FOR UPDATE`;
+  const app = await tx.application.findFirst({
+    where: { id: applicationId, status: "ACTIVE", job: { hiringManager: { isActive: true } }, managerReviews: { none: { status: "PENDING" } } },
+    select: { jobId: true },
+  });
+  if (!app) return null;
+  await tx.managerReview.updateMany({ where: { applicationId, isLatest: true }, data: { isLatest: false } });
+  await tx.managerReview.create({ data: { applicationId, requestedById } });
+  return app;
+}
+
 /**
  * إرسال مرشحين إلى المدير المباشر لوظائفهم. يعيد عدد من أُرسل فعلًا:
  * يتخطى غير النشط، ومن ينتظر رأي المدير أصلًا، ووظيفة بلا مدير مباشر نشط.
@@ -20,17 +34,9 @@ export async function requestReviews(user: CurrentUser, applicationIds: string[]
   for (const id of applicationIds) {
     let jobId = "";
     const created = await inTransaction(async (tx) => {
-      // القفل يمنع طلبين معلّقين للمرشح نفسه
-      await tx.$queryRaw`SELECT "id" FROM "Application" WHERE "id" = ${id} FOR UPDATE`;
-      const app = await tx.application.findFirst({
-        where: { id, status: "ACTIVE", job: { hiringManager: { isActive: true } }, managerReviews: { none: { status: "PENDING" } } },
-        select: { jobId: true },
-      });
-      if (!app) return false;
-      jobId = app.jobId;
-      await tx.managerReview.updateMany({ where: { applicationId: id, isLatest: true }, data: { isLatest: false } });
-      await tx.managerReview.create({ data: { applicationId: id, requestedById: user.id } });
-      return true;
+      const app = await requestReviewIn(tx, id, user.id);
+      jobId = app?.jobId ?? "";
+      return !!app;
     });
     if (!created) continue;
     sent.set(jobId, (sent.get(jobId) ?? 0) + 1);

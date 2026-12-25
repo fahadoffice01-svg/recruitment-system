@@ -337,6 +337,20 @@ export async function notifyLowApplications(jobId: string) {
   );
 }
 
+/** قاعدة أنشأتها الشركة تنبه فريق التوظيف بمرشحين. الرابط لصفحة المرشح، أو للوحة الوظيفة إن تعددوا */
+export async function notifyRuleMatched(rule: { nameAr: string; nameEn: string }, jobId: string, applicationIds: string[]) {
+  const [job, team] = await Promise.all([db.job.findUnique({ where: { id: jobId }, select: { titleAr: true, titleEn: true } }), hiringTeam(jobId)]);
+  if (!job || !applicationIds.length) return;
+  await enqueueEmails(
+    jobsFor("automation.rule_matched", team, (l) => ({
+      rule: l === "ar" ? rule.nameAr : rule.nameEn,
+      job: title(job, l),
+      count: String(applicationIds.length),
+      link: `${appUrl()}/${l}/dashboard/${applicationIds.length === 1 ? `applications/${applicationIds[0]}` : `jobs/${jobId}/pipeline`}`,
+    })),
+  );
+}
+
 /** تنبيه من يعتمد: مدراء التوظيف النشطون، أو مدراء النظام إن لم يوجد مدير توظيف. بلا ذكر الراتب */
 export async function notifyApprovalNeeded(kind: "job" | "offer", id: string, requestedBy: string) {
   const active = (role: "HR_MANAGER" | "ADMIN") =>
@@ -452,7 +466,7 @@ const reviewJob = (jobId: string) =>
   });
 
 /** مرشحون جدد ينتظرون رأي المدير المباشر. من أرسل إلى نفسه لا يحتاج بريدًا */
-export async function notifyReviewsRequested(jobId: string, count: number, requestedBy: string) {
+export async function notifyReviewsRequested(jobId: string, count: number, requestedBy: string | null) {
   const job = await reviewJob(jobId);
   if (!job?.hiringManager?.isActive || job.hiringManager.id === requestedBy) return;
   await enqueueEmails(
