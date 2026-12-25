@@ -7,6 +7,7 @@ import type { CurrentUser } from "@/lib/dal";
 import { notifyApprovalDecided, notifyApprovalStep, notifyOffer } from "@/lib/notify";
 import { offerExpiry } from "@/lib/offers";
 import { isOfferBlocked } from "@/lib/requirements";
+import { covers } from "@/lib/scope";
 import { inTransaction } from "@/lib/transaction";
 import type { Prisma } from "@/generated/prisma/client";
 import type { ApprovalKind, ApproverType } from "@/generated/prisma/enums";
@@ -70,7 +71,8 @@ export async function startApproval(
   if (!policy) return { requestId: null };
   if (!hiringManagerId && policy.steps.some((s) => s.type === "HIRING_MANAGER")) return { error: "hiringManagerMissing" };
 
-  const submitters = await tx.user.findMany({ where: { id: { in: submitterIds } }, select: { id: true, manager: { select: { id: true, isActive: true } } } });
+  const submitters = await tx.user.findMany({ where: { id: { in: submitterIds } }, select: { id: true, manager: { select: { id: true, isActive: true, companyId: true } } } });
+  const { companyId } = await tx.job.findFirstOrThrow({ where: subject.kind === "JOB" ? { id: subject.jobId } : { applications: { some: { id: subject.applicationId } } }, select: { companyId: true } });
   const request = await tx.approvalRequest.create({
     data: {
       kind: subject.kind,
@@ -82,9 +84,9 @@ export async function startApproval(
       steps: {
         create: policy.steps.map((s, order) => {
           let approverId = s.type === "HIRING_MANAGER" ? hiringManagerId : s.userId;
-          // لا يعتمد أحد طلبه: خطوته تنتقل إلى مديره
+          // لا يعتمد أحد طلبه: خطوته تنتقل إلى مديره، ما لم يكن من شركة أخرى
           const manager = submitters.find((u) => u.id === approverId)?.manager;
-          if (manager?.isActive && !submitterIds.includes(manager.id)) approverId = manager.id;
+          if (manager?.isActive && covers(manager, companyId) && !submitterIds.includes(manager.id)) approverId = manager.id;
           return { order, type: s.type, approverId, ...(order === 0 ? { status: "PENDING" as const, activatedAt: new Date() } : {}) };
         }),
       },
@@ -95,22 +97,25 @@ export async function startApproval(
 }
 
 /**
- * الخطوات التي يستطيع المستخدم البت فيها الآن: المعتمد نفسه، ومن أنابه، ومن صُعّدت إليه، وكل مدراء التوظيف لخطوتهم.
+ * الخطوات التي يستطيع المستخدم البت فيها الآن: المعتمد نفسه، ومن أنابه، ومن صُعّدت إليه، ومدراء التوظيف في شركة الوظيفة أو المجموعة لخطوتهم.
  * صاحب الطلب لا يعتمد طلبه، حتى بالإنابة. ومدير النظام يستطيع البت في الباقي حتى لا يتوقف طلب.
  */
 export async function decidableSteps(user: CurrentUser, scope: "mine" | "all" = "all"): Promise<Prisma.ApprovalStepWhereInput> {
   const now = new Date();
   const isAdmin = user.role === "ADMIN";
   const [delegators, otherAdmins, hrManagers] = await Promise.all([
-    db.user.findMany({ where: { delegateId: user.id, delegateUntil: { gt: now }, isActive: true }, select: { id: true, role: true } }),
+    db.user.findMany({ where: { delegateId: user.id, delegateUntil: { gt: now }, isActive: true }, select: { id: true, role: true, companyId: true } }),
     isAdmin ? db.user.count({ where: { role: "ADMIN", isActive: true, id: { not: user.id } } }) : 1,
-    isAdmin ? db.user.count({ where: { role: "HR_MANAGER", isActive: true } }) : 0,
+    isAdmin ? db.user.findMany({ where: { role: "HR_MANAGER", isActive: true }, distinct: ["companyId"], select: { companyId: true } }) : [],
   ]);
+  const ofCompanies = (job: Prisma.JobWhereInput): Prisma.ApprovalRequestWhereInput => ({ OR: [{ job }, { application: { job } }] });
+  // وظائف لا مدير توظيف نشطًا لشركتها ولا للمجموعة
+  const unmanaged: Prisma.ApprovalStepWhereInput[] = hrManagers.some((m) => !m.companyId) ? [] : [{ request: ofCompanies({ companyId: { notIn: hrManagers.flatMap((m) => m.companyId ?? []) } }) }];
   const direct: Prisma.ApprovalStepWhereInput[] = [
     ...[user, ...delegators].map((owner) => ({
       // لا ينيب أحد غيره لاعتماد طلب قدّمه بنفسه
       ...(owner.id === user.id ? {} : { request: { NOT: { submitterIds: { has: owner.id } } } }),
-      OR: [{ approverId: owner.id }, { escalatedToId: owner.id }, ...(owner.role === "HR_MANAGER" ? [{ type: "HR_MANAGER" as const }] : [])],
+      OR: [{ approverId: owner.id }, { escalatedToId: owner.id }, ...(owner.role === "HR_MANAGER" ? [{ type: "HR_MANAGER" as const, ...(owner.companyId ? { request: ofCompanies({ companyId: owner.companyId }) } : {}) }] : [])],
     })),
     // ما صُعّد ولا مدير لصاحبه يصل إلى مدراء النظام
     ...(isAdmin ? [{ escalatedAt: { not: null }, escalatedToId: null }] : []),
@@ -118,7 +123,7 @@ export async function decidableSteps(user: CurrentUser, scope: "mine" | "all" = 
   const notMine: Prisma.ApprovalStepWhereInput = { request: { NOT: { submitterIds: { has: user.id } } } };
   // المدير الوحيد للنظام مستثنى حتى لا يتعطل طلبه نهائيًا، إلا خطوة يستطيع مدير توظيف آخر البت فيها ولم تُصعّد
   const ownRequests: Prisma.ApprovalStepWhereInput =
-    isAdmin && otherAdmins === 0 ? { OR: [notMine, { type: { not: "HR_MANAGER" } }, { escalatedAt: { not: null } }, ...(hrManagers === 0 ? [{}] : [])] } : notMine;
+    isAdmin && otherAdmins === 0 ? { OR: [notMine, { type: { not: "HR_MANAGER" } }, { escalatedAt: { not: null } }, ...unmanaged] } : notMine;
   return {
     status: "PENDING",
     AND: [

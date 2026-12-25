@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
-import { listDepartments, listOpenJobs, type CareersFilters } from "@/lib/jobs";
+import { listCompanies, listDepartments, listOpenJobs, type CareersFilters } from "@/lib/jobs";
 import { Link } from "@/i18n/navigation";
 import { buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
 import type { EmploymentType, WorkplaceType } from "@/generated/prisma/enums";
@@ -34,31 +34,44 @@ function one(value: string | string[] | undefined) {
 
 async function JobsList({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
+  const [companies, allDepartments] = await Promise.all([listCompanies(), listDepartments()]);
+  const company = companies.find((c) => c.id === one(params.company))?.id;
+  const departments = allDepartments.filter((d) => !company || d.companyId === company);
   const filters: CareersFilters = {
     q: one(params.q)?.slice(0, 100) || undefined,
-    department: one(params.department) || undefined,
+    company,
+    // قسم بقي من تصفية شركة أخرى لا يفرغ النتائج
+    department: departments.find((d) => d.id === one(params.department))?.id,
     workplace: WORKPLACES.find((w) => w === one(params.workplace)),
     type: TYPES.find((v) => v === one(params.type)),
   };
 
   const locale = await rootLocale();
-  const [t, tEnums, format, departments, jobs] = await Promise.all([
+  const [t, tEnums, format, jobs] = await Promise.all([
     getTranslations("Careers"),
     getTranslations("Enums"),
     getFormatter(),
-    listDepartments(),
     listOpenJobs(filters),
   ]);
   const ar = locale === "ar";
+  const several = companies.length > 1;
 
   return (
     <>
       <form method="get" className="mt-8 grid gap-3 rounded-xl border border-slate-200 p-4 sm:grid-cols-5 dark:border-slate-800">
         <input name="q" defaultValue={filters.q} placeholder={t("search")} aria-label={t("search")} className={`${inputClass} sm:col-span-2`} />
+        {several ? (
+          <select name="company" defaultValue={company ?? ""} aria-label={t("allCompanies")} className={`${inputClass} sm:col-span-5`}>
+            <option value="">{t("allCompanies")}</option>
+            {companies.map((c) => (
+              <option key={c.id} value={c.id}>{ar ? c.nameAr : c.nameEn}</option>
+            ))}
+          </select>
+        ) : null}
         <select name="department" defaultValue={filters.department ?? ""} aria-label={t("allDepartments")} className={inputClass}>
           <option value="">{t("allDepartments")}</option>
           {departments.map((d) => (
-            <option key={d.id} value={d.id}>{ar ? d.nameAr : d.nameEn}</option>
+            <option key={d.id} value={d.id}>{[several && !company ? companies.find((c) => c.id === d.companyId) : null, d].map((x) => x && (ar ? x.nameAr : x.nameEn)).filter(Boolean).join(" · ")}</option>
           ))}
         </select>
         <select name="workplace" defaultValue={filters.workplace ?? ""} aria-label={t("allWorkplaces")} className={inputClass}>
@@ -91,6 +104,7 @@ async function JobsList({ searchParams }: { searchParams: Promise<Record<string,
                 <h2 className="text-lg font-semibold">{ar ? job.titleAr : job.titleEn}</h2>
                 <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
                   {[
+                    several ? (ar ? job.company.nameAr : job.company.nameEn) : null,
                     job.department ? (ar ? job.department.nameAr : job.department.nameEn) : null,
                     job.location,
                     tEnums(`EmploymentType.${job.employmentType}`),

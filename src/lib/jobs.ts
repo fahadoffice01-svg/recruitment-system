@@ -12,6 +12,7 @@ const JOBS_CACHE = { stale: 60, revalidate: 60, expire: 300 };
 
 export type CareersFilters = {
   q?: string;
+  company?: string;
   department?: string;
   workplace?: WorkplaceType;
   type?: EmploymentType;
@@ -36,6 +37,7 @@ const publicJobSelect = {
   minExperience: true,
   publishedAt: true,
   closesAt: true,
+  company: { select: { nameAr: true, nameEn: true } },
   department: { select: { id: true, nameAr: true, nameEn: true } },
 } satisfies Prisma.JobSelect;
 
@@ -59,6 +61,7 @@ export async function listOpenJobs(filters: CareersFilters) {
               ],
             }
           : {},
+        filters.company ? { companyId: filters.company } : {},
         filters.department ? { departmentId: filters.department } : {},
         filters.workplace ? { workplaceType: filters.workplace } : {},
         filters.type ? { employmentType: filters.type } : {},
@@ -102,7 +105,21 @@ export async function listDepartments() {
   cacheLife("days");
 
   return db.department.findMany({
+    where: { company: { archivedAt: null } },
     orderBy: { nameEn: "asc" },
+    select: { id: true, nameAr: true, nameEn: true, companyId: true },
+  });
+}
+
+/** الشركات العاملة. اسم الشركة وتصفيتها يظهران للمتقدم إن تعددت */
+export async function listCompanies() {
+  "use cache";
+  cacheTag(DEPARTMENTS_TAG);
+  cacheLife("days");
+
+  return db.company.findMany({
+    where: { archivedAt: null },
+    orderBy: { createdAt: "asc" },
     select: { id: true, nameAr: true, nameEn: true },
   });
 }

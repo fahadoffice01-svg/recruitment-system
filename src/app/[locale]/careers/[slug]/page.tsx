@@ -4,7 +4,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
-import { getOpenJob } from "@/lib/jobs";
+import { getOpenJob, listCompanies } from "@/lib/jobs";
 import { Link } from "@/i18n/navigation";
 import { buttonClass } from "@/components/ui";
 
@@ -32,11 +32,11 @@ export async function generateMetadata({ params }: PageProps<"/[locale]/careers/
 export default async function CareerDetailPage({ params }: PageProps<"/[locale]/careers/[slug]">) {
   const { slug } = await params;
   const locale = await rootLocale();
-  const [job, t, tEnums, tHeader, format] = await Promise.all([
+  const [job, companies, t, tEnums, format] = await Promise.all([
     getOpenJob(slug),
+    listCompanies(),
     getTranslations("Careers"),
     getTranslations("Enums"),
-    getTranslations("Header"),
     getFormatter(),
   ]);
   if (!job) notFound();
@@ -56,7 +56,7 @@ export default async function CareerDetailPage({ params }: PageProps<"/[locale]/
     datePosted: job.publishedAt?.toISOString(),
     validThrough: job.closesAt?.toISOString(),
     employmentType: SCHEMA_EMPLOYMENT[job.employmentType],
-    hiringOrganization: { "@type": "Organization", name: process.env.COMPANY_NAME ?? tHeader("brand") },
+    hiringOrganization: { "@type": "Organization", name: ar ? job.company.nameAr : job.company.nameEn },
     jobLocation: { "@type": "Place", address: { "@type": "PostalAddress", addressLocality: job.location } },
     ...(job.workplaceType === "REMOTE" ? { jobLocationType: "TELECOMMUTE" } : {}),
     ...(salaryShown
@@ -81,6 +81,7 @@ export default async function CareerDetailPage({ params }: PageProps<"/[locale]/
       <h1 className="mt-4 text-3xl font-bold">{title}</h1>
       <p className="mt-2 text-slate-600 dark:text-slate-400">
         {[
+          companies.length > 1 ? (ar ? job.company.nameAr : job.company.nameEn) : null,
           job.department ? (ar ? job.department.nameAr : job.department.nameEn) : null,
           job.location,
           tEnums(`EmploymentType.${job.employmentType}`),

@@ -10,19 +10,19 @@ export async function interviewIcs(interviewId: string, forCandidate: boolean, r
       interviewers: { select: { userId: true } },
       application: {
         select: {
+          id: true,
           profile: { select: { userId: true, user: { select: { name: true, email: true } } } },
-          job: { select: { titleAr: true, titleEn: true } },
+          job: { select: { titleAr: true, titleEn: true, company: { select: { nameEn: true } } } },
         },
       },
     },
   });
   if (!interview) return null;
 
-  const company = process.env.COMPANY_NAME || "Recruitment";
   const job = interview.application.job;
   const candidate = interview.application.profile.user;
   const title = forCandidate
-    ? `${company}: ${job.titleEn} / ${job.titleAr}`
+    ? `${job.company.nameEn}: ${job.titleEn} / ${job.titleAr}`
     : `${candidate.name ?? candidate.email}: ${job.titleEn}`;
 
   const cancelled = !!removed || interview.status === "CANCELLED";
@@ -39,6 +39,7 @@ export async function interviewIcs(interviewId: string, forCandidate: boolean, r
   });
   return {
     ics,
+    applicationId: interview.application.id,
     candidateUserId: interview.application.profile.userId,
     interviewerIds: interview.interviewers.map((i) => i.userId),
     cancelled,

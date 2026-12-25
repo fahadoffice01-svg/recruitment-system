@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { hasLocale } from "next-intl";
 import { db } from "@/lib/db";
-import { requireRole } from "@/lib/dal";
+import { requireScoped } from "@/lib/scope-guard";
 import { requestReviews } from "@/lib/manager-review";
 import { moveApplications } from "@/lib/move-applications";
 import { JOB_EDITORS } from "@/lib/roles";
@@ -15,7 +15,7 @@ export type ShortlistState = { error?: "bulkEmpty" | "bulkTooMany" | "invalidSta
 /** تأكيد القائمة المختصرة: نقل من اختارهم الأخصائي إلى المرحلة التالية، وإبلاغ المدير المباشر برسالة واحدة */
 export async function shortlistAction(_prev: ShortlistState, formData: FormData): Promise<ShortlistState> {
   const raw = String(formData.get("locale") ?? "");
-  const user = await requireRole(hasLocale(routing.locales, raw) ? raw : routing.defaultLocale, JOB_EDITORS);
+  const user = await requireScoped(hasLocale(routing.locales, raw) ? raw : routing.defaultLocale, JOB_EDITORS, formData);
   const ids = [...new Set(formData.getAll("ids").map(String))].filter(Boolean);
   if (ids.length === 0) return { error: "bulkEmpty" };
   if (ids.length > MAX_SHORTLIST) return { error: "bulkTooMany" };

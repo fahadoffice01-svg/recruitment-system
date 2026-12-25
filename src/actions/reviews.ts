@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { hasLocale } from "next-intl";
 import { requireRole } from "@/lib/dal";
+import { requireScoped } from "@/lib/scope-guard";
 import { decideReview, requestReviews } from "@/lib/manager-review";
 import { JOB_EDITORS, STAFF_ROLES } from "@/lib/roles";
 import { routing } from "@/i18n/routing";
@@ -14,7 +15,7 @@ function localeFrom(formData: FormData) {
 }
 
 export async function requestReviewAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
-  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
   const sent = await requestReviews(user, [String(formData.get("applicationId") ?? "")]);
   revalidatePath("/[locale]/dashboard", "layout");
   return sent ? { ok: true } : { error: "reviewNotSent" };

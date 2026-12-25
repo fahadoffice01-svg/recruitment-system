@@ -30,7 +30,7 @@ cp .env.example .env
 | `DOMAIN` | النطاق، مثل `jobs.company.com` |
 | `SMTP_HOST` و`SMTP_PORT` و`SMTP_USER` و`SMTP_PASSWORD` و`SMTP_SECURE` | بيانات بريد الشركة |
 | `SMTP_FROM` | المرسل، مثل `"التوظيف <careers@company.com>"` |
-| `COMPANY_NAME` | اسم الشركة كما يظهر في الرسائل ومحركات البحث |
+| `COMPANY_NAME` | اسم الشركة الأولى عند أول تشغيل، ثم يُعدّل من صفحة الشركات. ومع تعدد الشركات هو اسم المجموعة في رسائل الحساب |
 | `RETENTION_MONTHS` | مدة الاحتفاظ بالطلبات المرفوضة (افتراضيًا 12) |
 | `DOCUMENT_RETENTION_DAYS` | أيام بقاء مستندات المتقدم بعد رفض طلبه أو سحبه (افتراضيًا 30) |
 

@@ -5,6 +5,7 @@ import { ShortlistForm } from "@/components/pipeline/shortlist-form";
 import { inputClass, secondaryButtonClass } from "@/components/ui";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
+import { jobScope } from "@/lib/scope";
 import { findDuplicates } from "@/lib/duplicates";
 import { JOB_EDITORS } from "@/lib/roles";
 import { MAX_SHORTLIST, proposeShortlist, shortlistStages } from "@/lib/shortlist";
@@ -21,7 +22,7 @@ function whole(value: string | string[] | undefined, fallback: number, min: numb
 /** القائمة المختصرة: يقترح النظام أعلى الطلبات نقاطًا، ويؤكدها الأخصائي */
 export default async function ShortlistPage({ params, searchParams }: PageProps<"/[locale]/dashboard/jobs/[id]/shortlist">) {
   const locale = await rootLocale();
-  await requireRole(locale, JOB_EDITORS);
+  const user = await requireRole(locale, JOB_EDITORS);
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const top = whole(sp.top, DEFAULT_TOP, 1, MAX_SHORTLIST);
   const min = whole(sp.min, 0, 0, 100);
@@ -29,8 +30,8 @@ export default async function ShortlistPage({ params, searchParams }: PageProps<
   const [t, format, job] = await Promise.all([
     getTranslations("Pipeline"),
     getFormatter(),
-    db.job.findUnique({
-      where: { id },
+    db.job.findFirst({
+      where: { id, ...jobScope(user) },
       select: {
         id: true,
         titleAr: true,
@@ -60,7 +61,7 @@ export default async function ShortlistPage({ params, searchParams }: PageProps<
     list.length === MAX_SHORTLIST && lowest != null
       ? await db.application.count({ where: { jobId: id, status: "ACTIVE", stageId: first!.id, score: lowest } }) - list.filter((a) => a.score === lowest).length
       : 0;
-  const duplicates = await findDuplicates(list.map((a) => a.profileId));
+  const duplicates = await findDuplicates(user, list.map((a) => a.profileId));
 
   const ar = locale === "ar";
   const manager = job.hiringManager?.isActive ? (job.hiringManager.name ?? job.hiringManager.email) : null;

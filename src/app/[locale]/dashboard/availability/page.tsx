@@ -56,7 +56,7 @@ export default async function AvailabilityPage() {
         ) : null}
         <BusyForm timeZone={APP_TIMEZONE} />
       </Section>
-      {canApproveJobs(user.role) ? (
+      {canApproveJobs(user.role) && !user.companyId ? (
         <Section title={t("companyHours")}>
           <p className="text-sm text-slate-600 dark:text-slate-400">{t("companyHint")}</p>
           <HoursForm scope="company" hours={hours(company)} />

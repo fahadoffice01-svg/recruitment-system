@@ -17,6 +17,7 @@ import { db } from "@/lib/db";
 import { missingMandatory } from "@/lib/requirement-rules";
 import { RequirementActions } from "@/components/pipeline/requirements";
 import { requireRole } from "@/lib/dal";
+import { applicationScope, staffOf } from "@/lib/scope";
 import { findPolicy, offerFacts } from "@/lib/approvals";
 import { isOfferExpired } from "@/lib/offers";
 import { ApprovalProgress, latestApproval } from "@/components/approval-progress";
@@ -55,7 +56,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
     db.application.findUnique({
       where: { id },
       include: {
-        job: { select: { id: true, titleAr: true, titleEn: true, departmentId: true, openings: true, interviewType: true, interviewMinutes: true, interviewLocation: true, interviewUrl: true, salaryMin: true, salaryMax: true, salaryCurrency: true, hiringManager: { select: { id: true, name: true, email: true, isActive: true } }, criteria: { orderBy: { order: "asc" } }, stages: { where: { requirements: { some: {} } }, orderBy: { order: "asc" }, select: { id: true, nameAr: true, nameEn: true, order: true, requirements: { orderBy: { order: "asc" } } } } } },
+        job: { select: { id: true, companyId: true, titleAr: true, titleEn: true, departmentId: true, openings: true, interviewType: true, interviewMinutes: true, interviewLocation: true, interviewUrl: true, salaryMin: true, salaryMax: true, salaryCurrency: true, hiringManager: { select: { id: true, name: true, email: true, isActive: true } }, criteria: { orderBy: { order: "asc" } }, stages: { where: { requirements: { some: {} } }, orderBy: { order: "asc" }, select: { id: true, nameAr: true, nameEn: true, order: true, requirements: { orderBy: { order: "asc" } } } } } },
         stage: { select: { nameAr: true, nameEn: true, order: true } },
         requirements: { include: { decidedBy: { select: { name: true, email: true } } } },
         resume: { select: { id: true, fileName: true } },
@@ -83,11 +84,11 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
   ]);
   if (!app) notFound();
 
-  const people = full ? ((await findDuplicates([app.profileId])).get(app.profileId) ?? []) : [];
+  const people = full ? ((await findDuplicates(user, [app.profileId])).get(app.profileId) ?? []) : [];
   const [staff, activity, related] = full
     ? await Promise.all([
         db.user.findMany({
-          where: { isActive: true, role: { in: [...STAFF_ROLES] } },
+          where: { isActive: true, role: { in: [...STAFF_ROLES] }, ...staffOf(app.job.companyId) },
           orderBy: { name: "asc" },
           select: { id: true, name: true, email: true, role: true },
         }),
@@ -103,7 +104,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
           include: { actor: { select: { name: true, email: true } } },
         }),
         db.application.findMany({
-          where: { id: { not: app.id }, profileId: { in: [app.profileId, ...people.map((d) => d.profileId)] } },
+          where: { ...applicationScope(user), id: { not: app.id }, profileId: { in: [app.profileId, ...people.map((d) => d.profileId)] } },
           orderBy: { submittedAt: "desc" },
           take: 20,
           select: { id: true, status: true, submittedAt: true, profileId: true, job: { select: { titleAr: true, titleEn: true } } },
@@ -431,7 +432,8 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                               meetingUrl: iv.meetingUrl ?? "",
                               interviewerIds: iv.interviewers.map((x) => x.userId),
                             }}
-                            staff={staff.map((s) => ({ id: s.id, name: `${who(s)} (${tRoles(s.role)})` }))}
+                            // من نُقل إلى شركة أخرى يبقى مسندًا حتى يزيله الأخصائي
+                            staff={[...staff.map((s) => ({ id: s.id, name: `${who(s)} (${tRoles(s.role)})` })), ...iv.interviewers.filter((x) => !staff.some((s) => s.id === x.userId)).map((x) => ({ id: x.userId, name: who(x.user) }))]}
                             minLocal={utcToZonedLocal(new Date())}
                             timeZone={APP_TIMEZONE}
                           />

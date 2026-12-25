@@ -24,19 +24,23 @@ export async function DashboardNav() {
   if (canApproveJobs(user.role)) {
     items.push({ href: "/dashboard/reports", label: t("reports") });
     items.push({ href: "/dashboard/departments", label: t("departments") });
+  }
+  // إعدادات تسري على كل الشركات
+  if (canApproveJobs(user.role) && !user.companyId) {
     items.push({ href: "/dashboard/settings/stages", label: t("stages") });
     items.push({ href: "/dashboard/settings/automation", label: t("automation") });
     items.push({ href: "/dashboard/settings/emails", label: t("emails") });
   }
   if (user.role === "ADMIN") {
     items.push({ href: "/dashboard/settings/approvals", label: t("approvalPolicies") });
+    items.push({ href: "/dashboard/companies", label: t("companies") });
     items.push({ href: "/dashboard/users", label: t("users") });
   }
 
   return (
-    <nav className="flex gap-4 text-sm">
+    <nav className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
       {items.map((item) => (
-        <Link key={item.href} href={item.href} className="text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">
+        <Link key={item.href} href={item.href} className="whitespace-nowrap text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white">
           {item.label}
         </Link>
       ))}

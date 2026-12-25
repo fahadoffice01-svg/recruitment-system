@@ -4,11 +4,11 @@ import { connection } from "next/server";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { STAFF_ROLES, canEditJobs } from "@/lib/roles";
-import { feedbackDueWhere } from "@/lib/overview";
+import { feedbackDueWhere, interviewScope } from "@/lib/overview";
 import { Link } from "@/i18n/navigation";
 import type { Prisma } from "@/generated/prisma/client";
 
-/** المقابلات: كل المقابلات لفريق التوظيف، والمسندة فقط للمقيّم */
+/** المقابلات: مقابلات نطاقه لفريق التوظيف، والمسندة فقط للمقيّم */
 export default async function InterviewsPage({ searchParams }: PageProps<"/[locale]/dashboard/interviews">) {
   const locale = await rootLocale();
   const user = await requireRole(locale, STAFF_ROLES);
@@ -19,7 +19,7 @@ export default async function InterviewsPage({ searchParams }: PageProps<"/[loca
   const now = new Date();
 
   const where: Prisma.InterviewWhereInput = feedback ? feedbackDueWhere(user.id, now) : {
-    ...(canEditJobs(user.role) ? {} : { interviewers: { some: { userId: user.id } } }),
+    ...interviewScope(user),
     ...(past
       ? { OR: [{ scheduledAt: { lt: now } }, { status: { in: ["COMPLETED", "CANCELLED", "NO_SHOW"] } }] }
       : { scheduledAt: { gte: now }, status: { in: ["SCHEDULED", "CONFIRMED", "RESCHEDULE_REQUESTED"] } }),

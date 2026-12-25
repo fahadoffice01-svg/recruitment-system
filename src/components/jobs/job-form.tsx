@@ -41,6 +41,7 @@ export type JobFormValues = {
   requirementsAr: string;
   requirementsEn: string;
   location: string;
+  companyId: string;
   departmentId: string;
   employmentType: string;
   workplaceType: string;
@@ -68,6 +69,7 @@ export const EMPTY_JOB: JobFormValues = {
   requirementsAr: "",
   requirementsEn: "",
   location: "",
+  companyId: "",
   departmentId: "",
   employmentType: "FULL_TIME",
   workplaceType: "ONSITE",
@@ -94,6 +96,7 @@ const QUESTION_TYPES: QuestionType[] = ["YES_NO", "NUMBER", "SHORT_TEXT", "SINGL
 
 export function JobForm({
   initial,
+  companies,
   departments,
   templates,
   staff,
@@ -101,9 +104,10 @@ export function JobForm({
   hasApplications = false,
 }: {
   initial: JobFormValues;
-  departments: { id: string; name: string }[];
+  companies: { id: string; name: string }[];
+  departments: { id: string; name: string; companyId: string }[];
   templates: { id: string; name: string; stages: string[] }[];
-  staff: { id: string; name: string }[];
+  staff: { id: string; name: string; companyId: string | null }[];
   timeZone: string;
   hasApplications?: boolean;
 }) {
@@ -111,6 +115,7 @@ export function JobForm({
   const tEnums = useTranslations("Enums");
   const locale = useLocale();
   const [state, action, pending] = useActionState(saveJobAction, undefined);
+  const [companyId, setCompanyId] = useState(initial.companyId || (companies[0]?.id ?? ""));
   const [questions, setQuestions] = useState<QuestionDraft[]>(initial.questions);
   const [templateId, setTemplateId] = useState(initial.id ? "" : (templates[0]?.id ?? ""));
   const template = templates.find((x) => x.id === templateId);
@@ -136,7 +141,7 @@ export function JobForm({
   const fieldLabel = (field?: string) => {
     if (!field) return "";
     const last = field.split(".").at(-1) ?? field;
-    const map: Record<string, string> = { textAr: "questionAr", textEn: "questionEn", type: "questionType", nameAr: "criterionAr", nameEn: "criterionEn", hiringManagerId: "hiringManager" };
+    const map: Record<string, string> = { textAr: "questionAr", textEn: "questionEn", type: "questionType", nameAr: "criterionAr", nameEn: "criterionEn", hiringManagerId: "hiringManager", companyId: "company", departmentId: "department" };
     const key = map[last] ?? last;
     return t.has(key) ? t(key) : key;
   };
@@ -168,15 +173,24 @@ export function JobForm({
           <Field label={t("titleAr")} name="titleAr" defaultValue={initial.titleAr} required minLength={2} maxLength={150} dir="rtl" />
           <Field label={t("titleEn")} name="titleEn" defaultValue={initial.titleEn} required minLength={2} maxLength={150} dir="ltr" />
           <Field label={t("location")} name="location" defaultValue={initial.location} required minLength={2} maxLength={100} />
-          <Select label={t("department")} name="departmentId" defaultValue={initial.departmentId}>
+          {companies.length > 1 && !hasApplications ? (
+            <Select label={t("company")} name="companyId" value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
+              {companies.some((c) => c.id === companyId) ? null : <option value={companyId}>{t("keepCompany")}</option>}
+              {companies.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </Select>
+          ) : null}
+          {/* القسم والمدير من الشركة المختارة، ويُعاد اختيارهما عند تغييرها */}
+          <Select key={`department-${companyId}`} label={t("department")} name="departmentId" defaultValue={companyId === initial.companyId ? initial.departmentId : ""}>
             <option value="">{t("noDepartment")}</option>
-            {departments.map((d) => (
+            {departments.filter((d) => d.companyId === companyId).map((d) => (
               <option key={d.id} value={d.id}>{d.name}</option>
             ))}
           </Select>
-          <Select label={t("hiringManager")} name="hiringManagerId" defaultValue={initial.hiringManagerId}>
+          <Select key={`manager-${companyId}`} label={t("hiringManager")} name="hiringManagerId" defaultValue={companyId === initial.companyId ? initial.hiringManagerId : ""}>
             <option value="">{t("noHiringManager")}</option>
-            {staff.map((u) => (
+            {staff.filter((u) => !u.companyId || u.companyId === companyId || (companyId === initial.companyId && u.id === initial.hiringManagerId)).map((u) => (
               <option key={u.id} value={u.id}>{u.name}</option>
             ))}
           </Select>

@@ -5,6 +5,7 @@ import { respondOfferAction, withdrawAction } from "@/actions/candidate";
 import { InterviewActions } from "@/components/candidate/interview-actions";
 import { SlotPicker } from "@/components/candidate/slot-picker";
 import { db } from "@/lib/db";
+import { listCompanies } from "@/lib/jobs";
 import { isOfferExpired } from "@/lib/offers";
 import { availableSlots, changeSlots, changeableWhere } from "@/lib/interviews";
 import { APP_TIMEZONE } from "@/lib/zoned-time";
@@ -29,10 +30,11 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
   const { applied } = await searchParams;
   await connection();
   const now = new Date();
-  const [t, tEnums, format, applications] = await Promise.all([
+  const [t, tEnums, format, companies, applications] = await Promise.all([
     getTranslations("Account"),
     getTranslations("Enums"),
     getFormatter(),
+    listCompanies(),
     db.application.findMany({
       where: { profileId: profile.id },
       orderBy: { submittedAt: "desc" },
@@ -42,6 +44,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
             titleAr: true,
             titleEn: true,
             slug: true,
+            company: { select: { nameAr: true, nameEn: true } },
             // بنود التحقق الداخلية لا تُجلب هنا
             stages: { orderBy: { order: "asc" }, select: { order: true, requirements: { where: { type: "DOCUMENT" }, orderBy: { order: "asc" } } } },
           },
@@ -104,6 +107,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
                     {ar ? a.job.titleAr : a.job.titleEn}
                   </Link>
                   <p className="text-sm text-slate-500">
+                    {companies.length > 1 ? `${ar ? a.job.company.nameAr : a.job.company.nameEn} · ` : ""}
                     {t("colDate")}: {format.dateTime(a.submittedAt, { dateStyle: "medium" })}
                   </p>
                   {a.status === "ACTIVE" && a.stage ? (

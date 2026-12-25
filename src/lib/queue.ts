@@ -11,6 +11,8 @@ export type EmailJob = {
   event: EmailEvent;
   userId: string;
   vars: Record<string, string>;
+  /** شركة الوظيفة التي تخصها الرسالة، ويظهر اسمها فيها */
+  companyId?: string;
   /** يُرفق ملف تقويم المقابلة مع الرسالة */
   interviewId?: string;
   /** لمقيّم أُزيل من المقابلة: ملف تقويم يحذف الموعد من تقويمه */

@@ -7,7 +7,8 @@ import { Section } from "@/components/ui-extra";
 import { findCustomMatches } from "@/lib/custom-automation";
 import { parseConditions } from "@/lib/custom-rules";
 import { db } from "@/lib/db";
-import { requireRole } from "@/lib/dal";
+import { departmentOptions } from "@/lib/job-admin";
+import { requireGroup } from "@/lib/scope-guard";
 import { JOB_APPROVERS } from "@/lib/roles";
 import { Link } from "@/i18n/navigation";
 
@@ -16,13 +17,12 @@ const SHOWN = 20;
 /** قاعدة للشركة: تعديلها، وتجربتها على الطلبات الحالية دون تنفيذ، ثم تفعيلها */
 export default async function CustomRulePage({ params }: PageProps<"/[locale]/dashboard/settings/automation/custom/[id]">) {
   const locale = await rootLocale();
-  await requireRole(locale, JOB_APPROVERS);
+  const user = await requireGroup(locale, JOB_APPROVERS);
   const { id } = await params;
-  const [t, format, rule, departments] = await Promise.all([
+  const [t, format, rule] = await Promise.all([
     getTranslations("Automation"),
     getFormatter(),
     db.customRule.findFirst({ where: { id, archivedAt: null } }),
-    db.department.findMany({ orderBy: { nameEn: "asc" } }),
   ]);
   if (!rule) notFound();
   const ar = locale === "ar";
@@ -41,6 +41,7 @@ export default async function CustomRulePage({ params }: PageProps<"/[locale]/da
     ).map((a) => [a.id, a]),
   );
   const conditions = parseConditions(rule.conditions);
+  const departments = await departmentOptions(user, locale, { withCompany: true, selected: [conditions?.departmentId] });
 
   return (
     <div className="mx-auto max-w-4xl space-y-6 px-6 py-12">
@@ -86,7 +87,7 @@ export default async function CustomRulePage({ params }: PageProps<"/[locale]/da
         <p className="text-sm text-slate-600 dark:text-slate-400">{t("custom.editHint")}</p>
         <CustomRuleForm
           locale={locale}
-          departments={departments.map((d) => ({ id: d.id, name: ar ? d.nameAr : d.nameEn }))}
+          departments={departments}
           rule={{ id: rule.id, version: rule.updatedAt.toISOString(), nameAr: rule.nameAr, nameEn: rule.nameEn, event: rule.event, waitDays: rule.waitDays, conditions: conditions ?? {}, action: rule.action, tag: rule.tag, mode: rule.mode === "AUTO" ? "AUTO" : "SUGGEST" }}
         />
       </Section>

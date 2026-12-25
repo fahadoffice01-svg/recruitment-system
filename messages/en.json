@@ -92,7 +92,8 @@
       "approvals": "Approvals",
       "approvalPolicies": "Approval chains",
       "reviews": "My candidates",
-      "availability": "My hours"
+      "availability": "My hours",
+      "companies": "Companies"
     },
     "welcome": "Welcome, {name}",
     "roleLabel": "Your role: {role}",
@@ -200,7 +201,11 @@
     "search": "Search by name or email",
     "searchButton": "Search",
     "noResults": "No matching staff.",
-    "managerNotFound": "No other staff member has this email."
+    "managerNotFound": "No other staff member has this email.",
+    "colScope": "Scope",
+    "wholeGroup": "Whole group",
+    "setScope": "Move",
+    "scopeHint": "Company staff see only the jobs and candidates of their company."
   },
   "Account": {
     "title": "My account",
@@ -417,7 +422,8 @@
       "approvedTermsLocked": "This change to salary, openings or department needs an approval chain. After publishing, only an administrator can make it.",
       "weightNeedsAnswer": "A weighted question needs a required answer valid for its type: yes or no, a number, or one of the options.",
       "questionsChanged": "An application arrived or the questions changed since you opened this page, so nothing was saved. Reload and edit again.",
-      "offerAboveRangePending": "The salary range cannot change while an offer above it has not been sent. Finish its approval or lower its salary first."
+      "offerAboveRangePending": "The salary range cannot change while an offer above it has not been sent. Finish its approval or lower its salary first.",
+      "companyLocked": "This job has applications, so it cannot move to another company."
     },
     "pipeline": "Candidate pipeline",
     "sectionCriteria": "Interview scorecard",
@@ -465,7 +471,10 @@
     "interviewType": "Interview type",
     "interviewMinutes": "Length in minutes",
     "interviewLocation": "Interview location",
-    "interviewUrl": "Meeting link"
+    "interviewUrl": "Meeting link",
+    "company": "Company",
+    "keepCompany": "Current company",
+    "companyArchived": "This job belongs to an archived company. Restore it from the Companies page before publishing the job."
   },
   "Departments": {
     "title": "Departments",
@@ -474,7 +483,28 @@
     "nameEn": "Name (English)",
     "added": "Department added.",
     "empty": "No departments yet.",
-    "jobsCount": "{count, plural, one {# job} other {# jobs}}"
+    "jobsCount": "{count, plural, one {# job} other {# jobs}}",
+    "company": "Company"
+  },
+  "Companies": {
+    "title": "Companies",
+    "intro": "Each company in the group has its own departments, jobs and team. Staff scoped to one company cannot see the jobs or candidates of another. Set the scope on the Users page.",
+    "new": "New company",
+    "nameAr": "Arabic name",
+    "nameEn": "English name",
+    "add": "Add company",
+    "save": "Save name",
+    "archived": "Archived",
+    "counts": "{departments, plural, one {# department} other {# departments}} · {jobs, plural, one {# job} other {# jobs}} · {staff, plural, one {# employee} other {# employees}}",
+    "archive": "Archive company",
+    "restore": "Restore company",
+    "archiveConfirm": "The company will no longer be offered for new jobs or departments. Its jobs and candidates stay on record. Continue?",
+    "errors": {
+      "invalid": "Enter the name in Arabic and English.",
+      "companyChanged": "The company has changed. Refresh the page and try again.",
+      "openJobs": "First close the published and scheduled jobs of this company, and those awaiting approval.",
+      "lastCompany": "This is the last active company, so it cannot be archived."
+    }
   },
   "Careers": {
     "title": "Open positions",
@@ -496,7 +526,8 @@
     "salary": "Salary",
     "salaryRange": "{min} - {max} {currency} per month",
     "apply": "Apply now",
-    "notFoundTitle": "This job is not available"
+    "notFoundTitle": "This job is not available",
+    "allCompanies": "All companies"
   },
   "Profile": {
     "title": "Profile",
@@ -1089,7 +1120,9 @@
     "sources": "Applicant sources",
     "directSource": "Careers page (direct)",
     "sourceHint": "Add ?source=linkedin, for example, to a job link when you share it to track where applicants come from.",
-    "empty": "No data in this period."
+    "empty": "No data in this period.",
+    "company": "Company",
+    "allCompanies": "All companies"
   },
   "Automation": {
     "title": "Automation",

@@ -6,6 +6,7 @@ import { runCustomRules } from "@/lib/custom-automation";
 import { createInviteIn, inviteWindow } from "@/lib/interviews";
 import { notifyApprovalStep, notifyDocuments, notifyFeedbackLate, notifyInvite, notifyJobClosed, notifyLowApplications, notifyOffer, notifyReviewsOverdue } from "@/lib/notify";
 import { awaitingCandidate } from "@/lib/requirement-rules";
+import { covers } from "@/lib/scope";
 import { inTransaction } from "@/lib/transaction";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -155,7 +156,7 @@ export async function findMatches(key: RuleKey, params: RuleConfig["params"], no
   }
   if (key === "approval_overdue") {
     const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000);
-    const subject = { select: { jobId: true } } as const;
+    const jobOf = { select: { id: true, companyId: true } } as const;
     const steps = await db.approvalStep.findMany({
       where: {
         status: "PENDING",
@@ -172,18 +173,19 @@ export async function findMatches(key: RuleKey, params: RuleConfig["params"], no
         id: true,
         activatedAt: true,
         escalatedAt: true,
-        approver: { select: { manager: { select: { id: true, isActive: true } } } },
-        request: { select: { id: true, jobId: true, submitterIds: true, application: subject } },
+        approver: { select: { manager: { select: { id: true, isActive: true, companyId: true } } } },
+        request: { select: { id: true, submitterIds: true, job: jobOf, application: { select: { job: jobOf } } } },
       },
     });
     return steps.flatMap((s) => {
       const escalate = s.activatedAt! <= hoursAgo(params.escalateHours);
       if (escalate && s.escalatedAt) return [];
       const manager = s.approver?.manager;
-      // بلا مدير صالح يصل التصعيد إلى مدراء النظام
-      const escalateTo = manager?.isActive && !s.request.submitterIds.includes(manager.id) ? manager.id : null;
+      const job = (s.request.job ?? s.request.application?.job)!;
+      // بلا مدير صالح في شركة الوظيفة أو المجموعة يصل التصعيد إلى مدراء النظام
+      const escalateTo = manager?.isActive && covers(manager, job.companyId) && !s.request.submitterIds.includes(manager.id) ? manager.id : null;
       return {
-        jobId: (s.request.jobId ?? s.request.application?.jobId)!,
+        jobId: job.id,
         dedupeKey: `${key}:${s.id}:${escalate ? "escalate" : "remind"}`,
         step: { id: s.id, requestId: s.request.id, escalate, escalateTo },
       };

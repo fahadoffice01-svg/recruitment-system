@@ -51,6 +51,10 @@ model User {
   automationRuns   AutomationRun[]
   customRules      CustomRule[]
 
+  // نطاق الموظف: شركة واحدة، وفارغ يعني المجموعة كلها. مدير النظام نطاقه المجموعة دائمًا
+  companyId String?
+  company   Company? @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
   // المدير المباشر: يصله ما تأخر هذا الموظف في اعتماده
   managerId     String?
   manager       User?     @relation("UserManager", fields: [managerId], references: [id], onDelete: SetNull)
@@ -141,14 +145,33 @@ enum WorkplaceType {
   REMOTE
 }
 
+// شركة داخل المجموعة. لا تُحذف بل تُؤرشف، فيبقى سجل وظائفها وطلباتها
+model Company {
+  id         String    @id @default(cuid())
+  nameAr     String
+  nameEn     String
+  archivedAt DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  departments Department[]
+  jobs        Job[]
+  staff       User[]
+}
+
 model Department {
   id        String   @id @default(cuid())
   nameAr    String
   nameEn    String
   createdAt DateTime @default(now())
 
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id], onDelete: Restrict)
+
   jobs             Job[]
   approvalPolicies ApprovalPolicy[]
+
+  @@index([companyId])
 }
 
 model Job {
@@ -183,6 +206,9 @@ model Job {
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
 
+  // شركة القسم إن حُدد قسم. الطلبات والمقابلات والعروض تتبع شركة وظيفتها
+  companyId    String
+  company      Company     @relation(fields: [companyId], references: [id], onDelete: Restrict)
   departmentId String?
   department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
   createdById  String?
@@ -200,6 +226,7 @@ model Job {
   applications Application[]
 
   @@index([status, publishedAt])
+  @@index([companyId])
 }
 
 enum StageKind {

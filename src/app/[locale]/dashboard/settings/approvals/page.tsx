@@ -11,16 +11,16 @@ import { Section } from "@/components/ui-extra";
 /** سلاسل الاعتماد: لمدير النظام فقط، لأنها تضبط صلاحيات مدير التوظيف نفسه */
 export default async function ApprovalPoliciesPage() {
   const locale = await rootLocale();
-  await requireRole(locale, ["ADMIN"]);
-  const [t, policies, departments, staff] = await Promise.all([
+  const user = await requireRole(locale, ["ADMIN"]);
+  const [t, policies, staff] = await Promise.all([
     getTranslations("Approvals"),
     db.approvalPolicy.findMany({
       orderBy: [{ kind: "asc" }, { priority: "asc" }, { createdAt: "asc" }],
       include: { steps: { orderBy: { order: "asc" }, include: { user: { select: { id: true, name: true, email: true, isActive: true } } } } },
     }),
-    departmentOptions(locale),
     staffOptions(),
   ]);
+  const departments = await departmentOptions(user, locale, { withCompany: true, selected: policies.map((p) => p.departmentId) });
   const ar = locale === "ar";
 
   return (

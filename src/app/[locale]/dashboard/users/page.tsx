@@ -1,7 +1,8 @@
 import { getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
-import { toggleActiveAction, updateRoleAction } from "@/actions/users";
+import { setCompanyAction, toggleActiveAction, updateRoleAction } from "@/actions/users";
 import { secondaryButtonClass, inputClass } from "@/components/ui";
+import { companyOptions } from "@/lib/companies";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { STAFF_ROLES } from "@/lib/roles";
@@ -23,7 +24,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/[locale]/d
   const where: Prisma.UserWhereInput = q
     ? { ...isStaff, OR: [{ name: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }] }
     : isStaff;
-  const [t, tRoles, tPipeline, staff, total, managers, candidateCount] = await Promise.all([
+  const [t, tRoles, tPipeline, staff, total, managers, candidateCount, companies] = await Promise.all([
     getTranslations("Users"),
     getTranslations("Roles"),
     getTranslations("Pipeline"),
@@ -32,24 +33,27 @@ export default async function UsersPage({ searchParams }: PageProps<"/[locale]/d
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
-      select: { id: true, name: true, email: true, role: true, isActive: true, manager: { select: { email: true } } },
+      select: { id: true, name: true, email: true, role: true, isActive: true, companyId: true, company: { select: { nameAr: true, nameEn: true } }, manager: { select: { email: true } } },
     }),
     db.user.count({ where }),
     db.user.findMany({ where: { ...isStaff, isActive: true }, orderBy: { name: "asc" }, select: { email: true, name: true } }),
     db.user.count({ where: { role: "CANDIDATE" } }),
+    companyOptions(admin, locale),
   ]);
+  // موظف شركة أُرشفت يبقى نقله متاحًا ولو بقيت شركة واحدة
+  const scoped = companies.length > 1 || staff.some((u) => u.companyId);
   const pages = Math.max(Math.ceil(total / PAGE_SIZE), 1);
   const pageHref = (n: number) => `/dashboard/users?${new URLSearchParams({ ...(q ? { q } : {}), page: String(n) })}`;
 
   return (
-    <div className="mx-auto max-w-5xl space-y-8 px-6 py-12">
+    <div className="mx-auto max-w-7xl space-y-8 px-6 py-12">
       <div>
         <h1 className="text-3xl font-bold">{t("title")}</h1>
         <p className="mt-2 text-slate-600 dark:text-slate-400">{t("subtitle")}</p>
         <p className="mt-1 text-sm text-slate-500">{t("candidates", { count: candidateCount })}</p>
       </div>
 
-      <CreateUserForm />
+      <CreateUserForm companies={companies} />
 
       <form className="flex gap-2" role="search">
         <input type="search" name="q" defaultValue={q} placeholder={t("search")} aria-label={t("search")} className={`${inputClass} max-w-sm`} />
@@ -68,6 +72,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/[locale]/d
               <th className="px-4 py-3 text-start font-medium">{t("colName")}</th>
               <th className="px-4 py-3 text-start font-medium">{t("colEmail")}</th>
               <th className="px-4 py-3 text-start font-medium">{t("colRole")}</th>
+              {scoped ? <th className="px-4 py-3 text-start font-medium">{t("colScope")}</th> : null}
               <th className="px-4 py-3 text-start font-medium">{t("colManager")}</th>
               <th className="px-4 py-3 text-start font-medium">{t("colStatus")}</th>
               <th className="px-4 py-3 text-start font-medium">{t("colActions")}</th>
@@ -90,7 +95,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/[locale]/d
                       <form action={updateRoleAction} className="flex items-center gap-2">
                         <input type="hidden" name="locale" value={locale} />
                         <input type="hidden" name="userId" value={user.id} />
-                        <select name="role" defaultValue={user.role} className={`${inputClass} w-auto`}>
+                        <select name="role" defaultValue={user.role} className={`${inputClass} !w-44`}>
                           {STAFF_ROLES.map((role) => (
                             <option key={role} value={role}>{tRoles(role)}</option>
                           ))}
@@ -99,6 +104,28 @@ export default async function UsersPage({ searchParams }: PageProps<"/[locale]/d
                       </form>
                     )}
                   </td>
+                  {scoped ? (
+                    <td className="px-4 py-3">
+                      {user.role === "ADMIN" ? (
+                        t("wholeGroup")
+                      ) : (
+                        <form action={setCompanyAction} className="flex items-center gap-2">
+                          <input type="hidden" name="locale" value={locale} />
+                          <input type="hidden" name="userId" value={user.id} />
+                          <select name="companyId" defaultValue={user.companyId ?? ""} aria-label={t("colScope")} className={`${inputClass} !w-44`}>
+                            <option value="">{t("wholeGroup")}</option>
+                            {user.companyId && user.company && !companies.some((c) => c.id === user.companyId) ? (
+                              <option value={user.companyId}>{locale === "ar" ? user.company.nameAr : user.company.nameEn}</option>
+                            ) : null}
+                            {companies.map((c) => (
+                              <option key={c.id} value={c.id}>{c.name}</option>
+                            ))}
+                          </select>
+                          <button type="submit" className={secondaryButtonClass}>{t("setScope")}</button>
+                        </form>
+                      )}
+                    </td>
+                  ) : null}
                   <td className="px-4 py-3">
                     <ManagerForm userId={user.id} managerEmail={user.manager?.email ?? ""} listId="staff-emails" />
                   </td>

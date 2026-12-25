@@ -2,7 +2,7 @@ import { getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
 import { deleteStageTemplateAction, setDefaultStageTemplateAction } from "@/actions/settings";
 import { db } from "@/lib/db";
-import { requireRole } from "@/lib/dal";
+import { requireGroup } from "@/lib/scope-guard";
 import { parseRequirements } from "@/lib/requirement-rules";
 import { JOB_APPROVERS } from "@/lib/roles";
 import { Section } from "@/components/ui-extra";
@@ -12,7 +12,7 @@ import { StageTemplateForm } from "@/components/settings/stage-template-form";
 /** قوالب مراحل التوظيف: مسار لكل نوع وظيفة */
 export default async function StageTemplatesPage() {
   const locale = await rootLocale();
-  await requireRole(locale, JOB_APPROVERS);
+  await requireGroup(locale, JOB_APPROVERS);
   const [t, templates] = await Promise.all([
     getTranslations("Settings"),
     db.stageTemplate.findMany({ orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }], include: { stages: { orderBy: { order: "asc" } } } }),

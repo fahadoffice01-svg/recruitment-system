@@ -1,18 +1,20 @@
 "use client";
 
-import { useActionState, useEffect, useRef } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { createStaffAction } from "@/actions/users";
 import { STAFF_ROLES } from "@/lib/roles";
 import { Field, FormError, buttonClass, inputClass } from "@/components/ui";
 
-export function CreateUserForm() {
+export function CreateUserForm({ companies }: { companies: { id: string; name: string }[] }) {
   const t = useTranslations("Users");
   const tAuth = useTranslations("Auth");
   const tRoles = useTranslations("Roles");
   const locale = useLocale();
   const formRef = useRef<HTMLFormElement>(null);
   const [state, action, pending] = useActionState(createStaffAction, undefined);
+
+  const [role, setRole] = useState("RECRUITER");
 
   useEffect(() => {
     if (state?.ok) formRef.current?.reset();
@@ -44,7 +46,7 @@ export function CreateUserForm() {
         />
         <label className="block space-y-1.5">
           <span className="text-sm font-medium">{t("role")}</span>
-          <select name="role" className={inputClass} defaultValue="RECRUITER">
+          <select name="role" className={inputClass} value={role} onChange={(e) => setRole(e.target.value)}>
             {STAFF_ROLES.map((role) => (
               <option key={role} value={role}>
                 {tRoles(role)}
@@ -52,6 +54,18 @@ export function CreateUserForm() {
             ))}
           </select>
         </label>
+        {companies.length > 1 && role !== "ADMIN" ? (
+          <label className="block space-y-1.5">
+            <span className="text-sm font-medium">{t("colScope")}</span>
+            <select name="companyId" className={inputClass}>
+              <option value="">{t("wholeGroup")}</option>
+              {companies.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+            <span className="block text-xs text-slate-500">{t("scopeHint")}</span>
+          </label>
+        ) : null}
       </div>
       <button type="submit" disabled={pending} className={buttonClass}>
         {pending ? tAuth("pending") : t("add")}

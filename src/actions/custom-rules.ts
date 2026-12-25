@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { hasLocale } from "next-intl";
 import { db } from "@/lib/db";
-import { requireRole } from "@/lib/dal";
+import { requireGroup, requireScoped } from "@/lib/scope-guard";
 import { logActivity } from "@/lib/activity";
 import { dismissCustomRuns, executeCustomRuns } from "@/lib/custom-automation";
 import { MAX_CUSTOM_RULES, customRuleSchema } from "@/lib/custom-rules";
@@ -45,7 +45,7 @@ function updateRule(id: string, version: Date, data: Prisma.CustomRuleUncheckedU
 /** إنشاء قاعدة أو تعديلها. تُحفظ متوقفة دائمًا، وتُفعَّل بعد رؤية نتيجة تجربتها */
 export async function saveCustomRuleAction(_prev: CustomRuleState, formData: FormData): Promise<CustomRuleState> {
   const locale = localeFrom(formData);
-  const user = await requireRole(locale, JOB_APPROVERS);
+  const user = await requireGroup(locale, JOB_APPROVERS);
   const source = str(formData, "source");
   if (source && !cleanSource(source)) return { error: "ruleSource" };
   const event = str(formData, "event");
@@ -88,7 +88,7 @@ export async function saveCustomRuleAction(_prev: CustomRuleState, formData: For
 /** تفعيل القاعدة التي رأى المدير تجربتها، أو إيقافها، أو حذفها مع بقاء سجلها */
 export async function setCustomRuleAction(_prev: CustomRuleState, formData: FormData): Promise<CustomRuleState> {
   const locale = localeFrom(formData);
-  const user = await requireRole(locale, JOB_APPROVERS);
+  const user = await requireGroup(locale, JOB_APPROVERS);
   const id = str(formData, "ruleId");
   const version = versionFrom(formData);
   const change = str(formData, "change");
@@ -108,7 +108,7 @@ export async function setCustomRuleAction(_prev: CustomRuleState, formData: Form
 
 /** قرار فريق التوظيف في اقتراحات قواعد الشركة، واحدًا أو مجموعة */
 export async function decideSuggestionsAction(_prev: SuggestionState, formData: FormData): Promise<SuggestionState> {
-  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
   const ids = [...new Set(formData.getAll("runIds").map(String))].filter(Boolean).slice(0, MAX_DECISIONS);
   if (!ids.length) return { error: "suggestionsEmpty" };
   const execute = formData.get("decision") === "execute";

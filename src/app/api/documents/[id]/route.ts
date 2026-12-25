@@ -1,10 +1,10 @@
 import { getCurrentUser } from "@/lib/dal";
 import { db } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
-import { canEditJobs } from "@/lib/roles";
+import { editsApplication } from "@/lib/pipeline";
 import { getObjectStream } from "@/lib/storage";
 
-/** تنزيل مستند المتقدم: لصاحبه ولفريق التوظيف فقط، لا للمقيّمين. كل تنزيل من الفريق يُسجل */
+/** تنزيل مستند المتقدم: لصاحبه ولفريق توظيف الشركة فقط، لا للمقيّمين. كل تنزيل من الفريق يُسجل */
 export async function GET(_req: Request, { params }: RouteContext<"/api/documents/[id]">) {
   const user = await getCurrentUser();
   if (!user) return new Response("Unauthorized", { status: 401 });
@@ -15,7 +15,7 @@ export async function GET(_req: Request, { params }: RouteContext<"/api/document
     select: { storageKey: true, fileName: true, mimeType: true, applicationId: true, requirementId: true, application: { select: { profile: { select: { userId: true } } } } },
   });
   const isOwner = document?.application.profile.userId === user.id;
-  if (!document?.storageKey || !(isOwner || canEditJobs(user.role))) return new Response("Not found", { status: 404 });
+  if (!document?.storageKey || !(isOwner || (await editsApplication(user, document.applicationId)))) return new Response("Not found", { status: 404 });
 
   const stream = await getObjectStream(document.storageKey);
   if (!stream) return new Response("Not found", { status: 404 });
