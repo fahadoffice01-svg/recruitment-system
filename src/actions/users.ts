@@ -108,13 +108,17 @@ export async function toggleActiveAction(formData: FormData) {
 }
 
 /** المدير المباشر للموظف: يصله ما يتأخر الموظف في اعتماده */
-export async function setManagerAction(formData: FormData) {
+export async function setManagerAction(
+  _prev: { error?: "notFound"; email?: string } | undefined,
+  formData: FormData,
+): Promise<{ error?: "notFound"; email?: string } | undefined> {
   const admin = await requireAdmin(formData);
   const userId = String(formData.get("userId") ?? "");
-  const managerId = String(formData.get("managerId") ?? "") || null;
-  if (managerId === userId) return;
+  const email = String(formData.get("managerEmail") ?? "").trim().toLowerCase();
   const staff = { role: { in: [...STAFF_ROLES] } };
-  if (managerId && !(await db.user.findFirst({ where: { id: managerId, ...staff }, select: { id: true } }))) return;
+  const manager = email ? await db.user.findFirst({ where: { email, ...staff }, select: { id: true } }) : null;
+  if (email && (!manager || manager.id === userId)) return { error: "notFound", email };
+  const managerId = manager?.id ?? null;
   const saved = await db.user.updateMany({ where: { id: userId, ...staff }, data: { managerId } });
   if (saved.count !== 1) return;
   await logActivity({ actorId: admin.id, action: "user.manager_set", entityType: "User", entityId: userId, metadata: { managerId } });

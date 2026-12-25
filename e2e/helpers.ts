@@ -1,3 +1,4 @@
+import { Client } from "pg";
 import { expect, type Browser, type Page } from "@playwright/test";
 
 export const ADMIN = {
@@ -91,6 +92,21 @@ export async function registerAndApply(
   await page.click('button:has-text("إرسال الطلب")');
   await page.waitForURL(/account\?applied=/);
   return page;
+}
+
+/** تعديل مباشر في قاعدة الاختبار، لتقديم الوقت فقط */
+export async function sql(query: string, values: unknown[]) {
+  const db = new Client({ connectionString: process.env.DATABASE_URL!.replace(/\?.*$/, "") });
+  await db.connect();
+  await db.query(query, values);
+  await db.end();
+}
+
+/** فحص الأتمتة فورًا بدل انتظار الدورة التالية */
+export async function runAutomationNow(admin: Page) {
+  await admin.goto("/ar/dashboard/settings/automation");
+  await admin.click('button:has-text("فحص الآن")');
+  await expect(admin.getByText(/تم الفحص/)).toBeVisible();
 }
 
 type MailSummary = { ID: string; Subject: string; To: { Address: string }[]; Attachments: number };

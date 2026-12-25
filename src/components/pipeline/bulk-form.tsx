@@ -59,6 +59,7 @@ export function BulkForm({ locale, reasons, stages, empty, children }: Props) {
         <span className="min-w-24 text-slate-600 dark:text-slate-400" aria-live="polite">{t("bulkSelected", { count: selected })}</span>
         <select name="operation" value={operation} onChange={(e) => setOperation(e.target.value)} aria-label={t("bulkOperation")} className={`${inputClass} !w-auto`}>
           <option value="move">{t("bulkMove")}</option>
+          <option value="review">{t("bulkReview")}</option>
           <option value="tag">{t("bulkTag")}</option>
           <option value="reject">{t("bulkReject")}</option>
         </select>

@@ -2,7 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { AUTOMATION_RULES, RULE_KEYS, isRuleKey, ruleConfig, type RuleConfig, type RuleKey } from "@/lib/automation-rules";
-import { notifyApprovalStep, notifyJobClosed, notifyLowApplications } from "@/lib/notify";
+import { notifyApprovalStep, notifyJobClosed, notifyLowApplications, notifyReviewsOverdue } from "@/lib/notify";
 import { inTransaction } from "@/lib/transaction";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -25,6 +25,27 @@ export async function findMatches(key: RuleKey, params: RuleConfig["params"], no
     });
     // إعادة نشر وظيفة مكتملة لا تُغلقها من جديد إلا بعد تعيين آخر
     return jobs.filter((j) => j._count.applications >= j.openings!).map((j) => match(j.id, j.updatedAt, `${j.openings}/${j._count.applications}`));
+  }
+  if (key === "review_overdue") {
+    const jobs = await db.job.findMany({
+      where: {
+        ...(jobId ? { id: jobId } : {}),
+        hiringManager: { isActive: true },
+        applications: { some: { status: "ACTIVE", managerReviews: { some: { status: "PENDING", createdAt: { lte: new Date(now.getTime() - params.remindHours * 3_600_000) } } } } },
+      },
+      select: {
+        id: true,
+        updatedAt: true,
+        hiringManagerId: true,
+        automations: { where: { ruleKey: key, status: "DONE" }, orderBy: { finishedAt: "desc" }, take: 1, select: { id: true, finishedAt: true, dedupeKey: true } },
+      },
+    });
+    // تذكير واحد لكل وظيفة مهما كان عدد المرشحين، ثم واحد كل 24 ساعة. المدير الجديد يبدأ حسابه من أوله
+    return jobs.flatMap((j) => {
+      const last = j.automations.find((r) => r.dedupeKey.includes(`:${j.hiringManagerId}:`));
+      if (last && last.finishedAt! > new Date(now.getTime() - 86_400_000)) return [];
+      return match(j.id, j.updatedAt, `${j.hiringManagerId}:${last?.id ?? "first"}`);
+    });
   }
   if (key === "approval_overdue") {
     const hoursAgo = (h: number) => new Date(now.getTime() - h * 3_600_000);
@@ -170,10 +191,11 @@ export async function executeRun(id: string, actorId: string | null, now = new D
   });
   if (!ok) return false;
 
-  const logged = { close_job: "job.auto_closed", alert_low_applications: "job.low_applications", chase_approval: step?.escalate ? "approval.escalated" : "approval.reminded" }[action];
+  const logged = { close_job: "job.auto_closed", alert_low_applications: "job.low_applications", chase_reviews: "review.reminded", chase_approval: step?.escalate ? "approval.escalated" : "approval.reminded" }[action];
   await logActivity({ actorId, action: logged, entityType: "Job", entityId: run.jobId, metadata: { rule: key, runId: id } });
   if (action === "close_job") await notifyJobClosed(run.jobId, key === "job_filled" ? "filled" : "expired", actorId);
   else if (action === "alert_low_applications") await notifyLowApplications(run.jobId);
+  else if (action === "chase_reviews") await notifyReviewsOverdue(run.jobId);
   else if (step) await notifyApprovalStep(step.requestId, step.escalate ? "escalated" : "reminder");
   return true;
 }

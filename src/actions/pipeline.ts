@@ -9,6 +9,7 @@ import { logActivity } from "@/lib/activity";
 import { REJECTION_REASONS, zonedLocalToUtc } from "@/lib/pipeline";
 import { findPolicy, pendingApproval, sendOffer, startApproval } from "@/lib/approvals";
 import { notifyApprovalNeeded, notifyApprovalStep, notifyInterview, notifyInterviewChanged, notifyOfferSent } from "@/lib/notify";
+import { markReviewHandled } from "@/lib/manager-review";
 import { rejectApplication } from "@/lib/reject";
 import { isFeedbackLocked } from "@/lib/scorecard";
 import { inTransaction } from "@/lib/transaction";
@@ -74,6 +75,7 @@ export async function moveStageAction(formData: FormData): Promise<PipelineState
       data: { stageId: stage.id, stageEnteredAt: new Date() },
     });
     if (moved.count !== 1) return { error: "notActive" };
+    await markReviewHandled(app.id);
   }
   await logActivity({
     actorId: user.id,
@@ -239,6 +241,7 @@ export async function scheduleInterviewAction(
     });
     if (stage) await db.application.update({ where: { id: app.id }, data: { stageId: stage.id, stageEnteredAt: new Date() } });
   }
+  await markReviewHandled(app.id);
   await logActivity({ actorId: user.id, action: "interview.scheduled", entityType: "Interview", entityId: interview.id, metadata: { applicationId: app.id } });
   await notifyInterview(interview.id, "interview.scheduled");
   refresh(app.id);

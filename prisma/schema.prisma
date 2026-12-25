@@ -61,6 +61,8 @@ model User {
   delegateUntil DateTime?
 
   managedJobs       Job[]                @relation("JobHiringManager")
+  reviewsRequested  ManagerReview[]      @relation("ReviewRequestedBy")
+  reviewsDecided    ManagerReview[]      @relation("ReviewDecidedBy")
   approvalRequests  ApprovalRequest[]
   policySteps       ApprovalPolicyStep[]
   approvalSteps     ApprovalStep[]       @relation("StepApprover")
@@ -326,16 +328,17 @@ model Application {
   stageEnteredAt  DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
 
-  job        Job                @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  profile    CandidateProfile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  resume     Resume?            @relation(fields: [resumeId], references: [id], onDelete: SetNull)
-  stage      PipelineStage?     @relation(fields: [stageId], references: [id], onDelete: SetNull)
-  answers    ScreeningAnswer[]
-  interviews Interview[]
-  notes      Note[]
-  tags       TagOnApplication[]
-  offer      Offer?
-  approvals  ApprovalRequest[]
+  job            Job                @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  profile        CandidateProfile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  resume         Resume?            @relation(fields: [resumeId], references: [id], onDelete: SetNull)
+  stage          PipelineStage?     @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  answers        ScreeningAnswer[]
+  interviews     Interview[]
+  notes          Note[]
+  tags           TagOnApplication[]
+  offer          Offer?
+  approvals      ApprovalRequest[]
+  managerReviews ManagerReview[]
 
   @@unique([jobId, profileId])
   @@index([jobId, status])
@@ -679,6 +682,35 @@ model ApprovalStep {
 
   @@unique([requestId, order])
   @@index([status, activatedAt])
+}
+
+enum ReviewStatus {
+  PENDING
+  ACCEPTED
+  DECLINED
+}
+
+// رأي المدير المباشر في مرشح أرسله إليه فريق التوظيف. من يقرر هو مدير الوظيفة وقت القرار
+model ManagerReview {
+  id            String       @id @default(cuid())
+  applicationId String
+  status        ReviewStatus @default(PENDING)
+  // طلب رأي جديد يجعل السابق سجلًا فقط
+  isLatest      Boolean      @default(true)
+  // أول إجراء من فريق التوظيف بعد الرأي (نقل مرحلة أو جدولة مقابلة)، فيخرج من المهام
+  handledAt     DateTime?
+  requestedById String?
+  decidedById   String?
+  comment       String?
+  createdAt     DateTime     @default(now())
+  decidedAt     DateTime?
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  requestedBy User?       @relation("ReviewRequestedBy", fields: [requestedById], references: [id], onDelete: SetNull)
+  decidedBy   User?       @relation("ReviewDecidedBy", fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@index([applicationId])
+  @@index([status, createdAt])
 }
 
 model EmailTemplate {

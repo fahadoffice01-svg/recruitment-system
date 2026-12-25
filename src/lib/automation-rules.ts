@@ -23,6 +23,12 @@ export const AUTOMATION_RULES = {
     mode: "AUTO",
     params: { days: { value: 3, min: 1, max: 30 }, minApplications: { value: 5, min: 1, max: 1000 } },
   },
+  review_overdue: {
+    action: "chase_reviews",
+    modes: ["OFF", "AUTO"],
+    mode: "AUTO",
+    params: { remindHours: { value: 48, min: 1, max: 720 } },
+  },
   approval_overdue: {
     action: "chase_approval",
     modes: ["OFF", "AUTO"],

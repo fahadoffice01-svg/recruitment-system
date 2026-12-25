@@ -364,3 +364,58 @@ export async function notifyApprovalDecided(requestId: string, approved: boolean
     })),
   );
 }
+
+const reviewJob = (jobId: string) =>
+  db.job.findUnique({
+    where: { id: jobId },
+    select: {
+      titleAr: true,
+      titleEn: true,
+      hiringManager: { select: { id: true, locale: true, isActive: true } },
+      _count: { select: { applications: { where: { status: "ACTIVE", managerReviews: { some: { status: "PENDING" } } } } } },
+    },
+  });
+
+/** مرشحون جدد ينتظرون رأي المدير المباشر. من أرسل إلى نفسه لا يحتاج بريدًا */
+export async function notifyReviewsRequested(jobId: string, count: number, requestedBy: string) {
+  const job = await reviewJob(jobId);
+  if (!job?.hiringManager?.isActive || job.hiringManager.id === requestedBy) return;
+  await enqueueEmails(
+    jobsFor("review.requested", [job.hiringManager], (l) => ({ job: title(job, l), count: String(count), link: `${appUrl()}/${l}/dashboard/reviews` })),
+  );
+}
+
+export async function notifyReviewsOverdue(jobId: string) {
+  const job = await reviewJob(jobId);
+  if (!job?.hiringManager?.isActive || !job._count.applications) return;
+  await enqueueEmails(
+    jobsFor("review.reminder", [job.hiringManager], (l) => ({ job: title(job, l), count: String(job._count.applications), link: `${appUrl()}/${l}/dashboard/reviews` })),
+  );
+}
+
+const REVIEW_DECISION = {
+  ar: { ACCEPTED: "قبول المرشح", DECLINED: "الاعتذار عن المرشح", PENDING: "" },
+  en: { ACCEPTED: "accepted", DECLINED: "declined", PENDING: "" },
+} as const;
+
+/** رأي المدير المباشر لمن أرسل إليه المرشح */
+export async function notifyReviewDecided(reviewId: string) {
+  const review = await db.managerReview.findUnique({
+    where: { id: reviewId },
+    select: { applicationId: true, status: true, decidedById: true, application: { select: { jobId: true } }, requestedBy: { select: { id: true, locale: true, isActive: true } } },
+  });
+  if (!review) return;
+  // من أرسل المرشح، أو فريق التوظيف إن غادر
+  const to = review.requestedBy?.isActive ? [review.requestedBy] : await hiringTeam(review.application.jobId);
+  const app = await loadApplication(review.applicationId);
+  if (!app) return;
+  const c = app.profile.user;
+  await enqueueEmails(
+    jobsFor("review.decided", to.filter((u) => u.id !== review.decidedById), (l) => ({
+      candidate: c.name ?? c.email,
+      job: title(app.job, l),
+      decision: REVIEW_DECISION[l][review.status],
+      link: `${appUrl()}/${l}/dashboard/applications/${app.id}`,
+    })),
+  );
+}

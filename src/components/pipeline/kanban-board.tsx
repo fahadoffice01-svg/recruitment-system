@@ -16,6 +16,8 @@ export type KanbanCard = {
   submittedAt: string;
   tags: string[];
   failedAnswers: number;
+  /** آخر رأي للمدير المباشر */
+  review: "PENDING" | "ACCEPTED" | "DECLINED" | null;
   interviews: number;
   /** أيام العمل في المرحلة عند تجاوز الحد، وإلا null */
   stuckDays: number | null;
@@ -108,11 +110,19 @@ export function KanbanBoard({ locale, stages, cards }: { locale: string; stages:
                       {card.rating ? ` · ${"★".repeat(card.rating)}` : ""}
                       {card.interviews ? ` · ${t("interviewsCount", { count: card.interviews })}` : ""}
                     </p>
-                    {card.stuckDays || card.failedAnswers || card.tags.length ? (
+                    {card.stuckDays || card.failedAnswers || card.review || card.tags.length ? (
                       <div className="flex flex-wrap gap-1">
                         {card.stuckDays ? (
                           <span className="rounded bg-red-50 px-1.5 text-xs text-red-700 dark:bg-red-950 dark:text-red-300">
                             {t("stuckFor", { count: card.stuckDays })}
+                          </span>
+                        ) : null}
+                        {card.review ? (
+                          <span
+                            data-card-review={card.review}
+                            className={`rounded px-1.5 text-xs ${card.review === "ACCEPTED" ? "bg-green-50 text-green-700 dark:bg-green-950 dark:text-green-300" : card.review === "DECLINED" ? "bg-red-50 text-red-700 dark:bg-red-950 dark:text-red-300" : "bg-slate-100 dark:bg-slate-800"}`}
+                          >
+                            {t(`reviewStatus.${card.review}`)}
                           </span>
                         ) : null}
                         {card.failedAnswers ? (

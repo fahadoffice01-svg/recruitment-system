@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { logActivity } from "@/lib/activity";
 import { approvedJobStatus, cancelApproval, findPolicy, jobFacts, pendingApproval, startApproval } from "@/lib/approvals";
-import { notifyApprovalNeeded, notifyApprovalStep } from "@/lib/notify";
+import { notifyApprovalNeeded, notifyApprovalStep, notifyReviewsRequested } from "@/lib/notify";
 import { endOfZonedDay, zonedLocalToUtc } from "@/lib/pipeline";
 import { rejectApplication } from "@/lib/reject";
 import { DEPARTMENTS_TAG, JOBS_TAG, isHiringDone, makeSlug, remainingWhere } from "@/lib/jobs";
@@ -131,6 +131,7 @@ export async function saveJobAction(
 
     let backToApproval = false;
     let requestId: string | null = null;
+    let managerChanged = false;
     let error = "stagesLocked";
     const saved = await inTransaction(async (tx) => {
       // قفل الوظيفة يؤخر أي طلب جديد حتى تنتهي المعاملة، فلا يصل طلب إلى مرحلة تُستبدل الآن
@@ -138,6 +139,7 @@ export async function saveJobAction(
       const applications = await tx.application.count({ where: { jobId } });
       if (template && applications > 0) return false;
       const before = await tx.job.findUniqueOrThrow({ where: { id: jobId }, include: { approvals: { where: { status: { in: ["PENDING", "APPROVED"] } }, select: { status: true } } } });
+      managerChanged = before.hiringManagerId !== data.hiringManagerId;
       const termsChanged = APPROVED_TERMS.some((k) => before[k] !== data[k]);
       const chained = before.approvals.some((a) => a.status === "PENDING");
       // ما اعتمدته سلسلة لا يُرفع بعد النشر دونها
@@ -197,6 +199,11 @@ export async function saveJobAction(
     if (!saved) return { error };
     id = jobId;
     await logActivity({ actorId: user.id, action: "job.updated", entityType: "Job", entityId: id });
+    if (managerChanged) {
+      // المدير الجديد يرث المرشحين الذين ينتظرون رأي سابقه
+      const waiting = await db.managerReview.count({ where: { status: "PENDING", application: { jobId, status: "ACTIVE" } } });
+      if (waiting) await notifyReviewsRequested(jobId, waiting, user.id);
+    }
     if (requestId) await notifyApprovalStep(requestId, "requested");
     else if (backToApproval) await notifyApprovalNeeded("job", id, user.id);
   } else {

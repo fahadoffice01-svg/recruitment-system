@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, createDraftJob, createUser, login, newPage, registerAndApply, stamp, waitForMail } from "./helpers";
+import { ADMIN, createDraftJob, createUser, login, newPage, registerAndApply, runAutomationNow, sql, stamp, waitForMail } from "./helpers";
 
 const INBOX = "/ar/dashboard/approvals";
 const card = (page: Page, text: string) => page.locator("[data-approval-card]", { hasText: text }).filter({ visible: true });
@@ -13,7 +13,7 @@ async function decide(page: Page, text: string, button: string, comment = "") {
 }
 
 test("approval chains route jobs and offers through every approver, with delegation and no self-approval", async ({ browser }) => {
-  test.setTimeout(280_000);
+  test.setTimeout(270_000);
   const id = stamp();
   const mail = (who: string) => `${who}-${id}@example.com`;
   const admin = await newPage(browser);
@@ -85,6 +85,26 @@ test("approval chains route jobs and offers through every approver, with delegat
   await expect(mgr.getByText("العدد غير كافٍ")).toBeVisible();
   await mgr.click('button:has-text("إرسال للاعتماد")');
   await expect(mgr.locator("[data-step=PENDING]").filter({ visible: true })).toContainText(`Lead ${id}`);
+
+  // المعتمد المتأخر: تذكير، ثم يستطيع مديره البت أيضًا
+  const lateBy = (hours: number) =>
+    sql(`UPDATE "ApprovalStep" SET "activatedAt" = $1 WHERE status = 'PENDING' AND "requestId" IN (SELECT id FROM "ApprovalRequest" WHERE "jobId" = $2 AND status = 'PENDING')`, [
+      new Date(Date.now() - hours * 3_600_000).toISOString().slice(0, 19),
+      jobId,
+    ]);
+  await lateBy(25);
+  await runAutomationNow(admin);
+  await waitForMail(admin, mail("lead"), /تذكير: طلب ينتظر اعتمادك/);
+  await admin.goto("/ar/dashboard/users");
+  const leadRow = admin.locator("tr", { hasText: mail("lead") });
+  await leadRow.locator("input[name=managerEmail]").fill(mail("dep"));
+  await leadRow.locator('button:has-text("تحديث")').click();
+  await admin.waitForLoadState("networkidle");
+  await lateBy(73);
+  await runAutomationNow(admin);
+  await waitForMail(admin, mail("dep"), /تصعيد: طلب تأخر اعتماده/);
+  await deputy.goto(INBOX);
+  await expect(card(deputy, id)).toBeVisible();
   await decide(lead, id, "موافقة");
   await expect(lead.getByText("لا يوجد ما ينتظر قرارك.")).toBeVisible();
 

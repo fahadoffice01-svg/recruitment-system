@@ -6,6 +6,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { logActivity } from "@/lib/activity";
 import { REJECTION_REASONS } from "@/lib/pipeline";
+import { markReviewHandled, requestReviews } from "@/lib/manager-review";
 import { rejectApplication } from "@/lib/reject";
 import { JOB_EDITORS } from "@/lib/roles";
 import { routing } from "@/i18n/routing";
@@ -14,7 +15,7 @@ export type BulkState = { error?: string; done?: number; skipped?: number } | un
 
 const MAX = 50;
 
-/** إجراء واحد على عدة طلبات: رفض أو نقل مرحلة أو وسم. يتخطى الطلبات غير النشطة ويعيد عددها */
+/** إجراء واحد على عدة طلبات: رفض أو نقل مرحلة أو إرسال إلى المدير المباشر أو وسم. يتخطى الطلبات غير النشطة ويعيد عددها */
 export async function bulkAction(_prev: BulkState, formData: FormData): Promise<BulkState> {
   const raw = String(formData.get("locale") ?? "");
   const user = await requireRole(hasLocale(routing.locales, raw) ? raw : routing.defaultLocale, JOB_EDITORS);
@@ -43,9 +44,14 @@ export async function bulkAction(_prev: BulkState, formData: FormData): Promise<
           data: { stageId: stage.id, stageEnteredAt: new Date() },
         });
         if (moved.count !== 1) continue;
+        await markReviewHandled(id);
         await logActivity({ actorId: user.id, action: "application.stage_changed", entityType: "Application", entityId: id, metadata: { from: app?.stageId ?? null, to: stage.id } });
         done++;
       }
+      break;
+    }
+    case "review": {
+      done = await requestReviews(user, ids);
       break;
     }
     case "tag": {
