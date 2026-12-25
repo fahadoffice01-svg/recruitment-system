@@ -14,6 +14,8 @@ import { cancelInviteAction,
   reopenApplicationAction,
 } from "@/actions/pipeline";
 import { db } from "@/lib/db";
+import { missingMandatory } from "@/lib/requirement-rules";
+import { RequirementActions } from "@/components/pipeline/requirements";
 import { requireRole } from "@/lib/dal";
 import { findPolicy, offerFacts } from "@/lib/approvals";
 import { isOfferExpired } from "@/lib/offers";
@@ -52,8 +54,9 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
     db.application.findUnique({
       where: { id },
       include: {
-        job: { select: { id: true, titleAr: true, titleEn: true, departmentId: true, openings: true, interviewType: true, interviewMinutes: true, interviewLocation: true, interviewUrl: true, salaryMin: true, salaryMax: true, salaryCurrency: true, hiringManager: { select: { id: true, name: true, email: true, isActive: true } }, criteria: { orderBy: { order: "asc" } } } },
-        stage: { select: { nameAr: true, nameEn: true } },
+        job: { select: { id: true, titleAr: true, titleEn: true, departmentId: true, openings: true, interviewType: true, interviewMinutes: true, interviewLocation: true, interviewUrl: true, salaryMin: true, salaryMax: true, salaryCurrency: true, hiringManager: { select: { id: true, name: true, email: true, isActive: true } }, criteria: { orderBy: { order: "asc" } }, stages: { where: { requirements: { some: {} } }, orderBy: { order: "asc" }, select: { id: true, nameAr: true, nameEn: true, order: true, requirements: { orderBy: { order: "asc" } } } } } },
+        stage: { select: { nameAr: true, nameEn: true, order: true } },
+        requirements: { include: { decidedBy: { select: { name: true, email: true } } } },
         resume: { select: { id: true, fileName: true } },
         profile: { include: { user: { select: { name: true, email: true } } } },
         answers: { include: { question: { select: { textAr: true, textEn: true, isKnockout: true, order: true, type: true, options: true, requiredAnswer: true, weight: true } } } },
@@ -125,6 +128,8 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
       ? (await availableSlots({ interviewerIds: invite.interviewers.map((i) => i.userId), profileId: app.profileId, durationMinutes: invite.durationMinutes, until: invite.until })).length
       : 0;
   const isActive = app.status === "ACTIVE";
+  // المتطلبات كلها قبل العرض
+  const offerBlocked = missingMandatory(app.job.stages.flatMap((s) => s.requirements), app.requirements).length;
   const review = app.managerReviews[0];
   const isHiringManager = app.job.hiringManager?.id === user.id;
   const approval = app.approvals[0];
@@ -307,6 +312,57 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                   </tfoot>
                 )}
               </table>
+            </Section>
+          ) : null}
+
+          {full && app.job.stages.length ? (
+            <Section title={t("requirements")}>
+              <p className="text-sm text-slate-600 dark:text-slate-400">{offerBlocked ? t("requirementsMissingCount", { count: offerBlocked }) : t("requirementsDone")}</p>
+              {app.job.stages.map((s) => (
+                <div key={s.id} className="space-y-2">
+                  <h3 className="text-sm font-semibold">
+                    {ar ? s.nameAr : s.nameEn}
+                    {s.order > (app.stage?.order ?? 0) ? <span className="ms-2 text-xs font-normal text-slate-500">{t("requirementLater")}</span> : null}
+                  </h3>
+                  <ul className="space-y-2">
+                    {s.requirements.map((r) => {
+                      const item = app.requirements.find((i) => i.requirementId === r.id);
+                      const status = item?.status ?? "MISSING";
+                      const settled = status === "ACCEPTED" || status === "WAIVED";
+                      const decisions = settled
+                        ? (["reopen"] as const)
+                        : ([
+                            ...(r.type === "CHECK" || status === "SUBMITTED" ? (["accept"] as const) : []),
+                            ...(status === "SUBMITTED" ? (["reject"] as const) : []),
+                            ...(canApproveJobs(user.role) ? (["waive"] as const) : []),
+                          ] as const);
+                      return (
+                        <li key={r.id} data-requirement={status} className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-800">
+                          <div className="flex flex-wrap items-baseline justify-between gap-2">
+                            <span className="font-medium">
+                              {ar ? r.nameAr : r.nameEn}
+                              <span className="ms-2 text-xs font-normal text-slate-500">{t(r.mandatory ? "mandatory" : "optional")}{r.type === "CHECK" ? ` · ${t("internalCheck")}` : ""}</span>
+                            </span>
+                            <span className={status === "ACCEPTED" ? "text-green-700 dark:text-green-400" : status === "SUBMITTED" ? "text-amber-800 dark:text-amber-300" : "text-slate-600 dark:text-slate-400"}>
+                              {t(r.type === "CHECK" && status !== "WAIVED" ? `checkStatus.${status === "ACCEPTED" ? "ACCEPTED" : "MISSING"}` : `requirementStatus.${status}`)}
+                              {item?.decidedBy ? ` · ${who(item.decidedBy)}` : ""}
+                            </span>
+                          </div>
+                          {item?.storageKey ? (
+                            <a href={`/api/documents/${item.id}`} className="break-all underline" dir="auto">{item.fileName}</a>
+                          ) : r.type === "DOCUMENT" && item && item.status !== "WAIVED" ? (
+                            <p className="text-xs text-slate-500">{t("documentPurged")}</p>
+                          ) : null}
+                          {item?.comment ? <p dir="auto">{t("requirementComment", { text: item.comment })}</p> : null}
+                          {isActive && decisions.length ? (
+                            <RequirementActions locale={locale} applicationId={app.id} requirementId={r.id} version={item?.updatedAt.toISOString() ?? ""} isCheck={r.type === "CHECK"} decisions={[...decisions]} />
+                          ) : null}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              ))}
             </Section>
           ) : null}
 
@@ -529,6 +585,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
               ) : null}
               {isActive && app.offer?.status === "SENT" && app.offer.expiresAt ? <ExtendOfferForm locale={locale} applicationId={app.id} /> : null}
               {isActive && (!app.offer || app.offer.status === "DRAFT" || app.offer.status === "DECLINED" || offerExpired) ? (
+                offerBlocked ? <p data-offer-blocked className="text-sm text-amber-800 dark:text-amber-300">{t("errors.requirementsMissing")}</p> :
                 <OfferForm
                   range={{ min: app.job.salaryMin, max: app.job.salaryMax, currency: app.job.salaryCurrency ?? "SAR" }}
                   locale={locale}

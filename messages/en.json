@@ -163,6 +163,10 @@
       "offersExpired": {
         "title": "Expired offers",
         "hint": "Extend the offer or prepare a revised one"
+      },
+      "documents": {
+        "title": "Documents to review",
+        "hint": "Accept the document or ask for another copy"
       }
     }
   },
@@ -235,7 +239,11 @@
       "interviewChanged": "The interview details changed. Review the updated details and try again.",
       "slotRequired": "Choose a time.",
       "slotTaken": "That time is no longer available. Please choose another.",
-      "inviteClosed": "This invitation has ended or changed. Refresh the page."
+      "inviteClosed": "This invitation has ended or changed. Refresh the page.",
+      "documentMissing": "Choose a file.",
+      "documentTooLarge": "The file is larger than 5 MB.",
+      "documentType": "The file is not a valid PDF, JPG or PNG.",
+      "documentClosed": "This document can no longer be uploaded. Refresh the page to see its status."
     },
     "stageKind": {
       "SCREENING": "Application review",
@@ -254,7 +262,23 @@
     "changeTitle": "Change the time yourself",
     "changeHint": "Available once, at least one day before the interview. After that, send a request to the hiring team.",
     "offerDeadline": "Respond by {date}",
-    "offerExpired": "This offer has expired. If you are still interested, contact the hiring team."
+    "offerExpired": "This offer has expired. If you are still interested, contact the hiring team.",
+    "documentsTitle": "Documents needed",
+    "documentsHint": "PDF, JPG or PNG up to 5 MB. Only the hiring team can see them.",
+    "documentsRetention": "If your application does not go through, they are deleted within {days} days of it closing.",
+    "documentMandatory": "Mandatory",
+    "documentOptional": "Optional",
+    "documentStatus": {
+      "MISSING": "Not uploaded",
+      "SUBMITTED": "Under review",
+      "ACCEPTED": "Accepted",
+      "REJECTED": "We need another copy",
+      "WAIVED": "No longer needed"
+    },
+    "documentFile": "File for {name}",
+    "documentUpload": "Upload document",
+    "documentReplace": "Replace document",
+    "documentUploading": "Uploading"
   },
   "Enums": {
     "JobStatus": {
@@ -581,7 +605,12 @@
       "timeConflict": "This time conflicts with an interview or busy time for:",
       "inviteNotSent": "The invitation was not sent: the hiring manager has no free time in the period, or the application changed. Refresh the page, or send another invitation from the form below.",
       "rangeReasonRequired": "The salary is above the job range. Add a reason for the approvers.",
-      "offerNotExtended": "The deadline did not change: it is already full, or the candidate has answered."
+      "offerNotExtended": "The deadline did not change: it is already full, or the candidate has answered.",
+      "requirementsMissing": "Complete the mandatory items of the earlier stages first, or ask a hiring manager to waive them on the candidate page.",
+      "requirementChanged": "This item changed after you opened the page. Check its current state and try again.",
+      "requirementReason": "Write a reason of 3 to 500 characters.",
+      "waiveNeedsManager": "Only a hiring manager can waive an item.",
+      "requirementOfferSent": "The offer has been sent, so items stay settled until the candidate answers or it expires."
     },
     "notePlaceholder": "Internal note, not visible to the candidate",
     "addNote": "Add note",
@@ -714,6 +743,18 @@
       "approval": {
         "approved": "Approved in the approval chain",
         "rejected": "Rejected in the approval chain"
+      },
+      "document": {
+        "uploaded": "uploaded a document",
+        "viewed": "downloaded a document",
+        "requested": "asked the candidate for documents",
+        "reminded": "reminded the candidate about missing documents"
+      },
+      "requirement": {
+        "accepted": "accepted a requirement",
+        "rejected": "asked for another copy of a document",
+        "waived": "waived a requirement",
+        "reopened": "undid a requirement decision"
       }
     },
     "candidatesTitle": "Candidates",
@@ -766,7 +807,8 @@
       "declined": "Declined by the hiring manager",
       "noslot": "No interview time chosen",
       "ready": "Invitation ready to send",
-      "expired": "Offer expired"
+      "expired": "Offer expired",
+      "documents": "Documents to review"
     },
     "needsMyFeedback": "Needs my feedback",
     "editInterview": "Edit interview",
@@ -871,7 +913,40 @@
     "offerExpired": "Expired without an answer",
     "offerDeadline": "Respond by {date}",
     "extendOffer": "Extend the deadline",
-    "offerExtended": "The deadline was extended and the candidate was notified."
+    "offerExtended": "The deadline was extended and the candidate was notified.",
+    "requirements": "Requirements",
+    "requirementsMissingCount": "{count, plural, one {# mandatory item is incomplete} other {# mandatory items are incomplete}}.",
+    "requirementsDone": "All mandatory items are complete.",
+    "requirementLater": "Not reached yet",
+    "mandatory": "Mandatory",
+    "optional": "Optional",
+    "internalCheck": "Internal check",
+    "documentPurged": "The file was deleted under the retention policy.",
+    "requirementComment": "Reason: {text}",
+    "requirementConfirm": "Confirm",
+    "missingItems": "Missing {count}",
+    "requirementStatus": {
+      "MISSING": "Not uploaded",
+      "SUBMITTED": "Waiting for review",
+      "ACCEPTED": "Accepted",
+      "REJECTED": "New copy requested",
+      "WAIVED": "Waived"
+    },
+    "checkStatus": {
+      "MISSING": "Not done",
+      "ACCEPTED": "Done"
+    },
+    "requirementAction": {
+      "accept": "Accept",
+      "done": "Mark as done",
+      "reject": "Ask for another copy",
+      "waive": "Waive",
+      "reopen": "Undo decision"
+    },
+    "requirementReason": {
+      "reject": "Reason, sent to the candidate",
+      "waive": "Reason for the waiver, hidden from the candidate"
+    }
   },
   "Settings": {
     "emailsTitle": "Email templates",
@@ -905,7 +980,10 @@
       "feedback_overdue": "Overdue interview feedback",
       "offer_reminder": "Offer reminder",
       "offer_extended": "Offer extended",
-      "offer_expired": "Offer expired"
+      "offer_expired": "Offer expired",
+      "document_requested": "Documents requested from the candidate",
+      "document_reminder": "Missing documents reminder",
+      "document_rejected": "Another copy requested"
     },
     "audience": {
       "candidate": "To the candidate",
@@ -928,7 +1006,8 @@
       "stageTemplateInvalid": "Check the pipeline name and stage names.",
       "stageOrder": "A pipeline starts with a review stage and ends with offer, then hired.",
       "stageDuplicate": "Two stages have the same name.",
-      "stageTemplateChanged": "A colleague changed or deleted this pipeline. Reload the page and try again."
+      "stageTemplateChanged": "A colleague changed or deleted this pipeline. Reload the page and try again.",
+      "requirementDuplicate": "One of the stages has two items with the same name."
     },
     "stagesTitle": "Hiring pipelines",
     "stagesIntro": "Prepare a pipeline for each type of job, then choose it when you create one. Changes here don't affect existing jobs. Stage names are internal; applicants don't see them.",
@@ -953,7 +1032,20 @@
       "OFFER": "Offer",
       "HIRED": "Hired"
     },
-    "deleteConfirm": "Delete {name}? This can't be undone. Existing jobs are not affected."
+    "deleteConfirm": "Delete {name}? This can't be undone. Existing jobs are not affected.",
+    "requirementsOf": "Requirements for {stage}",
+    "requirementsCount": "{count, plural, =0 {Requirements: none} other {Requirements: #}}",
+    "requirementAr": "Item in Arabic",
+    "requirementEn": "Item in English",
+    "requirementType": "Item type",
+    "requirementTypes": {
+      "DOCUMENT": "Candidate document",
+      "CHECK": "Internal check"
+    },
+    "mandatory": "Mandatory",
+    "addRequirement": "Add item",
+    "removeRequirement": "Remove item {name}",
+    "requirementsHint": "A candidate cannot move past this stage until its mandatory items are accepted. Ask only for what you need, and leave ID copies to the last stage before the offer."
   },
   "Reports": {
     "title": "Reports",
@@ -1020,7 +1112,9 @@
       "rangeDays": "Offer times within (days)",
       "deadlineDays": "Time to choose (days)",
       "alertHours": "Alert the hiring team after (hours)",
-      "validDays": "Offer validity (working days)"
+      "validDays": "Offer validity (working days)",
+      "remindDays": "Remind every (days)",
+      "maxReminders": "Maximum reminders"
     },
     "status": {
       "SUGGESTED": "Awaiting a decision",
@@ -1067,6 +1161,10 @@
       "offer_expiry": {
         "title": "Offer deadlines",
         "description": "Sets a deadline on every offer sent, counted in company working days. Reminds the candidate a day before, then alerts the hiring team if there is no answer. No one is rejected. When off, new offers have no deadline."
+      },
+      "documents_missing": {
+        "title": "Request candidate documents",
+        "description": "Asks the candidate for a stage's documents when they reach it, then reminds them about missing mandatory ones. Documents waiting for your review are never chased. Turning it off stops the emails; the request stays visible in the candidate's account."
       }
     }
   },
@@ -1147,7 +1245,8 @@
       "policyInvalid": "Check the chain's details and steps.",
       "approverInactive": "An approver's account is inactive. Choose someone else.",
       "policyChanged": "A colleague changed this chain. Refresh, then edit again.",
-      "rangeChanged": "The job salary range changed and this offer is now above it. Reject it so the recruiter can save it again with a reason."
+      "rangeChanged": "The job salary range changed and this offer is now above it. Reject it so the recruiter can save it again with a reason.",
+      "requirementsMissing": "The candidate's mandatory items are no longer complete, so the offer can't be sent now. Complete or waive them, then approve."
     },
     "aboveRange": "Only for offers above the job salary range. Checked before other chains",
     "salaryRange": "Job salary range",

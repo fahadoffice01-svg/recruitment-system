@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { APP_TIMEZONE } from "@/lib/pipeline";
 import { enqueueEmails, type EmailJob } from "@/lib/queue";
+import { awaitingCandidate } from "@/lib/requirement-rules";
 import type { EmailEvent } from "@/lib/email-templates";
 import type { InterviewType } from "@/generated/prisma/enums";
 
@@ -177,6 +178,54 @@ export async function notifyOffer(applicationId: string, event: "offer.sent" | "
     return;
   }
   await enqueueEmails(jobsFor(event, [c], (l) => ({ name, job: title(app.job, l), deadline: deadlineLine(l, offer.expiresAt), link: `${appUrl()}/${l}/account` })));
+}
+
+/** المستندات التي تنتظر المتقدم في المراحل التي بلغها: طلبها، ثم التذكير بالإلزامي منها */
+export async function notifyDocuments(applicationId: string, reminder: boolean) {
+  const [app, state] = await Promise.all([
+    loadApplication(applicationId),
+    db.application.findUnique({
+      where: { id: applicationId },
+      select: {
+        stage: { select: { order: true } },
+        job: { select: { stages: { orderBy: { order: "asc" }, select: { order: true, requirements: { orderBy: { order: "asc" } } } } } },
+        requirements: { select: { requirementId: true, status: true } },
+      },
+    }),
+  ]);
+  if (!app || !state) return;
+  const reached = state.job.stages.filter((s) => s.order <= (state.stage?.order ?? 0)).flatMap((s) => s.requirements);
+  const waiting = awaitingCandidate(reached, state.requirements).filter((r) => r.mandatory || !reminder);
+  if (!waiting.length) return;
+  const c = app.profile.user;
+  const name = (r: { nameAr: string; nameEn: string; mandatory: boolean }, l: Loc) => (l === "ar" ? r.nameAr : r.nameEn) + (r.mandatory ? "" : l === "ar" ? " (اختياري)" : " (optional)");
+  await enqueueEmails(
+    jobsFor(reminder ? "document.reminder" : "document.requested", [c], (l) => ({
+      name: c.name ?? c.email,
+      job: title(app.job, l),
+      documents: waiting.map((r) => `- ${name(r, l)}`).join("\n"),
+      link: `${appUrl()}/${l}/account`,
+    })),
+  );
+}
+
+/** طلب بديل لمستند، مع السبب الذي كتبه فريق التوظيف */
+export async function notifyDocumentRejected(applicationId: string, requirementId: string) {
+  const [app, item] = await Promise.all([
+    loadApplication(applicationId),
+    db.applicationRequirement.findUnique({ where: { applicationId_requirementId: { applicationId, requirementId } }, include: { requirement: { select: { nameAr: true, nameEn: true } } } }),
+  ]);
+  if (!app || item?.status !== "REJECTED") return;
+  const c = app.profile.user;
+  await enqueueEmails(
+    jobsFor("document.rejected", [c], (l) => ({
+      name: c.name ?? c.email,
+      job: title(app.job, l),
+      document: l === "ar" ? item.requirement.nameAr : item.requirement.nameEn,
+      note: item.comment ?? "",
+      link: `${appUrl()}/${l}/account`,
+    })),
+  );
 }
 
 export async function notifyOfferResponded(applicationId: string, accepted: boolean) {

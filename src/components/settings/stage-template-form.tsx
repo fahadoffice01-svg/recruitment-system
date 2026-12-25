@@ -4,9 +4,10 @@ import { startTransition, useActionState, useState } from "react";
 import { useTranslations } from "next-intl";
 import { saveStageTemplateAction, type SettingsState } from "@/actions/settings";
 import { Field, FormError, buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
+import { MAX_REQUIREMENTS, type RequirementInput } from "@/lib/requirement-rules";
 import type { StageKind } from "@/generated/prisma/enums";
 
-type StageDraft = { nameAr: string; nameEn: string; kind: StageKind };
+type StageDraft = { nameAr: string; nameEn: string; kind: StageKind; requirements: RequirementInput[] };
 const MAX_STAGES = 12;
 
 type Props = {
@@ -52,7 +53,7 @@ function Fields({ template, initialStages, pending }: Pick<Props, "template" | "
   const add = () =>
     setStages((list) => [
       ...list.slice(0, -2),
-      { nameAr: "", nameEn: "", kind: "INTERVIEW", key: Math.max(...list.map((s) => s.key)) + 1 },
+      { nameAr: "", nameEn: "", kind: "INTERVIEW", requirements: [], key: Math.max(...list.map((s) => s.key)) + 1 },
       ...list.slice(-2),
     ]);
 
@@ -64,7 +65,7 @@ function Fields({ template, initialStages, pending }: Pick<Props, "template" | "
           <input type="hidden" name="version" value={template.version} />
         </>
       ) : null}
-      <input type="hidden" name="stages" value={JSON.stringify(stages.map(({ nameAr, nameEn, kind }) => ({ nameAr, nameEn, kind })))} />
+      <input type="hidden" name="stages" value={JSON.stringify(stages.map(({ nameAr, nameEn, kind, requirements }) => ({ nameAr, nameEn, kind, requirements })))} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("templateNameAr")} name="nameAr" defaultValue={template?.nameAr} required minLength={2} maxLength={100} dir="rtl" />
         <Field label={t("templateNameEn")} name="nameEn" defaultValue={template?.nameEn} required minLength={2} maxLength={100} dir="ltr" />
@@ -93,6 +94,7 @@ function Fields({ template, initialStages, pending }: Pick<Props, "template" | "
               ) : (
                 <span className="text-sm text-slate-500">{t("fixedStage", { kind: t(`kinds.${s.kind}`) })}</span>
               )}
+              {i <= lastMiddle ? <Requirements stage={name} value={s.requirements} onChange={(requirements) => update(i, { requirements })} /> : null}
             </li>
           );
         })}
@@ -102,5 +104,60 @@ function Fields({ template, initialStages, pending }: Pick<Props, "template" | "
         <button type="submit" disabled={pending} className={buttonClass}>{t(template ? "save" : "createTemplate")}</button>
       </div>
     </>
+  );
+}
+
+/** بنود المرحلة: مستندات يرفعها المتقدم، أو تحقق يسجله فريق التوظيف */
+function Requirements({ stage, value, onChange }: { stage: string; value: RequirementInput[]; onChange: (value: RequirementInput[]) => void }) {
+  const t = useTranslations("Settings");
+  // المفتاح ثابت لكل بند حتى يبقى التركيز معه عند الحذف
+  const [keys, setKeys] = useState(() => value.map((_, i) => i));
+  const update = (i: number, patch: Partial<RequirementInput>) => onChange(value.map((r, j) => (j === i ? { ...r, ...patch } : r)));
+  return (
+    <details open={value.length ? true : undefined} data-requirements className="ms-8 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm dark:border-slate-800">
+      <summary className="cursor-pointer" aria-label={t("requirementsOf", { stage })}>{t("requirementsCount", { count: value.length })}</summary>
+      <ul className="mt-2 space-y-2">
+        {value.map((r, i) => (
+          <li key={keys[i]} data-requirement-row className="flex flex-wrap items-center gap-2">
+            <input className={`${inputClass} min-w-36 flex-1`} dir="rtl" aria-label={t("requirementAr")} placeholder={t("requirementAr")} value={r.nameAr} required minLength={2} maxLength={100} onChange={(e) => update(i, { nameAr: e.target.value })} />
+            <input className={`${inputClass} min-w-36 flex-1`} dir="ltr" aria-label={t("requirementEn")} placeholder={t("requirementEn")} value={r.nameEn} required minLength={2} maxLength={100} onChange={(e) => update(i, { nameEn: e.target.value })} />
+            <span className="w-44">
+              <select className={inputClass} aria-label={t("requirementType")} value={r.type} onChange={(e) => update(i, { type: e.target.value as RequirementInput["type"] })}>
+                <option value="DOCUMENT">{t("requirementTypes.DOCUMENT")}</option>
+                <option value="CHECK">{t("requirementTypes.CHECK")}</option>
+              </select>
+            </span>
+            <label className="flex items-center gap-1">
+              <input type="checkbox" checked={r.mandatory} onChange={(e) => update(i, { mandatory: e.target.checked })} />
+              {t("mandatory")}
+            </label>
+            <button
+              type="button"
+              className={secondaryButtonClass}
+              aria-label={t("removeRequirement", { name: r.nameAr || r.nameEn || String(i + 1) })}
+              onClick={() => {
+                setKeys((list) => list.filter((_, j) => j !== i));
+                onChange(value.filter((_, j) => j !== i));
+              }}
+            >
+              ×
+            </button>
+          </li>
+        ))}
+      </ul>
+      {value.length < MAX_REQUIREMENTS ? (
+        <button
+          type="button"
+          className={`${secondaryButtonClass} mt-2`}
+          onClick={() => {
+            setKeys((list) => [...list, Math.max(-1, ...list) + 1]);
+            onChange([...value, { nameAr: "", nameEn: "", type: "DOCUMENT", mandatory: true }]);
+          }}
+        >
+          {t("addRequirement")}
+        </button>
+      ) : null}
+      <p className="mt-2 text-xs text-slate-500">{t("requirementsHint")}</p>
+    </details>
   );
 }

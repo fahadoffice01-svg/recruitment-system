@@ -10,9 +10,10 @@ import { logActivity } from "@/lib/activity";
 import { notifyApplicationSubmitted, notifyInterview, notifyOfferResponded, notifyRescheduleRequested } from "@/lib/notify";
 import { OPEN_INTERVIEW, bookSlot, changeSlot } from "@/lib/interviews";
 import { saveResume } from "@/lib/resume";
+import { uploadDocument } from "@/lib/requirements";
 import { cleanSource } from "@/lib/source";
 import { answerPasses, isValidAnswer, screeningScore } from "@/lib/screening";
-import { deleteObjects } from "@/lib/storage";
+import { deleteFolder, deleteObjects } from "@/lib/storage";
 import { answerableOffer } from "@/lib/offers";
 import { inTransaction } from "@/lib/transaction";
 import { redirect } from "@/i18n/navigation";
@@ -183,6 +184,7 @@ export async function applyAction(
         stageId: current.stages[0]?.id ?? null,
         status: knockedOut ? "REJECTED" : "ACTIVE",
         rejectionReason: knockedOut ? "knockout" : null,
+        closedAt: knockedOut ? new Date() : null,
         // الأوزان من القراءة المقفلة، فقد تتغير أثناء رفع السيرة
         score: screeningScore(current.questions.map((question) => ({ question, value: value.get(question.id)! }))),
         answers: { create: answers },
@@ -212,7 +214,7 @@ export async function withdrawAction(formData: FormData) {
   if (!app) return;
   const openInterviews = await db.$transaction(async (tx) => {
     // القراءة بعد تحديث الطلب، فتشمل مقابلة حُجزت الآن من نافذة أخرى
-    const claimed = await tx.application.updateMany({ where: { id: app.id, status: "ACTIVE" }, data: { status: "WITHDRAWN" } });
+    const claimed = await tx.application.updateMany({ where: { id: app.id, status: "ACTIVE" }, data: { status: "WITHDRAWN", closedAt: new Date() } });
     if (claimed.count !== 1) return null;
     const open = await tx.interview.findMany({ where: { applicationId: app.id, status: { in: [...OPEN_INTERVIEW] } }, select: { id: true } });
     await tx.interview.updateMany({ where: { id: { in: open.map((i) => i.id) } }, data: { status: "CANCELLED" } });
@@ -233,9 +235,12 @@ export async function deleteAccountAction(
   if (String(formData.get("confirm") ?? "").trim() !== user.email) return { error: "confirmMismatch" };
 
   const resumes = await db.resume.findMany({ where: { profileId: profile.id }, select: { storageKey: true } });
-  await deleteObjects(resumes.map((r) => r.storageKey));
+  const documents = await db.applicationRequirement.findMany({ where: { storageKey: { not: null }, application: { profileId: profile.id } }, select: { storageKey: true } });
+  await deleteObjects([...resumes, ...documents].map((r) => r.storageKey!));
   // الحذف يتتابع على الملف والسير والطلبات والإجابات (onDelete: Cascade)
   await db.user.delete({ where: { id: user.id } });
+  // ملف رُفع من نافذة أخرى أثناء الحذف
+  await deleteFolder(profile.id).catch((error) => console.error("[account] folder not swept", profile.id, error));
   // نسجل الحدث بلا ربط بالمستخدم المحذوف وبلا بيانات شخصية
   await logActivity({ actorId: null, action: "account.deleted", entityType: "User", entityId: user.id });
 
@@ -313,6 +318,14 @@ export async function bookSlotAction(_prev: CandidateFormState, formData: FormDa
 /** تغيير الموعد المحجوز، مرة واحدة وقبله بيوم على الأقل */
 export async function changeSlotAction(_prev: CandidateFormState, formData: FormData): Promise<CandidateFormState> {
   return pickSlot(formData, changeSlot);
+}
+
+/** رفع مستند مطلوب لطلب قائم، أو استبداله قبل قبوله */
+export async function uploadDocumentAction(_prev: CandidateFormState, formData: FormData): Promise<CandidateFormState> {
+  const { user, profile } = await requireCandidate(localeFrom(formData));
+  const { error } = await uploadDocument({ id: user.id, profileId: profile.id }, String(formData.get("applicationId") ?? ""), String(formData.get("requirementId") ?? ""), formData.get("document") as File | null);
+  revalidatePath("/[locale]", "layout");
+  return error ? { error } : { ok: true };
 }
 
 /** قبول العرض الوظيفي أو رفضه */

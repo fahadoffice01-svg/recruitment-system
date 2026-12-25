@@ -14,6 +14,7 @@ import { markReviewHandled } from "@/lib/manager-review";
 import { moveApplications } from "@/lib/move-applications";
 import { extendOffer, isOfferExpired } from "@/lib/offers";
 import { rejectApplication } from "@/lib/reject";
+import { REQUIREMENT_DECISIONS, decideRequirement, hasMissingBefore, isOfferBlocked } from "@/lib/requirements";
 import { isFeedbackLocked } from "@/lib/scorecard";
 import { inTransaction } from "@/lib/transaction";
 import { JOB_APPROVERS, JOB_EDITORS, STAFF_ROLES, canApproveJobs } from "@/lib/roles";
@@ -59,7 +60,9 @@ export async function moveStageAction(formData: FormData): Promise<PipelineState
   if (stage.id === app.stageId) return { ok: true };
 
   if (stage.kind !== "HIRED") {
-    if (!(await moveApplications(user.id, [app.id], stage)).length) return { error: "notActive" };
+    if (!(await moveApplications(user.id, [app.id], stage)).length) {
+      return { error: (await hasMissingBefore(db, app.id, app.jobId, stage.order)) ? "requirementsMissing" : "notActive" };
+    }
     refresh(app.id);
     return { ok: true };
   }
@@ -111,7 +114,7 @@ export async function reopenApplicationAction(formData: FormData) {
   const user = await requireRole(localeFrom(formData), JOB_EDITORS);
   const app = await activeApplication(str(formData, "applicationId"));
   if (!app || app.status !== "REJECTED") return;
-  await db.application.update({ where: { id: app.id }, data: { status: "ACTIVE", rejectionReason: null, stageEnteredAt: new Date() } });
+  await db.application.update({ where: { id: app.id }, data: { status: "ACTIVE", rejectionReason: null, closedAt: null, stageEnteredAt: new Date() } });
   await logActivity({ actorId: user.id, action: "application.reopened", entityType: "Application", entityId: app.id });
   refresh(app.id);
 }
@@ -167,6 +170,17 @@ export async function removeTagAction(formData: FormData) {
   const applicationId = str(formData, "applicationId");
   await db.tagOnApplication.deleteMany({ where: { applicationId, tagId: str(formData, "tagId") } });
   refresh(applicationId);
+}
+
+/** قبول بند أو طلب بديل له أو استثناؤه أو التراجع عن القرار */
+export async function decideRequirementAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
+  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const decision = REQUIREMENT_DECISIONS.find((d) => d === formData.get("decision"));
+  if (!decision) return { error: "requirementChanged" };
+  const applicationId = str(formData, "applicationId");
+  const { error } = await decideRequirement(user, applicationId, str(formData, "requirementId"), decision, str(formData, "reason"), str(formData, "version"));
+  refresh(applicationId);
+  return error ? { error } : { ok: true };
 }
 
 // ---------------- المقابلات ----------------
@@ -542,9 +556,14 @@ export async function saveOfferAction(_prev: PipelineState, formData: FormData):
     await tx.$queryRaw`SELECT "id" FROM "Application" WHERE "id" = ${id} FOR UPDATE`;
     const app = await tx.application.findUnique({
       where: { id },
-      select: { status: true, offer: true, job: { select: { ...offerJobSelect, hiringManagerId: true } } },
+      select: { status: true, jobId: true, offer: true, job: { select: { ...offerJobSelect, hiringManagerId: true } } },
     });
     if (!app || app.status !== "ACTIVE") return false;
+    // قبل بدء سلسلة الاعتماد، فلا ينتظر المعتمدون عرضًا لا يمكن إرساله
+    if (await isOfferBlocked(tx, id, app.jobId)) {
+      error = "requirementsMissing";
+      return false;
+    }
     // بعد رفض المتقدم للعرض أو انتهاء مهلته يمكن تجهيز عرض معدّل
     if (app.offer && app.offer.status !== "DRAFT" && app.offer.status !== "DECLINED" && !isOfferExpired(app.offer)) {
       error = "offerLocked";
@@ -590,8 +609,12 @@ export async function sendOfferAction(_prev: PipelineState, formData: FormData):
   let error = "offerChanged";
   const sent = await inTransaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "Application" WHERE "id" = ${id} FOR UPDATE`;
-    const app = await tx.application.findUnique({ where: { id }, select: { offer: true, job: { select: offerJobSelect } } });
+    const app = await tx.application.findUnique({ where: { id }, select: { jobId: true, offer: true, job: { select: offerJobSelect } } });
     if (!app?.offer) return false;
+    if (await isOfferBlocked(tx, id, app.jobId)) {
+      error = "requirementsMissing";
+      return false;
+    }
     // عرض له سلسلة لا يرسله شخص واحد
     if ((await pendingApproval({ kind: "OFFER", applicationId: id }, tx)) || (await findPolicy("OFFER", offerFacts(app.job, app.offer), tx))) {
       error = "offerNeedsChain";

@@ -20,7 +20,7 @@ export async function rejectApplication(actorId: string, id: string, reason: Rej
     }
     const claimed = await tx.application.updateMany({
       where: { id, status: "ACTIVE" },
-      data: { status: "REJECTED", rejectionReason: reason },
+      data: { status: "REJECTED", rejectionReason: reason, closedAt: new Date() },
     });
     if (claimed.count !== 1) return null;
     if (note) await tx.note.create({ data: { applicationId: id, authorId: actorId, body: note } });

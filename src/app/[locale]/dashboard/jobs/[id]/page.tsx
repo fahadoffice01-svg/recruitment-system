@@ -32,7 +32,7 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
         createdBy: { select: { name: true, email: true } },
         hiringManager: { select: { name: true, email: true } },
         approvals: latestApproval,
-        stages: { orderBy: { order: "asc" } },
+        stages: { orderBy: { order: "asc" }, include: { requirements: { orderBy: { order: "asc" } } } },
         questions: { orderBy: { order: "asc" } },
         criteria: { orderBy: { order: "asc" } },
         automations: { where: { applicationId: null, status: { in: ["SUGGESTED", "SCHEDULED"] } }, orderBy: { runAt: "asc" } },
@@ -174,7 +174,10 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
         <Section title={t("stages")}>
           <ol className="list-decimal space-y-1 ps-5 text-sm">
             {job.stages.map((s) => (
-              <li key={s.id}>{ar ? s.nameAr : s.nameEn}</li>
+              <li key={s.id}>
+                {ar ? s.nameAr : s.nameEn}
+                {s.requirements.length ? <span className="block text-xs text-slate-500">{s.requirements.map((r) => (ar ? r.nameAr : r.nameEn)).join(" · ")}</span> : null}
+              </li>
             ))}
           </ol>
         </Section>

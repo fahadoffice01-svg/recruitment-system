@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { isValidAnswer } from "@/lib/screening";
+import { MAX_REQUIREMENTS, requirementSchema } from "@/lib/requirement-rules";
 import { STAFF_ROLES } from "./roles";
 
 export const emailSchema = z.email().trim().toLowerCase().max(254);
@@ -94,6 +95,7 @@ export const stageTemplateSchema = z.object({
         nameAr: z.string().trim().min(2).max(60),
         nameEn: z.string().trim().min(2).max(60),
         kind: z.enum(["SCREENING", "INTERVIEW", "OFFER", "HIRED"]),
+        requirements: z.array(requirementSchema).max(MAX_REQUIREMENTS).refine(uniqueNames, { message: "requirementDuplicate" }).default([]),
       }),
     )
     .min(3)
@@ -106,7 +108,9 @@ export const stageTemplateSchema = z.object({
         s.slice(0, -2).every((x) => x.kind === "SCREENING" || x.kind === "INTERVIEW"),
       { message: "stageOrder" },
     )
-    .refine(uniqueNames, { message: "stageDuplicate" }),
+    .refine(uniqueNames, { message: "stageDuplicate" })
+    // قبول المتقدم للعرض يسجل التعيين فورًا، فالمتطلبات تكتمل قبل العرض
+    .refine((s) => s.slice(-2).every((x) => x.requirements.length === 0), { message: "stageTemplateInvalid" }),
 });
 
 export const jobSchema = z

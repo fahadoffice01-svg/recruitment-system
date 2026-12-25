@@ -2,6 +2,7 @@ import "server-only";
 import {
   DeleteObjectsCommand,
   GetObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -31,11 +32,19 @@ export async function getObjectStream(key: string) {
 }
 
 export async function deleteObjects(keys: string[]) {
-  if (keys.length === 0) return;
-  await client.send(
-    new DeleteObjectsCommand({
-      Bucket: bucket(),
-      Delete: { Objects: keys.map((Key) => ({ Key })) },
-    }),
-  );
+  // حد الطلب الواحد في S3 ألف ملف
+  for (let i = 0; i < keys.length; i += 1000) {
+    await client.send(
+      new DeleteObjectsCommand({
+        Bucket: bucket(),
+        Delete: { Objects: keys.slice(i, i + 1000).map((Key) => ({ Key })) },
+      }),
+    );
+  }
+}
+
+/** كل ما بقي من ملفات متقدم */
+export async function deleteFolder(profileId: string) {
+  const { Contents = [] } = await client.send(new ListObjectsV2Command({ Bucket: bucket(), Prefix: `${profileId}/` }));
+  await deleteObjects(Contents.map((o) => o.Key!));
 }

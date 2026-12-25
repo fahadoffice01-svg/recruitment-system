@@ -3,7 +3,8 @@ import { db } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { AUTOMATION_RULES, RULE_KEYS, isRuleKey, ruleConfig, type RuleConfig, type RuleKey } from "@/lib/automation-rules";
 import { createInviteIn, inviteWindow } from "@/lib/interviews";
-import { notifyApprovalStep, notifyFeedbackLate, notifyInvite, notifyJobClosed, notifyLowApplications, notifyOffer, notifyReviewsOverdue } from "@/lib/notify";
+import { notifyApprovalStep, notifyDocuments, notifyFeedbackLate, notifyInvite, notifyJobClosed, notifyLowApplications, notifyOffer, notifyReviewsOverdue } from "@/lib/notify";
+import { awaitingCandidate } from "@/lib/requirement-rules";
 import { inTransaction } from "@/lib/transaction";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -15,6 +16,7 @@ type Match = {
   applicationId?: string;
   interview?: { id: string; alert: boolean };
   offer?: { id: string; expiresAt: Date; expired: boolean };
+  documents?: { reminder: boolean };
   step?: { id: string; requestId: string; escalate: boolean; escalateTo: string | null };
 };
 
@@ -116,6 +118,38 @@ export async function findMatches(key: RuleKey, params: RuleConfig["params"], no
       // عرض أُرسل اليوم لا يحتاج تذكيرًا اليوم
       if (!expired && o.sentAt && now.getTime() - o.sentAt.getTime() < day) return [];
       return { jobId: o.application.jobId, applicationId: o.applicationId, dedupeKey: `${key}:${o.id}:${o.expiresAt!.toISOString()}:${expired ? "expired" : "remind"}`, offer: { id: o.id, expiresAt: o.expiresAt!, expired } };
+    });
+  }
+  if (key === "documents_missing") {
+    const apps = await db.application.findMany({
+      where: { status: "ACTIVE", job: { ...(jobId ? { id: jobId } : {}), stages: { some: { requirements: { some: { type: "DOCUMENT" } } } } } },
+      select: {
+        id: true,
+        jobId: true,
+        stage: { select: { order: true } },
+        job: { select: { ...openingsSelect, stages: { orderBy: { order: "asc" }, select: { id: true, order: true, requirements: { where: { type: "DOCUMENT" }, select: { id: true, type: true, mandatory: true } } } } } },
+        requirements: { select: { requirementId: true, status: true, decidedAt: true } },
+        automations: { where: { ruleKey: key, status: "DONE" }, select: { dedupeKey: true, finishedAt: true } },
+      },
+    });
+    return apps.flatMap((a) => {
+      // آخر مرحلة بلغها وفيها مستندات. الانتقال إلى مرحلة بلا مستندات لا يعيد الطلب
+      const reached = a.job.stages.filter((s) => s.order <= (a.stage?.order ?? 0) && s.requirements.length);
+      const current = reached.at(-1);
+      // وظيفة اكتملت شواغرها لا تجمع مستندات جديدة
+      if (!current || isFilled(a.job)) return [];
+      const prefix = `${key}:${a.id}:${current.id}:`;
+      const runs = a.automations.filter((r) => r.dedupeKey.startsWith(prefix));
+      const match = (reminder: boolean): Match => ({ jobId: a.jobId, applicationId: a.id, dedupeKey: `${prefix}${runs.length}`, documents: { reminder } });
+      if (!runs.length && current.requirements.some((r) => !a.requirements.some((i) => i.requirementId === r.id))) return match(false);
+      const waiting = awaitingCandidate(reached.flatMap((s) => s.requirements), a.requirements).filter((r) => r.mandatory);
+      if (!waiting.length) return [];
+      // طلب بديل لمستند يبدأ عدّ التذكيرات من جديد
+      const rejectedAt = Math.max(0, ...a.requirements.filter((i) => i.status === "REJECTED" && waiting.some((r) => r.id === i.requirementId)).map((i) => i.decidedAt?.getTime() ?? 0));
+      const times = runs.map((r) => r.finishedAt!.getTime()).sort((x, y) => x - y);
+      const sent = rejectedAt ? times.filter((x) => x > rejectedAt).length : times.length - 1;
+      const last = Math.max(rejectedAt, times.at(-1) ?? 0);
+      return sent < params.maxReminders && now.getTime() - last >= params.remindDays * 86_400_000 ? match(true) : [];
     });
   }
   if (key === "approval_overdue") {
@@ -248,7 +282,7 @@ export async function executeRun(id: string, actorId: string | null, now = new D
   if (!match) return false;
 
   const { action } = AUTOMATION_RULES[key];
-  const { step, applicationId, interview, offer } = match;
+  const { step, applicationId, interview, offer, documents } = match;
   let inviteId = "";
   const ok = await inTransaction(async (tx) => {
     // الطلب قبل الإجراء، كترتيب حذف المتقدم وإجراءات الفريق
@@ -268,6 +302,7 @@ export async function executeRun(id: string, actorId: string | null, now = new D
     }
     // رد المتقدم أو مُددت المهلة بين الفحص والتنفيذ
     if (offer) return (await tx.offer.count({ where: { id: offer.id, status: "SENT", expiresAt: offer.expiresAt } })) === 1;
+    if (documents) return (await tx.application.count({ where: { id: applicationId, status: "ACTIVE" } })) === 1;
     if (action === "send_invite") {
       const created = await sendInvite(tx, applicationId!, actorId, config.params, now);
       inviteId = created ?? "";
@@ -290,13 +325,18 @@ export async function executeRun(id: string, actorId: string | null, now = new D
     await notifyOffer(applicationId!, offer.expired ? "offer.expired" : "offer.reminder");
     return true;
   }
+  if (documents) {
+    await logActivity({ actorId, action: documents.reminder ? "document.reminded" : "document.requested", entityType: "Application", entityId: applicationId!, metadata: { rule: key, runId: id } });
+    await notifyDocuments(applicationId!, documents.reminder);
+    return true;
+  }
   if (interview) {
     await logActivity({ actorId, action: interview.alert ? "interview.feedback_alerted" : "interview.feedback_reminded", entityType: "Interview", entityId: interview.id, metadata: { rule: key, runId: id } });
     await notifyFeedbackLate(interview.id, interview.alert);
     return true;
   }
 
-  const logged = { close_job: "job.auto_closed", alert_low_applications: "job.low_applications", chase_reviews: "review.reminded", chase_approval: step?.escalate ? "approval.escalated" : "approval.reminded" }[action as Exclude<typeof action, "send_invite" | "chase_feedback" | "chase_offer">];
+  const logged = { close_job: "job.auto_closed", alert_low_applications: "job.low_applications", chase_reviews: "review.reminded", chase_approval: step?.escalate ? "approval.escalated" : "approval.reminded" }[action as Exclude<typeof action, "send_invite" | "chase_feedback" | "chase_offer" | "chase_documents">];
   await logActivity({ actorId, action: logged, entityType: "Job", entityId: run.jobId, metadata: { rule: key, runId: id } });
   if (action === "close_job") await notifyJobClosed(run.jobId, key === "job_filled" ? "filled" : "expired", actorId);
   else if (action === "alert_low_applications") await notifyLowApplications(run.jobId);
