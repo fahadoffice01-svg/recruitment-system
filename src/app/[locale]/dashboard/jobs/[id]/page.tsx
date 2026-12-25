@@ -4,8 +4,10 @@ import { locale as rootLocale } from "next/root-params";
 import { connection } from "next/server";
 import { decideAutomationAction } from "@/actions/automation";
 import { changeJobStatusAction, rejectRemainingAction } from "@/actions/jobs";
+import { companyOptions } from "@/lib/companies";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
+import { jobScope } from "@/lib/scope";
 import { JOB_EDITORS, canApproveJobs } from "@/lib/roles";
 import { findPolicy, jobFacts } from "@/lib/approvals";
 import { ApprovalProgress, latestApproval } from "@/components/approval-progress";
@@ -20,14 +22,16 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
   const user = await requireRole(locale, JOB_EDITORS);
   const { id } = await params;
   await connection();
-  const [t, tEnums, tRules, format, job] = await Promise.all([
+  const [t, tEnums, tRules, format, companies, job] = await Promise.all([
     getTranslations("Jobs"),
     getTranslations("Enums"),
     getTranslations("Automation"),
     getFormatter(),
-    db.job.findUnique({
-      where: { id },
+    companyOptions(user, locale),
+    db.job.findFirst({
+      where: { id, ...jobScope(user) },
       include: {
+        company: true,
         department: true,
         createdBy: { select: { name: true, email: true } },
         hiringManager: { select: { name: true, email: true } },
@@ -69,6 +73,9 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
   if (job.status === "PUBLISHED" && approver) actions.push({ transition: "close", label: t("close") });
   if (job.status === "CLOSED" && approver) actions.push({ transition: "reopen", label: t("reopen") });
 
+  // الشركة المؤرشفة لا تُنشر لها وظيفة حتى تعود
+  if (job.company.archivedAt) actions.length = 0;
+
   const dateTime = (d: Date) => format.dateTime(d, { dateStyle: "medium", timeStyle: "short" });
   const date = (d: Date) => format.dateTime(d, { dateStyle: "medium" });
 
@@ -82,6 +89,7 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
           </div>
           <p className="text-sm text-slate-600 dark:text-slate-400">
             {[
+              companies.length > 1 ? (ar ? job.company.nameAr : job.company.nameEn) : null,
               job.department ? (ar ? job.department.nameAr : job.department.nameEn) : null,
               job.location,
               tEnums(`EmploymentType.${job.employmentType}`),
@@ -109,6 +117,7 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
       </div>
 
       <Section title={t("statusActions")}>
+        {job.company.archivedAt ? <p className="text-sm text-slate-600 dark:text-slate-400">{t("companyArchived")}</p> : null}
         {policy ? (
           <p className="text-sm text-slate-600 dark:text-slate-400">
             {t(managerMissing ? "chainNeedsManager" : "chainApplies", { policy: ar ? policy.nameAr : policy.nameEn })}

@@ -3,7 +3,9 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { hasLocale } from "next-intl";
 import { db } from "@/lib/db";
-import { requireRole } from "@/lib/dal";
+import { companyFor } from "@/lib/companies";
+import { covers, staffOf } from "@/lib/scope";
+import { requireScoped } from "@/lib/scope-guard";
 import { logActivity } from "@/lib/activity";
 import { approvedJobStatus, cancelApproval, findPolicy, jobFacts, pendingApproval, startApproval } from "@/lib/approvals";
 import { notifyApprovalNeeded, notifyApprovalStep, notifyReviewsRequested } from "@/lib/notify";
@@ -17,6 +19,7 @@ import { JOB_APPROVERS, JOB_EDITORS, STAFF_ROLES, canApproveJobs } from "@/lib/r
 import { departmentSchema, jobSchema } from "@/lib/validation";
 import { redirect } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
+import type { Prisma } from "@/generated/prisma/client";
 import type { JobStatus } from "@/generated/prisma/enums";
 
 export type JobFormState = { error?: string; field?: string } | undefined;
@@ -34,12 +37,18 @@ function parseList(raw: FormDataEntryValue | null): unknown {
   }
 }
 
+/** قفل الشركة حتى نهاية المعاملة: الأرشفة تنتظر، فلا تُنشر وظيفة لشركة تُؤرشف الآن */
+async function companyArchived(tx: Prisma.TransactionClient, companyId: string) {
+  const [company] = await tx.$queryRaw<{ archivedAt: Date | null }[]>`SELECT "archivedAt" FROM "Company" WHERE "id" = ${companyId} FOR SHARE`;
+  return !!company?.archivedAt;
+}
+
 export async function saveJobAction(
   _prev: JobFormState,
   formData: FormData,
 ): Promise<JobFormState> {
   const locale = localeFrom(formData);
-  const user = await requireRole(locale, JOB_EDITORS);
+  const user = await requireScoped(locale, JOB_EDITORS, formData);
   const jobId = String(formData.get("jobId") ?? "") || null;
 
   const parsed = jobSchema.safeParse({
@@ -50,6 +59,7 @@ export async function saveJobAction(
     requirementsAr: formData.get("requirementsAr"),
     requirementsEn: formData.get("requirementsEn"),
     location: formData.get("location"),
+    companyId: formData.get("companyId"),
     departmentId: formData.get("departmentId"),
     employmentType: formData.get("employmentType"),
     workplaceType: formData.get("workplaceType"),
@@ -78,20 +88,26 @@ export async function saveJobAction(
       field,
     };
   }
-  const { questions, criteria, closesAt, publishAt: publishAtLocal, departmentId, hiringManagerId, stageTemplateId, ...fields } = parsed.data;
+  const { questions, criteria, closesAt, publishAt: publishAtLocal, companyId: chosenCompany, departmentId, hiringManagerId, stageTemplateId, ...fields } = parsed.data;
 
   const closesAtDate = closesAt ? endOfZonedDay(closesAt) : null;
   const publishAt = publishAtLocal ? zonedLocalToUtc(publishAtLocal) : null;
   if (publishAtLocal && !publishAt) return { error: "invalidField", field: "publishAt" };
   if (publishAt && closesAtDate && publishAt >= closesAtDate) return { error: "publishAfterClose" };
 
+  // الوظيفة القائمة تبقى في شركتها ولو أُرشفت، ما لم تُختر شركة أخرى
+  const current = jobId ? await db.job.findUnique({ where: { id: jobId }, select: { companyId: true } }) : null;
+  if (jobId && !current) return { error: "notFound" };
+  const companyId = current && (!chosenCompany || chosenCompany === current.companyId) ? current.companyId : await companyFor(user, chosenCompany);
+  if (!companyId) return { error: "invalidField", field: "companyId" };
+
   if (departmentId) {
-    const dept = await db.department.findUnique({ where: { id: departmentId }, select: { id: true } });
+    const dept = await db.department.findFirst({ where: { id: departmentId, companyId }, select: { id: true } });
     if (!dept) return { error: "invalidField", field: "departmentId" };
   }
 
   if (hiringManagerId) {
-    const manager = await db.user.findFirst({ where: { id: hiringManagerId, isActive: true, role: { in: [...STAFF_ROLES] } }, select: { id: true } });
+    const manager = await db.user.findFirst({ where: { id: hiringManagerId, isActive: true, role: { in: [...STAFF_ROLES] }, ...staffOf(companyId) }, select: { id: true } });
     if (!manager) return { error: "invalidField", field: "hiringManagerId" };
   }
 
@@ -108,6 +124,7 @@ export async function saveJobAction(
 
   const data = {
     ...fields,
+    companyId,
     departmentId: departmentId ?? null,
     hiringManagerId: hiringManagerId ?? null,
     requirementsAr: fields.requirementsAr ?? null,
@@ -151,6 +168,16 @@ export async function saveJobAction(
       const applications = await tx.application.count({ where: { jobId } });
       if (template && applications > 0) return false;
       const before = await tx.job.findUniqueOrThrow({ where: { id: jobId }, include: { approvals: { where: { status: { in: ["PENDING", "APPROVED"] } }, select: { status: true } } } });
+      // المتقدمون قدموا إلى شركة بعينها، فلا تنتقل بياناتهم إلى فريق شركة أخرى
+      if (before.companyId !== companyId && (applications > 0 || !covers(user, before.companyId))) {
+        error = "companyLocked";
+        return false;
+      }
+      const companyChanged = before.companyId !== companyId;
+      if (companyChanged && (await companyArchived(tx, companyId))) {
+        error = "companyLocked";
+        return false;
+      }
       managerChanged = before.hiringManagerId !== data.hiringManagerId;
       const termsChanged = APPROVED_TERMS.some((k) => before[k] !== data[k]);
       const chained = before.approvals.some((a) => a.status === "PENDING");
@@ -164,7 +191,12 @@ export async function saveJobAction(
         return false;
       }
       const live = before.status === "PUBLISHED" || before.status === "CLOSED";
-      if (live && user.role !== "ADMIN" && (raised || next.departmentId !== old.departmentId)) {
+      // الوظيفة المنشورة تظهر باسم شركتها، فلا يغيّرها من لا يملك النشر
+      if (live && companyChanged && !canApproveJobs(user.role)) {
+        error = "approvedTermsLocked";
+        return false;
+      }
+      if (live && user.role !== "ADMIN" && (raised || companyChanged || next.departmentId !== old.departmentId)) {
         const approvedByChain = before.approvals.some((a) => a.status === "APPROVED");
         if ((approvedByChain && raised) || (await findPolicy("JOB", next, tx))) {
           error = "approvedTermsLocked";
@@ -261,7 +293,7 @@ export async function saveJobAction(
 }
 
 /** ما يغيّر قرار المعتمدين. الوصف والأسئلة ومواعيد النشر لا تعيد السلسلة */
-const APPROVED_TERMS = ["titleAr", "titleEn", "departmentId", "hiringManagerId", "employmentType", "salaryMin", "salaryMax", "openings"] as const;
+const APPROVED_TERMS = ["titleAr", "titleEn", "companyId", "departmentId", "hiringManagerId", "employmentType", "salaryMin", "salaryMax", "openings"] as const;
 
 /** ما يُقفل من السؤال بعد أول طلب. الوزن وحده يُعدّل */
 const QUESTION_TERMS = ["textAr", "textEn", "type", "options", "requiredAnswer", "isKnockout"] as const;
@@ -284,7 +316,7 @@ const TRANSITIONS: Record<
 
 export async function changeJobStatusAction(formData: FormData) {
   const locale = localeFrom(formData);
-  const user = await requireRole(locale, JOB_EDITORS);
+  const user = await requireScoped(locale, JOB_EDITORS, formData);
   const jobId = String(formData.get("jobId") ?? "");
   const transition = String(formData.get("transition") ?? "") as Transition;
   const rule = TRANSITIONS[transition];
@@ -299,6 +331,7 @@ export async function changeJobStatusAction(formData: FormData) {
     await tx.$queryRaw`SELECT "id" FROM "Job" WHERE "id" = ${jobId} FOR UPDATE`;
     const job = await tx.job.findUnique({ where: { id: jobId } });
     if (!job || !rule.from.includes(job.status)) return false;
+    if (["submit", "approve", "publishNow", "reopen"].includes(transition) && (await companyArchived(tx, job.companyId))) return false;
     from = job.status;
 
     const pending = await pendingApproval(subject, tx);
@@ -343,7 +376,7 @@ export async function changeJobStatusAction(formData: FormData) {
 
 /** بعد اكتمال التعيين وإغلاق التقديم: اعتذار لبقية المرشحين دفعة واحدة، عدا من لديه عرض */
 export async function rejectRemainingAction(formData: FormData) {
-  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
   const jobId = String(formData.get("jobId") ?? "");
   const job = await db.job.findUnique({
     where: { id: jobId },
@@ -364,14 +397,16 @@ export async function createDepartmentAction(
   formData: FormData,
 ): Promise<JobFormState & { ok?: boolean }> {
   const locale = localeFrom(formData);
-  const user = await requireRole(locale, JOB_APPROVERS);
+  const user = await requireScoped(locale, JOB_APPROVERS, formData);
   const parsed = departmentSchema.safeParse({
     nameAr: formData.get("nameAr"),
     nameEn: formData.get("nameEn"),
   });
   if (!parsed.success) return { error: "invalidField" };
 
-  const dept = await db.department.create({ data: parsed.data });
+  const companyId = await companyFor(user, String(formData.get("companyId") ?? ""));
+  if (!companyId) return { error: "invalidField" };
+  const dept = await db.department.create({ data: { ...parsed.data, companyId } });
   await logActivity({
     actorId: user.id,
     action: "department.created",

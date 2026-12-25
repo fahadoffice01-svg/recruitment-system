@@ -5,6 +5,8 @@ import { hasLocale } from "next-intl";
 import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
+import { staffOf } from "@/lib/scope";
+import { requireScoped } from "@/lib/scope-guard";
 import { logActivity } from "@/lib/activity";
 import { REJECTION_REASONS, zonedLocalToUtc } from "@/lib/pipeline";
 import { OPEN_INTERVIEW, closeInvites, createInvite, enterInterviewStage, findConflicts, inviteWindow, lockCandidate, lockInterviewers } from "@/lib/interviews";
@@ -43,15 +45,16 @@ function refresh(applicationId: string) {
 }
 
 async function activeApplication(id: string) {
-  return db.application.findUnique({
+  const app = await db.application.findUnique({
     where: { id },
-    select: { id: true, jobId: true, profileId: true, status: true, stageId: true, stage: { select: { kind: true, order: true } } },
+    select: { id: true, jobId: true, profileId: true, status: true, stageId: true, stage: { select: { kind: true, order: true } }, job: { select: { companyId: true } } },
   });
+  return app && { ...app, companyId: app.job.companyId };
 }
 
 /** نقل مرشح إلى مرحلة أخرى في الوظيفة نفسها */
 export async function moveStageAction(formData: FormData): Promise<PipelineState> {
-  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
   const app = await activeApplication(str(formData, "applicationId"));
   if (!app || app.status !== "ACTIVE") return { error: "notActive" };
 
@@ -99,7 +102,7 @@ const rejectSchema = z.object({
 
 /** رفض مرشح من أي مرحلة مع ذكر السبب */
 export async function rejectAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
-  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
   const app = await activeApplication(str(formData, "applicationId"));
   if (!app || app.status !== "ACTIVE") return { error: "notActive" };
   const parsed = rejectSchema.safeParse({ reason: str(formData, "reason"), note: str(formData, "note") || undefined });
@@ -111,7 +114,7 @@ export async function rejectAction(_prev: PipelineState, formData: FormData): Pr
 
 /** إعادة طلب مرفوض إلى المسار (لتصحيح رفض بالخطأ) */
 export async function reopenApplicationAction(formData: FormData) {
-  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
   const app = await activeApplication(str(formData, "applicationId"));
   if (!app || app.status !== "REJECTED") return;
   await db.application.update({ where: { id: app.id }, data: { status: "ACTIVE", rejectionReason: null, closedAt: null, stageEnteredAt: new Date() } });
@@ -120,7 +123,7 @@ export async function reopenApplicationAction(formData: FormData) {
 }
 
 export async function rateAction(formData: FormData) {
-  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
   const rating = Number(formData.get("rating"));
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) return;
   const app = await activeApplication(str(formData, "applicationId"));
@@ -131,7 +134,7 @@ export async function rateAction(formData: FormData) {
 }
 
 export async function addNoteAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
-  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
   const body = str(formData, "body");
   if (body.length < 1 || body.length > 2000) return { error: "noteLength" };
   const app = await activeApplication(str(formData, "applicationId"));
@@ -142,7 +145,7 @@ export async function addNoteAction(_prev: PipelineState, formData: FormData): P
 }
 
 export async function deleteNoteAction(formData: FormData) {
-  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
   const note = await db.note.findUnique({ where: { id: str(formData, "noteId") } });
   // كل موظف يحذف ملاحظاته فقط
   if (!note || note.authorId !== user.id) return;
@@ -151,7 +154,7 @@ export async function deleteNoteAction(formData: FormData) {
 }
 
 export async function addTagAction(formData: FormData) {
-  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
   const name = str(formData, "tag").replace(/\s+/g, " ").slice(0, 40);
   const app = await activeApplication(str(formData, "applicationId"));
   if (!app || name.length < 1) return;
@@ -166,7 +169,7 @@ export async function addTagAction(formData: FormData) {
 }
 
 export async function removeTagAction(formData: FormData) {
-  await requireRole(localeFrom(formData), JOB_EDITORS);
+  await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
   const applicationId = str(formData, "applicationId");
   await db.tagOnApplication.deleteMany({ where: { applicationId, tagId: str(formData, "tagId") } });
   refresh(applicationId);
@@ -174,7 +177,7 @@ export async function removeTagAction(formData: FormData) {
 
 /** قبول بند أو طلب بديل له أو استثناؤه أو التراجع عن القرار */
 export async function decideRequirementAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
-  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
   const decision = REQUIREMENT_DECISIONS.find((d) => d === formData.get("decision"));
   if (!decision) return { error: "requirementChanged" };
   const applicationId = str(formData, "applicationId");
@@ -200,7 +203,7 @@ const interviewFieldError = (field?: PropertyKey) =>
   field === "interviewerIds" ? "interviewersRequired" : field === "meetingUrl" ? "meetingUrl" : field === "location" ? "placeRequired" : "invalidInput";
 
 /** قراءة نموذج المقابلة والتحقق منه، للجدولة والتعديل */
-async function parseInterview(formData: FormData) {
+async function parseInterview(formData: FormData, companyId: string, current: string[] = []) {
   const parsed = interviewSchema.safeParse({
     type: str(formData, "type"),
     scheduledAt: str(formData, "scheduledAt"),
@@ -215,9 +218,9 @@ async function parseInterview(formData: FormData) {
   const when = zonedLocalToUtc(parsed.data.scheduledAt);
   if (!when) return { error: "invalidInput" };
 
-  // المقيّمون يجب أن يكونوا موظفين نشطين
+  // المقيّمون موظفون نشطون في شركة الوظيفة أو في المجموعة، أو مسندون إلى المقابلة قبل انتقالهم
   const interviewers = await db.user.findMany({
-    where: { id: { in: parsed.data.interviewerIds }, isActive: true, role: { in: [...STAFF_ROLES] } },
+    where: { id: { in: parsed.data.interviewerIds }, isActive: true, role: { in: [...STAFF_ROLES] }, OR: [staffOf(companyId), { id: { in: current } }] },
     select: { id: true },
   });
   if (interviewers.length !== new Set(parsed.data.interviewerIds).size) return { error: "interviewersRequired" };
@@ -228,11 +231,11 @@ export async function scheduleInterviewAction(
   _prev: PipelineState,
   formData: FormData,
 ): Promise<PipelineState> {
-  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
   const app = await activeApplication(str(formData, "applicationId"));
   if (!app || app.status !== "ACTIVE") return { error: "notActive" };
 
-  const parsed = await parseInterview(formData);
+  const parsed = await parseInterview(formData, app.companyId);
   if ("error" in parsed) return parsed;
   const { when, interviewerIds } = parsed;
   if (when.getTime() < Date.now()) return { error: "pastDate" };
@@ -297,7 +300,7 @@ const inviteSchema = z
 
 /** دعوة المرشح ليختار موعد مقابلته بنفسه */
 export async function inviteAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
-  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
   const parsed = inviteSchema.safeParse({
     type: str(formData, "inviteType"),
     durationMinutes: str(formData, "inviteDuration"),
@@ -309,10 +312,12 @@ export async function inviteAction(_prev: PipelineState, formData: FormData): Pr
   });
   if (!parsed.success) return { error: interviewFieldError(parsed.error.issues[0]?.path[0]) };
   const { rangeDays, deadlineDays, ...input } = parsed.data;
-  const found = await db.user.count({ where: { id: { in: input.interviewerIds }, isActive: true, role: { in: [...STAFF_ROLES] } } });
+  const applicationId = str(formData, "applicationId");
+  const app = await activeApplication(applicationId);
+  if (!app) return { error: "notActive" };
+  const found = await db.user.count({ where: { id: { in: input.interviewerIds }, isActive: true, role: { in: [...STAFF_ROLES] }, ...staffOf(app.companyId) } });
   if (found !== input.interviewerIds.length) return { error: "interviewersRequired" };
 
-  const applicationId = str(formData, "applicationId");
   const result = await createInvite(user.id, applicationId, { ...input, ...inviteWindow(rangeDays, deadlineDays) });
   if (result.error) return { error: result.error };
   refresh(applicationId);
@@ -320,7 +325,7 @@ export async function inviteAction(_prev: PipelineState, formData: FormData): Pr
 }
 
 export async function cancelInviteAction(formData: FormData) {
-  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
   const applicationId = str(formData, "applicationId");
   const { count } = await closeInvites(db, applicationId);
   if (count) await logActivity({ actorId: user.id, action: "interview.invite_cancelled", entityType: "Application", entityId: applicationId });
@@ -329,17 +334,18 @@ export async function cancelInviteAction(formData: FormData) {
 
 /** تعديل مقابلة قائمة: الموعد أو المكان أو المقيّمون، مع إبلاغ من يعنيه التغيير فقط */
 export async function updateInterviewAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
-  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
   const interview = await db.interview.findUnique({
     where: { id: str(formData, "interviewId") },
-    include: { interviewers: { select: { userId: true } }, application: { select: { status: true, profileId: true } } },
+    include: { interviewers: { select: { userId: true } }, application: { select: { status: true, profileId: true, job: { select: { companyId: true } } } } },
   });
   const isOpen = (OPEN_INTERVIEW as readonly string[]).includes(interview?.status ?? "");
   if (!interview || !isOpen || interview.application.status !== "ACTIVE") return { error: "interviewClosed" };
   // عدّلها زميل أو رد المتقدم بعد فتح النموذج
   if (version(formData)?.getTime() !== interview.updatedAt.getTime()) return { error: "interviewConflict" };
 
-  const parsed = await parseInterview(formData);
+  const before = interview.interviewers.map((i) => i.userId);
+  const parsed = await parseInterview(formData, interview.application.job.companyId, before);
   if ("error" in parsed) return parsed;
   const { data, when, interviewerIds } = parsed;
   const timeChanged = when.getTime() !== interview.scheduledAt.getTime();
@@ -358,7 +364,6 @@ export async function updateInterviewAction(_prev: PipelineState, formData: Form
     next.durationMinutes !== interview.durationMinutes ||
     next.location !== interview.location ||
     next.meetingUrl !== interview.meetingUrl;
-  const before = interview.interviewers.map((i) => i.userId);
   const added = interviewerIds.filter((id) => !before.includes(id));
   const removed = before.filter((id) => !interviewerIds.includes(id));
   if (!detailsChanged && !added.length && !removed.length) return { ok: true };
@@ -412,7 +417,7 @@ const INTERVIEW_TRANSITIONS = {
 } as const;
 
 export async function interviewStatusAction(formData: FormData) {
-  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
   const transition = str(formData, "transition") as keyof typeof INTERVIEW_TRANSITIONS;
   const status = INTERVIEW_TRANSITIONS[transition];
   const interview = await db.interview.findUnique({ where: { id: str(formData, "interviewId") } });
@@ -533,7 +538,7 @@ const offerSchema = z.object({
 
 /** فريق التوظيف يجهّز العرض كمسودة، ويمكن تعديله ما دام مسودة */
 export async function saveOfferAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
-  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
   const parsed = offerSchema.safeParse({
     salary: str(formData, "salary"),
     currency: str(formData, "currency"),
@@ -602,7 +607,7 @@ export async function saveOfferAction(_prev: PipelineState, formData: FormData):
 
 /** اعتماد العرض وإرساله للمتقدم: لمدير التوظيف ومدير النظام فقط */
 export async function sendOfferAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
-  const user = await requireRole(localeFrom(formData), JOB_APPROVERS);
+  const user = await requireScoped(localeFrom(formData), JOB_APPROVERS, formData);
   const id = str(formData, "applicationId");
   const seen = version(formData);
   if (!seen) return { error: "offerChanged" };
@@ -632,7 +637,7 @@ export async function sendOfferAction(_prev: PipelineState, formData: FormData):
 
 /** تمديد مهلة عرض أُرسل، بالشروط نفسها */
 export async function extendOfferAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
-  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
   const id = str(formData, "applicationId");
   const extended = await extendOffer(user.id, id);
   refresh(id);

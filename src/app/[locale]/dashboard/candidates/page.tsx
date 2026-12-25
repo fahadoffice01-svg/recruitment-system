@@ -2,6 +2,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
+import { applicationScope, jobScope } from "@/lib/scope";
 import { JOB_EDITORS } from "@/lib/roles";
 import { Link } from "@/i18n/navigation";
 import { buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
@@ -20,7 +21,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?
 /** البحث في المرشحين: بالاسم أو البريد أو نص السيرة، مع فلترة بالوظيفة والحالة والوسم والتقييم */
 export default async function CandidatesPage({ searchParams }: PageProps<"/[locale]/dashboard/candidates">) {
   const locale = await rootLocale();
-  await requireRole(locale, JOB_EDITORS);
+  const user = await requireRole(locale, JOB_EDITORS);
   const sp = await searchParams;
   const q = one(sp.q).slice(0, 100);
   const job = one(sp.job);
@@ -32,6 +33,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
   const page = Math.max(Number(one(sp.page)) || 1, 1);
 
   const where: Prisma.ApplicationWhereInput = {
+    ...applicationScope(user),
     ...(job ? { jobId: job } : {}),
     ...(status ? { status } : {}),
     ...(queue ? { AND: [candidateQueueWhere(queue, now)] } : {}),
@@ -53,10 +55,10 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
     getTranslations("Pipeline"),
     getTranslations("Enums"),
     getFormatter(),
-    db.job.findMany({ orderBy: { updatedAt: "desc" }, select: { id: true, titleAr: true, titleEn: true } }),
-    db.tag.findMany({ orderBy: { name: "asc" }, select: { name: true } }),
+    db.job.findMany({ where: jobScope(user), orderBy: { updatedAt: "desc" }, select: { id: true, titleAr: true, titleEn: true } }),
+    db.tag.findMany({ where: user.companyId ? { applications: { some: { application: applicationScope(user) } } } : {}, orderBy: { name: "asc" }, select: { name: true } }),
     job
-      ? db.pipelineStage.findMany({ where: { jobId: job, kind: { not: "HIRED" } }, orderBy: { order: "asc" }, select: { id: true, nameAr: true, nameEn: true } })
+      ? db.pipelineStage.findMany({ where: { jobId: job, job: jobScope(user), kind: { not: "HIRED" } }, orderBy: { order: "asc" }, select: { id: true, nameAr: true, nameEn: true } })
       : [],
     db.application.count({ where }),
     db.application.findMany({

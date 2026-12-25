@@ -1,13 +1,15 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { STAFF_ROLES } from "@/lib/roles";
+import type { CurrentUser } from "@/lib/dal";
 import { utcToZonedLocal } from "@/lib/pipeline";
+import { jobScope, staffOf } from "@/lib/scope";
 import type { JobFormValues } from "@/components/jobs/job-form";
 
 /** بيانات وظيفة لنموذج التعديل في لوحة التحكم (بدون تخزين مؤقت) */
-export async function getJobForEdit(id: string) {
-  const job = await db.job.findUnique({
-    where: { id },
+export async function getJobForEdit(user: CurrentUser, id: string) {
+  const job = await db.job.findFirst({
+    where: { id, ...jobScope(user) },
     include: {
       questions: { orderBy: { order: "asc" } },
       criteria: { orderBy: { order: "asc" } },
@@ -25,6 +27,7 @@ export async function getJobForEdit(id: string) {
     requirementsAr: job.requirementsAr ?? "",
     requirementsEn: job.requirementsEn ?? "",
     location: job.location,
+    companyId: job.companyId,
     departmentId: job.departmentId ?? "",
     employmentType: job.employmentType,
     workplaceType: job.workplaceType,
@@ -65,17 +68,32 @@ export async function stageTemplateOptions(locale: string) {
   return rows.map((r) => ({ id: r.id, name: name(r), stages: r.stages.map(name) }));
 }
 
-export async function departmentOptions(locale: string) {
-  const rows = await db.department.findMany({ orderBy: { nameEn: "asc" } });
-  return rows.map((d) => ({ id: d.id, name: locale === "ar" ? d.nameAr : d.nameEn }));
+/**
+ * أقسام الشركات العاملة ضمن نطاق الموظف. withCompany يضيف اسم الشركة قبل القسم إن تعددت الشركات.
+ * selected يبقى في القائمة ولو أُرشفت شركته، فلا يمحوه حفظ النموذج.
+ */
+export async function departmentOptions(user: Pick<CurrentUser, "companyId">, locale: string, { withCompany = false, selected = [] }: { withCompany?: boolean; selected?: (string | null | undefined)[] } = {}) {
+  const rows = await db.department.findMany({
+    where: { OR: [{ company: { archivedAt: null } }, { id: { in: selected.filter((id) => id != null) } }], ...(user.companyId ? { companyId: user.companyId } : {}) },
+    orderBy: { nameEn: "asc" },
+    include: { company: { select: { nameAr: true, nameEn: true } } },
+  });
+  const name = (r: { nameAr: string; nameEn: string }) => (locale === "ar" ? r.nameAr : r.nameEn);
+  const several = withCompany && new Set(rows.map((d) => d.companyId)).size > 1;
+  return rows
+    .map((d) => ({ id: d.id, companyId: d.companyId, name: several ? `${name(d.company)} · ${name(d)}` : name(d) }))
+    .sort((a, b) => (several ? a.name.localeCompare(b.name, locale) : 0));
 }
 
-/** الموظفون النشطون، لاختيار مدير مباشر أو معتمد أو من ينوب. selected يبقى في القائمة ولو عُطّل حسابه */
-export async function staffOptions(selected?: string | null) {
+/**
+ * الموظفون النشطون، لاختيار مدير مباشر أو معتمد أو من ينوب. selected يبقى في القائمة ولو عُطّل حسابه.
+ * companyId يقصرهم على من يعمل على وظائف تلك الشركة، وnull على من نطاقه المجموعة.
+ */
+export async function staffOptions({ selected, companyId }: { selected?: string | null; companyId?: string | null } = {}) {
   const rows = await db.user.findMany({
-    where: { role: { in: [...STAFF_ROLES] }, OR: [{ isActive: true }, ...(selected ? [{ id: selected }] : [])] },
+    where: { role: { in: [...STAFF_ROLES] }, OR: [{ isActive: true, ...(companyId === undefined ? {} : staffOf(companyId)) }, ...(selected ? [{ id: selected }] : [])] },
     orderBy: { name: "asc" },
-    select: { id: true, name: true, email: true },
+    select: { id: true, name: true, email: true, companyId: true },
   });
-  return rows.map((u) => ({ id: u.id, name: u.name ?? u.email }));
+  return rows.map((u) => ({ id: u.id, name: u.name ?? u.email, companyId: u.companyId }));
 }

@@ -3,7 +3,7 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { hasLocale } from "next-intl";
 import { db } from "@/lib/db";
-import { requireRole } from "@/lib/dal";
+import { requireGroup, requireScoped } from "@/lib/scope-guard";
 import { logActivity } from "@/lib/activity";
 import { executeRun, runAutomations } from "@/lib/automation";
 import { AUTOMATION_RULES, isRuleKey, isValidParam } from "@/lib/automation-rules";
@@ -26,7 +26,7 @@ function refresh() {
 
 /** حفظ وضع قاعدة وإعداداتها */
 export async function saveRuleAction(_prev: AutomationState, formData: FormData): Promise<AutomationState> {
-  const user = await requireRole(localeFrom(formData), JOB_APPROVERS);
+  const user = await requireGroup(localeFrom(formData), JOB_APPROVERS);
   const key = String(formData.get("key") ?? "");
   if (!isRuleKey(key)) return { error: "invalid" };
   const rule = AUTOMATION_RULES[key];
@@ -51,7 +51,7 @@ export async function saveRuleAction(_prev: AutomationState, formData: FormData)
 
 /** إيقاف كل الأتمتة أو استئنافها */
 export async function setAutomationPausedAction(formData: FormData) {
-  const user = await requireRole(localeFrom(formData), JOB_APPROVERS);
+  const user = await requireGroup(localeFrom(formData), JOB_APPROVERS);
   const paused = formData.get("paused") === "true";
   await db.automationControl.upsert({ where: { id: 1 }, update: { paused }, create: { id: 1, paused } });
   await logActivity({ actorId: user.id, action: paused ? "automation.paused" : "automation.resumed", entityType: "System", entityId: "automation" });
@@ -60,7 +60,7 @@ export async function setAutomationPausedAction(formData: FormData) {
 
 /** فحص فوري بدل انتظار الدورة التالية */
 export async function runNowAction(_prev: AutomationState, formData: FormData): Promise<AutomationState> {
-  await requireRole(localeFrom(formData), JOB_APPROVERS);
+  await requireGroup(localeFrom(formData), JOB_APPROVERS);
   const { paused, done } = await runAutomations();
   refresh();
   return paused ? { error: "paused" } : { ok: true, done };
@@ -68,7 +68,7 @@ export async function runNowAction(_prev: AutomationState, formData: FormData): 
 
 /** قرار الموظف في إجراء مقترح أو مجدول: تنفيذه الآن أو إيقافه */
 export async function decideAutomationAction(formData: FormData) {
-  const user = await requireRole(localeFrom(formData), JOB_APPROVERS);
+  const user = await requireScoped(localeFrom(formData), JOB_APPROVERS, formData);
   const id = String(formData.get("runId") ?? "");
   // قرارات المرشحين لها إجراؤها أدناه
   const run = await db.automationRun.findFirst({ where: { id, applicationId: null }, select: { id: true } });
@@ -79,7 +79,7 @@ export async function decideAutomationAction(formData: FormData) {
 
 /** دعوة جاهزة بعد قبول المدير المباشر: يقررها أي عضو في فريق التوظيف */
 export async function decideInviteAction(_prev: AutomationState, formData: FormData): Promise<AutomationState> {
-  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
   const id = String(formData.get("runId") ?? "");
   const run = await db.automationRun.findFirst({ where: { id, ruleKey: "invite_accepted" }, select: { id: true } });
   if (!run) return { error: "inviteNotSent" };

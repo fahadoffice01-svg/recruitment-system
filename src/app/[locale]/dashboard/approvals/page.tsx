@@ -42,7 +42,7 @@ export default async function ApprovalsPage() {
     }),
     db.user.findUniqueOrThrow({ where: { id: user.id }, select: { delegateId: true, delegateUntil: true } }),
   ]);
-  const staff = (await staffOptions()).filter((u) => u.id !== user.id);
+  const staff = (await staffOptions({ companyId: user.companyId })).filter((u) => u.id !== user.id);
   const ar = locale === "ar";
   const who = (u: { name: string | null; email: string }) => u.name ?? u.email;
   const ownIds = new Set(own.map((s) => s.id));

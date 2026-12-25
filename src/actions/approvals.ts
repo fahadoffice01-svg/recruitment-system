@@ -9,6 +9,7 @@ import { logActivity } from "@/lib/activity";
 import { decideStep } from "@/lib/approvals";
 import { APPROVAL_KINDS, APPROVER_TYPES, MAX_APPROVAL_STEPS } from "@/lib/approval-policy";
 import { JOBS_TAG } from "@/lib/jobs";
+import { staffOf } from "@/lib/scope";
 import { endOfZonedDay } from "@/lib/pipeline";
 import { STAFF_ROLES } from "@/lib/roles";
 import { inTransaction } from "@/lib/transaction";
@@ -36,14 +37,14 @@ export async function decideApprovalAction(_prev: ApprovalState, formData: FormD
   return error ? { error } : { ok: true };
 }
 
-/** إنابة زميل في الاعتمادات حتى نهاية يوم محدد، أو إلغاؤها */
+/** إنابة زميل يغطي نطاق الموظف نفسه في الاعتمادات حتى نهاية يوم محدد، أو إلغاؤها */
 export async function saveDelegateAction(_prev: ApprovalState, formData: FormData): Promise<ApprovalState> {
   const user = await requireRole(localeFrom(formData), STAFF_ROLES);
   const delegateId = String(formData.get("delegateId") ?? "") || null;
   const until = endOfZonedDay(String(formData.get("until") ?? ""));
   if (delegateId) {
     if (!until || until < new Date()) return { error: "delegateDate" };
-    const delegate = delegateId !== user.id && (await db.user.findFirst({ where: { id: delegateId, ...activeStaff }, select: { id: true } }));
+    const delegate = delegateId !== user.id && (await db.user.findFirst({ where: { id: delegateId, ...activeStaff, ...staffOf(user.companyId) }, select: { id: true } }));
     if (!delegate) return { error: "delegateInvalid" };
   }
   await db.user.update({ where: { id: user.id }, data: { delegateId, delegateUntil: delegateId ? until : null } });

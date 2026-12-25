@@ -1,5 +1,5 @@
 import { getCurrentUser } from "@/lib/dal";
-import { canEditJobs } from "@/lib/roles";
+import { editsApplication } from "@/lib/pipeline";
 import { interviewIcs } from "@/lib/interview-ics";
 
 /** ملف تقويم للمقابلة: لفريق التوظيف، والمقيّمين المسندين، وصاحب الطلب */
@@ -12,7 +12,7 @@ export async function GET(_req: Request, { params }: RouteContext<"/api/intervie
   const probe = await interviewIcs(id, false);
   if (!probe) return new Response("Not found", { status: 404 });
   const isCandidate = probe.candidateUserId === user.id;
-  const allowed = isCandidate || probe.interviewerIds.includes(user.id) || canEditJobs(user.role);
+  const allowed = isCandidate || probe.interviewerIds.includes(user.id) || (await editsApplication(user, probe.applicationId));
   if (!allowed) return new Response("Not found", { status: 404 });
 
   const result = isCandidate ? await interviewIcs(id, true) : probe;

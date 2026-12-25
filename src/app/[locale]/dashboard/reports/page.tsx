@@ -1,6 +1,7 @@
 import { getFormatter, getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
 import { connection } from "next/server";
+import { companyOptions } from "@/lib/companies";
 import { requireRole } from "@/lib/dal";
 import { PERIODS, getReport, type Period } from "@/lib/reports";
 import { JOB_APPROVERS } from "@/lib/roles";
@@ -10,11 +11,14 @@ import { Section } from "@/components/ui-extra";
 /** لوحة التقارير لمدير التوظيف ومدير النظام */
 export default async function ReportsPage({ searchParams }: PageProps<"/[locale]/dashboard/reports">) {
   const locale = await rootLocale();
-  await requireRole(locale, JOB_APPROVERS);
+  const user = await requireRole(locale, JOB_APPROVERS);
   await connection();
-  const { period: raw } = await searchParams;
+  const { period: raw, company: rawCompany } = await searchParams;
   const period: Period = typeof raw === "string" && raw in PERIODS ? (raw as Period) : "90";
-  const [t, format, report] = await Promise.all([getTranslations("Reports"), getFormatter(), getReport(period)]);
+  const companies = await companyOptions(user, locale);
+  const company = companies.find((c) => c.id === rawCompany)?.id;
+  const [t, format, report] = await Promise.all([getTranslations("Reports"), getFormatter(), getReport({ companyId: company ?? user.companyId }, period)]);
+  const href = (p: Period, c?: string) => `/dashboard/reports?${new URLSearchParams({ period: p, ...(c ? { company: c } : {}) })}`;
   const ar = locale === "ar";
   const pct = (n: number, of: number) => (of ? format.number(n / of, { style: "percent", maximumFractionDigits: 0 }) : "-");
 
@@ -42,7 +46,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/[locale]
           {(Object.keys(PERIODS) as Period[]).map((p) => (
             <Link
               key={p}
-              href={`/dashboard/reports?period=${p}`}
+              href={href(p, company)}
               aria-current={p === period ? "page" : undefined}
               className={`rounded-full px-3 py-1 text-sm ${p === period ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"}`}
             >
@@ -50,6 +54,20 @@ export default async function ReportsPage({ searchParams }: PageProps<"/[locale]
             </Link>
           ))}
         </nav>
+        {companies.length > 1 ? (
+          <nav className="flex w-full flex-wrap gap-2" aria-label={t("company")}>
+            {[{ id: undefined, name: t("allCompanies") }, ...companies].map((c) => (
+              <Link
+                key={c.id ?? "all"}
+                href={href(period, c.id)}
+                aria-current={c.id === company ? "page" : undefined}
+                className={`rounded-full px-3 py-1 text-sm ${c.id === company ? "bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900" : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"}`}
+              >
+                {c.name}
+              </Link>
+            ))}
+          </nav>
+        ) : null}
       </div>
 
       <dl className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">

@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import type { CurrentUser } from "@/lib/dal";
 import { canApproveJobs, canEditJobs } from "@/lib/roles";
+import { applicationScope, jobScope } from "@/lib/scope";
 import { isHiringDone, remainingWhere } from "@/lib/jobs";
 import { decidableSteps } from "@/lib/approvals";
 import { pendingReviewsWhere } from "@/lib/manager-review";
@@ -47,6 +48,13 @@ export function candidateQueueWhere(queue: CandidateQueue, now: Date): Prisma.Ap
     case "offers":
       return { status: "ACTIVE", offer: { status: "DRAFT" }, approvals: { none: { status: "PENDING" } } };
   }
+}
+
+/** المقابلات التي يراها الموظف: مقابلات وظائف نطاقه لفريق التوظيف، وما أُسند إليه للجميع */
+export function interviewScope(user: CurrentUser): Prisma.InterviewWhereInput {
+  const mine = { interviewers: { some: { userId: user.id } } };
+  if (!canEditJobs(user.role)) return mine;
+  return user.companyId ? { AND: [{ OR: [{ application: applicationScope(user) }, mine] }] } : {};
 }
 
 /** مقابلات مضى موعدها وتنتظر تقييم هذا المقيّم */
@@ -114,7 +122,7 @@ async function interviewQueue(key: QueueKey, where: Prisma.InterviewWhereInput, 
 export async function getWorkQueues(user: CurrentUser, now = new Date()): Promise<Queue[]> {
   const editor = canEditJobs(user.role);
   const approver = canApproveJobs(user.role);
-  const mine = { some: { userId: user.id } };
+  const inScope = (where: Prisma.ApplicationWhereInput) => ({ AND: [applicationScope(user), where] });
 
   const tasks: Promise<Queue>[] = [
     interviewQueue(
@@ -168,7 +176,7 @@ export async function getWorkQueues(user: CurrentUser, now = new Date()): Promis
     tasks.push(
       (async (): Promise<Queue> => {
         // ما له سلسلة يظهر في قائمة الاعتمادات لمعتمد خطوته
-        const where = { status: "PENDING_APPROVAL", approvals: { none: { status: "PENDING" } } } satisfies Prisma.JobWhereInput;
+        const where = { ...jobScope(user), status: "PENDING_APPROVAL", approvals: { none: { status: "PENDING" } } } satisfies Prisma.JobWhereInput;
         const [count, rows] = await Promise.all([
           db.job.count({ where }),
           db.job.findMany({ where, orderBy: { updatedAt: "asc" }, take: TOP, select: { id: true, titleAr: true, titleEn: true, updatedAt: true } }),
@@ -181,7 +189,7 @@ export async function getWorkQueues(user: CurrentUser, now = new Date()): Promis
         };
       })(),
       (async (): Promise<Queue> => {
-        const where = { status: { in: [...PENDING_RUN] }, applicationId: null } satisfies Prisma.AutomationRunWhereInput;
+        const where = { status: { in: [...PENDING_RUN] }, applicationId: null, job: jobScope(user) } satisfies Prisma.AutomationRunWhereInput;
         const [count, rows] = await Promise.all([
           db.automationRun.count({ where }),
           db.automationRun.findMany({ where, orderBy: { runAt: "asc" }, take: TOP, select: { id: true, runAt: true, job: { select: { id: true, titleAr: true, titleEn: true } } } }),
@@ -189,17 +197,19 @@ export async function getWorkQueues(user: CurrentUser, now = new Date()): Promis
         return {
           key: "automation",
           count,
-          allHref: "/dashboard/settings/automation",
+          // الإعدادات لمن نطاقه المجموعة
+          allHref: user.companyId ? undefined : "/dashboard/settings/automation",
           items: rows.map((r) => ({ id: r.id, href: `/dashboard/jobs/${r.job.id}`, title: "", jobAr: r.job.titleAr, jobEn: r.job.titleEn, date: r.runAt })),
         };
       })(),
-      applicationQueue("offersToSend", candidateQueueWhere("offers", now), "stageEnteredAt", "/dashboard/candidates?queue=offers"),
+      applicationQueue("offersToSend", inScope(candidateQueueWhere("offers", now)), "stageEnteredAt", "/dashboard/candidates?queue=offers"),
     );
   }
   if (editor) {
     tasks.push(
       (async (): Promise<Queue> => {
         const where = {
+          ...jobScope(user),
           status: "CLOSED",
           AND: [{ applications: { some: { status: "HIRED" } } }, { applications: { some: remainingWhere } }],
         } satisfies Prisma.JobWhereInput;
@@ -221,7 +231,7 @@ export async function getWorkQueues(user: CurrentUser, now = new Date()): Promis
         };
       })(),
       (async (): Promise<Queue> => {
-        const where = { customRuleId: { not: null }, status: "SUGGESTED" } satisfies Prisma.AutomationRunWhereInput;
+        const where = { customRuleId: { not: null }, status: "SUGGESTED", job: jobScope(user) } satisfies Prisma.AutomationRunWhereInput;
         const [count, rows] = await Promise.all([
           db.automationRun.count({ where }),
           db.automationRun.findMany({ where, orderBy: { createdAt: "asc" }, take: TOP, select: { id: true, createdAt: true, applicationId: true, application: { select: { profile: person } }, job: jobTitle } }),
@@ -233,22 +243,22 @@ export async function getWorkQueues(user: CurrentUser, now = new Date()): Promis
           items: rows.map((r) => ({ id: r.id, href: `/dashboard/applications/${r.applicationId}`, title: r.application?.profile.user.name ?? r.application?.profile.user.email ?? "", jobAr: r.job.titleAr, jobEn: r.job.titleEn, date: r.createdAt })),
         };
       })(),
-      interviewQueue("reschedules", { status: "RESCHEDULE_REQUESTED", application: { status: "ACTIVE" } }, true, "/dashboard/interviews"),
-      applicationQueue("inviteExpired", candidateQueueWhere("noslot", now), "stageEnteredAt", "/dashboard/candidates?queue=noslot"),
-      applicationQueue("offersExpired", candidateQueueWhere("expired", now), "stageEnteredAt", "/dashboard/candidates?queue=expired"),
-      applicationQueue("documents", candidateQueueWhere("documents", now), "stageEnteredAt", "/dashboard/candidates?queue=documents"),
-      applicationQueue("invitesReady", candidateQueueWhere("ready", now), "stageEnteredAt", "/dashboard/candidates?queue=ready"),
-      applicationQueue("managerAccepted", candidateQueueWhere("accepted", now), "stageEnteredAt", "/dashboard/candidates?queue=accepted"),
-      applicationQueue("managerDeclined", candidateQueueWhere("declined", now), "stageEnteredAt", "/dashboard/candidates?queue=declined"),
-      applicationQueue("stuck", candidateQueueWhere("stuck", now), "stageEnteredAt", "/dashboard/candidates?queue=stuck"),
-      applicationQueue("newApplications", candidateQueueWhere("new", now), "submittedAt", "/dashboard/candidates?queue=new"),
+      interviewQueue("reschedules", { status: "RESCHEDULE_REQUESTED", application: inScope({ status: "ACTIVE" }) }, true, "/dashboard/interviews"),
+      applicationQueue("inviteExpired", inScope(candidateQueueWhere("noslot", now)), "stageEnteredAt", "/dashboard/candidates?queue=noslot"),
+      applicationQueue("offersExpired", inScope(candidateQueueWhere("expired", now)), "stageEnteredAt", "/dashboard/candidates?queue=expired"),
+      applicationQueue("documents", inScope(candidateQueueWhere("documents", now)), "stageEnteredAt", "/dashboard/candidates?queue=documents"),
+      applicationQueue("invitesReady", inScope(candidateQueueWhere("ready", now)), "stageEnteredAt", "/dashboard/candidates?queue=ready"),
+      applicationQueue("managerAccepted", inScope(candidateQueueWhere("accepted", now)), "stageEnteredAt", "/dashboard/candidates?queue=accepted"),
+      applicationQueue("managerDeclined", inScope(candidateQueueWhere("declined", now)), "stageEnteredAt", "/dashboard/candidates?queue=declined"),
+      applicationQueue("stuck", inScope(candidateQueueWhere("stuck", now)), "stageEnteredAt", "/dashboard/candidates?queue=stuck"),
+      applicationQueue("newApplications", inScope(candidateQueueWhere("new", now)), "submittedAt", "/dashboard/candidates?queue=new"),
     );
   }
   tasks.push(
     interviewQueue(
       "upcoming",
       {
-        ...(editor ? {} : { interviewers: mine }),
+        ...interviewScope(user),
         scheduledAt: { gte: now, lt: new Date(now.getTime() + 48 * 3600 * 1000) },
         status: { in: ["SCHEDULED", "CONFIRMED"] },
       },

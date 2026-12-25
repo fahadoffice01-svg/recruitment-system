@@ -1,7 +1,8 @@
 import "server-only";
 import { db } from "@/lib/db";
 import type { CurrentUser } from "@/lib/dal";
-import { canEditJobs } from "@/lib/roles";
+import { canEditJobs, isStaff } from "@/lib/roles";
+import { applicationScope } from "@/lib/scope";
 
 export { APP_TIMEZONE, endOfZonedDay, utcToZonedLocal, zonedLocalToUtc } from "@/lib/zoned-time";
 
@@ -18,14 +19,14 @@ export type RejectionReason = (typeof REJECTION_REASONS)[number];
 
 /**
  * مستوى وصول الموظف إلى طلب:
- * "full" لفريق التوظيف، و"interviewer" للمقيّم المسند إلى إحدى مقابلات الطلب فقط.
+ * "full" لفريق توظيف الشركة التي تتبعها الوظيفة، و"interviewer" لمن أُسندت إليه إحدى مقابلات الطلب فقط.
  */
 export async function applicationAccess(
   user: CurrentUser,
   applicationId: string,
 ): Promise<"full" | "interviewer" | null> {
-  if (canEditJobs(user.role)) return "full";
-  if (user.role !== "INTERVIEWER") return null;
+  if (await editsApplication(user, applicationId)) return "full";
+  if (!isStaff(user.role)) return null;
   const assigned = await db.interviewerOnInterview.findFirst({
     where: { userId: user.id, interview: { applicationId } },
     select: { interviewId: true },
@@ -39,8 +40,20 @@ export async function applicationAccess(
   return reviewed ? "interviewer" : null;
 }
 
+/** هل المستخدم من فريق التوظيف والطلب ضمن نطاقه */
+export async function editsApplication(user: CurrentUser, applicationId: string): Promise<boolean> {
+  if (!canEditJobs(user.role)) return false;
+  return !user.companyId || (await db.application.count({ where: { id: applicationId, ...applicationScope(user) } })) > 0;
+}
+
+/** سيرة قُدّم بها على وظيفة ضمن نطاق فريق التوظيف، أو أُسند صاحبها إلى هذا الموظف */
+export async function staffCanSeeResume(user: CurrentUser, resumeId: string): Promise<boolean> {
+  if (canEditJobs(user.role) && (!user.companyId || (await db.application.count({ where: { resumeId, ...applicationScope(user) } })) > 0)) return true;
+  return isStaff(user.role) && interviewerCanSeeResume(user.id, resumeId);
+}
+
 /** هل المستخدم مقيّم مسند إلى مقابلة، أو مدير مباشر أُرسل إليه المرشح، ضمن طلب يحمل هذه السيرة */
-export async function interviewerCanSeeResume(userId: string, resumeId: string) {
+async function interviewerCanSeeResume(userId: string, resumeId: string) {
   const found = await db.application.findFirst({
     where: {
       resumeId,

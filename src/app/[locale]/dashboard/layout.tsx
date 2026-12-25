@@ -5,7 +5,7 @@ export default function DashboardLayout({ children }: LayoutProps<"/[locale]/das
   return (
     <div>
       <div className="border-b border-slate-200 dark:border-slate-800">
-        <div className="mx-auto flex h-12 max-w-5xl items-center px-6">
+        <div className="mx-auto flex min-h-12 max-w-5xl items-center px-6 py-3">
           <Suspense fallback={null}>
             <DashboardNav />
           </Suspense>

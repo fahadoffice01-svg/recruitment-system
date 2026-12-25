@@ -5,7 +5,7 @@ import { setAutomationPausedAction } from "@/actions/automation";
 import { findMatches, isAutomationPaused, loadRules } from "@/lib/automation";
 import { AUTOMATION_RULES, RULE_KEYS } from "@/lib/automation-rules";
 import { db } from "@/lib/db";
-import { requireRole } from "@/lib/dal";
+import { requireGroup } from "@/lib/scope-guard";
 import { JOB_APPROVERS } from "@/lib/roles";
 import { CustomRules } from "@/components/settings/custom-rules";
 import { Link } from "@/i18n/navigation";
@@ -16,7 +16,7 @@ import { RuleForm, RunNowForm } from "@/components/settings/automation-forms";
 /** الأتمتة: القواعد وأوضاعها، والإيقاف العام، وسجل ما نُفّذ */
 export default async function AutomationPage() {
   const locale = await rootLocale();
-  await requireRole(locale, JOB_APPROVERS);
+  await requireGroup(locale, JOB_APPROVERS);
   await connection();
   const [t, format, paused, rules, runs] = await Promise.all([
     getTranslations("Automation"),

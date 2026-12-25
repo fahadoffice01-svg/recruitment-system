@@ -25,6 +25,7 @@ export const createStaffSchema = z.object({
   email: emailSchema,
   password: passwordSchema,
   role: z.enum(STAFF_ROLES),
+  companyId: z.string().max(50).default(""),
 });
 
 export const updateRoleSchema = z.object({
@@ -122,6 +123,7 @@ export const jobSchema = z
     requirementsAr: optionalText(10000),
     requirementsEn: optionalText(10000),
     location: z.string().trim().min(2).max(100),
+    companyId: optionalText(50),
     departmentId: optionalText(50),
     employmentType: z.enum(["FULL_TIME", "PART_TIME", "CONTRACT", "INTERNSHIP"]),
     workplaceType: z.enum(["ONSITE", "HYBRID", "REMOTE"]),
@@ -157,7 +159,7 @@ export const jobSchema = z
 export type JobInput = z.infer<typeof jobSchema>;
 export type ScreeningQuestionInput = z.infer<typeof screeningQuestionSchema>;
 
-export const departmentSchema = z.object({
-  nameAr: z.string().trim().min(2).max(100),
-  nameEn: z.string().trim().min(2).max(100),
-});
+const names = { nameAr: z.string().trim().min(2).max(100), nameEn: z.string().trim().min(2).max(100) };
+
+export const companySchema = z.object(names);
+export const departmentSchema = z.object(names);

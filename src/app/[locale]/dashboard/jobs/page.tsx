@@ -1,7 +1,9 @@
 import { getFormatter, getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
+import { companyOptions } from "@/lib/companies";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
+import { jobScope } from "@/lib/scope";
 import { JOB_EDITORS } from "@/lib/roles";
 import { Link } from "@/i18n/navigation";
 import { buttonClass } from "@/components/ui";
@@ -12,16 +14,17 @@ const STATUSES: JobStatus[] = ["DRAFT", "PENDING_APPROVAL", "SCHEDULED", "PUBLIS
 
 export default async function JobsPage({ searchParams }: PageProps<"/[locale]/dashboard/jobs">) {
   const locale = await rootLocale();
-  await requireRole(locale, JOB_EDITORS);
+  const user = await requireRole(locale, JOB_EDITORS);
   const { status } = await searchParams;
   const active = STATUSES.find((s) => s === status);
 
-  const [t, tEnums, format, jobs] = await Promise.all([
+  const [t, tEnums, format, companies, jobs] = await Promise.all([
     getTranslations("Jobs"),
     getTranslations("Enums"),
     getFormatter(),
+    companyOptions(user, locale),
     db.job.findMany({
-      where: active ? { status: active } : {},
+      where: { ...jobScope(user), ...(active ? { status: active } : {}) },
       orderBy: { updatedAt: "desc" },
       select: {
         id: true,
@@ -29,6 +32,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/[locale]/da
         titleEn: true,
         status: true,
         updatedAt: true,
+        company: { select: { nameAr: true, nameEn: true } },
         department: { select: { nameAr: true, nameEn: true } },
         _count: { select: { applications: true } },
       },
@@ -65,6 +69,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/[locale]/da
             <thead className="bg-slate-50 text-slate-600 dark:bg-slate-900 dark:text-slate-400">
               <tr>
                 <th className="px-4 py-3 text-start font-medium">{t("colTitle")}</th>
+                {companies.length > 1 ? <th className="px-4 py-3 text-start font-medium">{t("company")}</th> : null}
                 <th className="px-4 py-3 text-start font-medium">{t("colDepartment")}</th>
                 <th className="px-4 py-3 text-start font-medium">{t("colStatus")}</th>
                 <th className="px-4 py-3 text-start font-medium">{t("colApplications")}</th>
@@ -79,6 +84,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/[locale]/da
                       {locale === "ar" ? job.titleAr : job.titleEn}
                     </Link>
                   </td>
+                  {companies.length > 1 ? <td className="px-4 py-3">{locale === "ar" ? job.company.nameAr : job.company.nameEn}</td> : null}
                   <td className="px-4 py-3">
                     {job.department ? (locale === "ar" ? job.department.nameAr : job.department.nameEn) : "-"}
                   </td>

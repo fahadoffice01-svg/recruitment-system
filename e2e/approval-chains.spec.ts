@@ -44,7 +44,9 @@ test("approval chains route jobs and offers through every approver, with delegat
     await form.locator("input[name=nameAr]").fill(`سلسلة ${kind} ${id}`);
     await form.locator("input[name=nameEn]").fill(`Chain ${kind} ${id}`);
     await form.locator("select[name=kind]").selectOption(kind);
-    await form.locator("select[name=departmentId]").selectOption({ label: `قسم ${id}` });
+    // قد يسبق اسم الشركة اسم القسم إن تعددت الشركات
+    const department = form.locator("select[name=departmentId]");
+    await department.selectOption((await department.locator("option", { hasText: `قسم ${id}` }).getAttribute("value"))!);
     for (const [i, label] of approvers.entries()) {
       if (i > 1) await form.locator('button:has-text("إضافة معتمد")').click();
       await form.locator("li[data-policy-step] select").nth(i).selectOption({ label });

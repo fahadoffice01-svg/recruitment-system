@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { hasLocale } from "next-intl";
 import { db } from "@/lib/db";
-import { requireRole } from "@/lib/dal";
+import { requireScoped } from "@/lib/scope-guard";
 import { logActivity } from "@/lib/activity";
 import { REJECTION_REASONS } from "@/lib/pipeline";
 import { requestReviews } from "@/lib/manager-review";
@@ -19,7 +19,7 @@ const MAX = 50;
 /** إجراء واحد على عدة طلبات: رفض أو نقل مرحلة أو إرسال إلى المدير المباشر أو وسم. يتخطى الطلبات غير النشطة ويعيد عددها */
 export async function bulkAction(_prev: BulkState, formData: FormData): Promise<BulkState> {
   const raw = String(formData.get("locale") ?? "");
-  const user = await requireRole(hasLocale(routing.locales, raw) ? raw : routing.defaultLocale, JOB_EDITORS);
+  const user = await requireScoped(hasLocale(routing.locales, raw) ? raw : routing.defaultLocale, JOB_EDITORS, formData);
   const ids = [...new Set(formData.getAll("ids").map(String))].filter(Boolean);
   if (ids.length === 0) return { error: "bulkEmpty" };
   if (ids.length > MAX) return { error: "bulkTooMany" };

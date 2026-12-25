@@ -34,7 +34,7 @@ export async function sendEmailJob(job: EmailJob) {
   };
   // قالب عدّلته الشركة قبل إضافة المهلة: لا تغيب عن المتقدم
   if (job.vars.deadline && !template.body.includes("{{deadline}}")) template.body += "\n\n{{deadline}}";
-  const company = process.env.COMPANY_NAME || (locale === "ar" ? "نظام التوظيف" : "Recruitment");
+  const company = await senderName(job.companyId, locale);
   // رابط إعادة التعيين يُنشأ لحظة الإرسال، فلا يُحفظ الرمز في طابور المهام
   const vars =
     job.event === "auth.password_reset"
@@ -55,6 +55,13 @@ export async function sendEmailJob(job: EmailJob) {
   }
 
   await getTransporter().sendMail({ from: mailFrom(), to: user.email, subject: message.subject, text: message.text, html: message.html, attachments });
+}
+
+/** اسم الشركة التي تخصها الرسالة. رسائل الحساب، ككلمة المرور، باسم المجموعة أو الشركة الوحيدة */
+async function senderName(companyId: string | undefined, locale: "ar" | "en") {
+  const companies = await db.company.findMany({ where: companyId ? { id: companyId } : { archivedAt: null }, select: { nameAr: true, nameEn: true }, take: 2 });
+  if (companies.length === 1) return locale === "ar" ? companies[0].nameAr : companies[0].nameEn;
+  return process.env.COMPANY_NAME || (locale === "ar" ? "نظام التوظيف" : "Recruitment");
 }
 
 async function isStaff(userId: string) {

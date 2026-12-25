@@ -1,16 +1,18 @@
 import "server-only";
 import { db } from "@/lib/db";
+import type { CurrentUser } from "@/lib/dal";
+import { applicationScope, jobScope } from "@/lib/scope";
 
 export const PERIODS = { "30": 30, "90": 90, "365": 365, all: null } as const;
 export type Period = keyof typeof PERIODS;
 
 const DAY = 24 * 3600 * 1000;
 
-/** أرقام لوحة التقارير لفترة معينة (حسب تاريخ التقديم) */
-export async function getReport(period: Period, now = new Date()) {
+/** أرقام لوحة التقارير لفترة معينة (حسب تاريخ التقديم)، ضمن نطاق الموظف أو الشركة التي اختارها */
+export async function getReport(user: Pick<CurrentUser, "companyId">, period: Period, now = new Date()) {
   const days = PERIODS[period];
   const since = days ? new Date(now.getTime() - days * DAY) : null;
-  const where = since ? { submittedAt: { gte: since } } : {};
+  const where = { ...applicationScope(user), ...(since ? { submittedAt: { gte: since } } : {}) };
 
   const [apps, openJobs, hiredLogs] = await Promise.all([
     db.application.findMany({
@@ -34,7 +36,7 @@ export async function getReport(period: Period, now = new Date()) {
         },
       },
     }),
-    db.job.count({ where: { status: "PUBLISHED" } }),
+    db.job.count({ where: { status: "PUBLISHED", ...jobScope(user) } }),
     // وقت التعيين من سجل النشاط: قبول العرض أو النقل إلى مرحلة التعيين
     db.activityLog.findMany({
       where: { action: { in: ["offer.accepted", "application.hired"] }, entityType: "Application" },
