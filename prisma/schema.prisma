@@ -150,31 +150,36 @@ model Department {
 }
 
 model Job {
-  id             String         @id @default(cuid())
-  slug           String         @unique
-  titleAr        String
-  titleEn        String
-  descriptionAr  String
-  descriptionEn  String
-  requirementsAr String?
-  requirementsEn String?
-  location       String
-  employmentType EmploymentType @default(FULL_TIME)
-  workplaceType  WorkplaceType  @default(ONSITE)
-  minExperience  Int?
-  salaryMin      Int?
-  salaryMax      Int?
-  salaryCurrency String?        @default("SAR")
-  showSalary     Boolean        @default(false)
-  status         JobStatus      @default(DRAFT)
-  publishedAt    DateTime?
+  id                String         @id @default(cuid())
+  slug              String         @unique
+  titleAr           String
+  titleEn           String
+  descriptionAr     String
+  descriptionEn     String
+  requirementsAr    String?
+  requirementsEn    String?
+  location          String
+  employmentType    EmploymentType @default(FULL_TIME)
+  workplaceType     WorkplaceType  @default(ONSITE)
+  minExperience     Int?
+  salaryMin         Int?
+  salaryMax         Int?
+  salaryCurrency    String?        @default("SAR")
+  showSalary        Boolean        @default(false)
+  status            JobStatus      @default(DRAFT)
+  publishedAt       DateTime?
   // موعد النشر المطلوب بعد الاعتماد، وفارغ يعني النشر فورًا
-  publishAt      DateTime?
-  closesAt       DateTime?
+  publishAt         DateTime?
+  // تفاصيل المقابلة الأولى: تملأ نموذج الدعوة، وتُرسل بها الدعوة الآلية إذا حُدد المكان أو الرابط
+  interviewType     InterviewType  @default(PHONE)
+  interviewMinutes  Int            @default(60)
+  interviewLocation String?
+  interviewUrl      String?
+  closesAt          DateTime?
   // عدد الشواغر، وفارغ يعني غير محدد فلا يُغلق التقديم بعدد التعيينات
-  openings       Int?
-  createdAt      DateTime       @default(now())
-  updatedAt      DateTime       @updatedAt
+  openings          Int?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
 
   departmentId String?
   department   Department? @relation(fields: [departmentId], references: [id], onDelete: SetNull)
@@ -273,6 +278,8 @@ model JobCriterion {
   nameAr String
   nameEn String
   order  Int
+  // أهمية المعيار في نتيجة المقابلة، من 1 إلى 5
+  weight Int    @default(1)
 
   job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
 
@@ -351,6 +358,7 @@ model Application {
   approvals      ApprovalRequest[]
   managerReviews ManagerReview[]
   invites        InterviewInvite[]
+  automations    AutomationRun[]
 
   @@unique([jobId, profileId])
   @@index([jobId, status, score])
@@ -531,6 +539,8 @@ model FeedbackScore {
   order      Int
   // فارغ يعني أن المقيّم اختار "لم يُقيَّم"
   score      Int?
+  // نسخة من وزن المعيار وقت التقييم
+  weight     Int    @default(1)
 
   feedback InterviewFeedback @relation(fields: [feedbackId], references: [id], onDelete: Cascade)
 
@@ -642,23 +652,27 @@ enum AutomationRunStatus {
 }
 
 model AutomationRun {
-  id          String              @id @default(cuid())
-  ruleKey     String
-  jobId       String
+  id            String              @id @default(cuid())
+  ruleKey       String
+  jobId         String
+  // المرشح المعني، وفارغ لقواعد الوظيفة نفسها
+  applicationId String?
   // يمنع تكرار الإجراء نفسه للسبب نفسه
-  dedupeKey   String              @unique
-  status      AutomationRunStatus
-  runAt       DateTime
-  finishedAt  DateTime?
+  dedupeKey     String              @unique
+  status        AutomationRunStatus
+  runAt         DateTime
+  finishedAt    DateTime?
   // الموظف الذي نفّذ أو أوقف، وفارغ عند التنفيذ التلقائي
-  decidedById String?
-  createdAt   DateTime            @default(now())
+  decidedById   String?
+  createdAt     DateTime            @default(now())
 
-  job       Job   @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  decidedBy User? @relation(fields: [decidedById], references: [id], onDelete: SetNull)
+  job         Job          @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  application Application? @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  decidedBy   User?        @relation(fields: [decidedById], references: [id], onDelete: SetNull)
 
   @@index([status, runAt])
   @@index([jobId])
+  @@index([applicationId])
 }
 
 // ───────────── سلاسل الاعتماد ─────────────

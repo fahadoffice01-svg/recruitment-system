@@ -76,6 +76,7 @@ export const MAX_CRITERIA = 10;
 export const criterionSchema = z.object({
   nameAr: z.string().trim().min(2).max(100),
   nameEn: z.string().trim().min(2).max(100),
+  weight: z.number().int().min(1).max(5).default(1),
 });
 
 export const MAX_STAGES = 12;
@@ -132,6 +133,10 @@ export const jobSchema = z
     publishAt: optionalText(16),
     hiringManagerId: optionalText(50),
     stageTemplateId: optionalText(50),
+    interviewType: z.enum(["PHONE", "TECHNICAL", "ONSITE", "FINAL"]),
+    interviewMinutes: z.coerce.number().int().min(15).max(480),
+    interviewLocation: optionalText(200),
+    interviewUrl: z.preprocess((v) => (v === "" || v == null ? undefined : v), z.url({ protocol: /^https$/ }).max(500).optional()),
     questions: z.array(screeningQuestionSchema).max(15),
     criteria: z.array(criterionSchema).max(MAX_CRITERIA),
   })

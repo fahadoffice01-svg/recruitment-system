@@ -29,6 +29,19 @@ export const AUTOMATION_RULES = {
     mode: "AUTO",
     params: { remindHours: { value: 48, min: 1, max: 720 } },
   },
+  // بعد قبول المدير المباشر. تعمل للوظائف التي حُدد مكان مقابلتها أو رابطها
+  invite_accepted: {
+    action: "send_invite",
+    modes: ["OFF", "SUGGEST", "DELAYED", "AUTO"],
+    mode: "SUGGEST",
+    params: { rangeDays: { value: 14, min: 2, max: 60 }, deadlineDays: { value: 5, min: 1, max: 30 }, delayHours: { value: 2, min: 1, max: 720 } },
+  },
+  feedback_overdue: {
+    action: "chase_feedback",
+    modes: ["OFF", "AUTO"],
+    mode: "AUTO",
+    params: { remindHours: { value: 24, min: 1, max: 240 }, alertHours: { value: 72, min: 1, max: 480 } },
+  },
   approval_overdue: {
     action: "chase_approval",
     modes: ["OFF", "AUTO"],

@@ -10,12 +10,14 @@ import type { Prisma } from "@/generated/prisma/client";
 
 const TOP = 5;
 
-export type QueueKey = "feedbackDue" | "approvals" | "reviews" | "managerAccepted" | "managerDeclined" | "jobsToApprove" | "offersToSend" | "automation" | "wrapUp" | "reschedules" | "inviteExpired" | "stuck" | "newApplications" | "upcoming";
+export type QueueKey = "feedbackDue" | "approvals" | "reviews" | "invitesReady" | "managerAccepted" | "managerDeclined" | "jobsToApprove" | "offersToSend" | "automation" | "wrapUp" | "reschedules" | "inviteExpired" | "stuck" | "newApplications" | "upcoming";
 export type QueueItem = { id: string; href: string; title: string; jobAr: string; jobEn: string; date: Date };
 export type Queue = { key: QueueKey; count: number; items: QueueItem[]; allHref?: string };
 
+const PENDING_RUN = ["SUGGESTED", "SCHEDULED"] as const;
+
 /** قوائم المرشحين نفسها في لوحة المهام وفي فلتر صفحة المرشحين */
-export const CANDIDATE_QUEUES = ["stuck", "new", "accepted", "declined", "noslot", "offers"] as const;
+export const CANDIDATE_QUEUES = ["stuck", "new", "ready", "accepted", "declined", "noslot", "offers"] as const;
 export type CandidateQueue = (typeof CANDIDATE_QUEUES)[number];
 
 export function candidateQueueWhere(queue: CandidateQueue, now: Date): Prisma.ApplicationWhereInput {
@@ -27,7 +29,11 @@ export function candidateQueueWhere(queue: CandidateQueue, now: Date): Prisma.Ap
       return { status: "ACTIVE", rating: null, stage: { order: 0 }, stageEnteredAt: { gte: slaCutoff(now) } };
     case "accepted":
       // قبلهم المدير المباشر ولم يتخذ فريق التوظيف الخطوة التالية بعد
-      return { status: "ACTIVE", offer: null, managerReviews: { some: { status: "ACCEPTED", isLatest: true, handledAt: null } } };
+      // ومن جُهزت دعوته يظهر في قائمة الدعوات وحدها
+      return { status: "ACTIVE", offer: null, managerReviews: { some: { status: "ACCEPTED", isLatest: true, handledAt: null } }, automations: { none: { status: { in: [...PENDING_RUN] } } } };
+    case "ready":
+      // جهّزت الأتمتة دعوتهم لاختيار موعد المقابلة
+      return { status: "ACTIVE", automations: { some: { ruleKey: "invite_accepted", status: { in: [...PENDING_RUN] } } } };
     case "declined":
       return { status: "ACTIVE", offer: null, managerReviews: { some: { status: "DECLINED", isLatest: true, handledAt: null } } };
     case "noslot":
@@ -170,7 +176,7 @@ export async function getWorkQueues(user: CurrentUser, now = new Date()): Promis
         };
       })(),
       (async (): Promise<Queue> => {
-        const where = { status: { in: ["SUGGESTED", "SCHEDULED"] } } satisfies Prisma.AutomationRunWhereInput;
+        const where = { status: { in: [...PENDING_RUN] }, applicationId: null } satisfies Prisma.AutomationRunWhereInput;
         const [count, rows] = await Promise.all([
           db.automationRun.count({ where }),
           db.automationRun.findMany({ where, orderBy: { runAt: "asc" }, take: TOP, select: { id: true, runAt: true, job: { select: { id: true, titleAr: true, titleEn: true } } } }),
@@ -211,6 +217,7 @@ export async function getWorkQueues(user: CurrentUser, now = new Date()): Promis
       })(),
       interviewQueue("reschedules", { status: "RESCHEDULE_REQUESTED", application: { status: "ACTIVE" } }, true, "/dashboard/interviews"),
       applicationQueue("inviteExpired", candidateQueueWhere("noslot", now), "stageEnteredAt", "/dashboard/candidates?queue=noslot"),
+      applicationQueue("invitesReady", candidateQueueWhere("ready", now), "stageEnteredAt", "/dashboard/candidates?queue=ready"),
       applicationQueue("managerAccepted", candidateQueueWhere("accepted", now), "stageEnteredAt", "/dashboard/candidates?queue=accepted"),
       applicationQueue("managerDeclined", candidateQueueWhere("declined", now), "stageEnteredAt", "/dashboard/candidates?queue=declined"),
       applicationQueue("stuck", candidateQueueWhere("stuck", now), "stageEnteredAt", "/dashboard/candidates?queue=stuck"),

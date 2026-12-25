@@ -35,7 +35,7 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
         stages: { orderBy: { order: "asc" } },
         questions: { orderBy: { order: "asc" } },
         criteria: { orderBy: { order: "asc" } },
-        automations: { where: { status: { in: ["SUGGESTED", "SCHEDULED"] } }, orderBy: { runAt: "asc" } },
+        automations: { where: { applicationId: null, status: { in: ["SUGGESTED", "SCHEDULED"] } }, orderBy: { runAt: "asc" } },
         _count: { select: { applications: { where: { status: "HIRED" } } } },
       },
     }),
@@ -205,7 +205,10 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
           ) : (
             <ul className="list-disc space-y-1 ps-5 text-sm">
               {job.criteria.map((c) => (
-                <li key={c.id}>{ar ? c.nameAr : c.nameEn}</li>
+                <li key={c.id}>
+                  {ar ? c.nameAr : c.nameEn}
+                  {c.weight > 1 ? <span className="ms-2 text-xs text-slate-500">{t("weightBadge", { weight: c.weight })}</span> : null}
+                </li>
               ))}
             </ul>
           )}

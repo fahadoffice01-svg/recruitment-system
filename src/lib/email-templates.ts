@@ -68,6 +68,22 @@ export const EMAIL_EVENTS = {
     bodyAr: "انتهت مهلة اختيار موعد المقابلة ولم يحجز {{candidate}} موعدًا لوظيفة {{job}}. ما زال طلبه نشطًا، ويمكنك إرسال دعوة جديدة أو تحديد الموعد بنفسك.",
     bodyEn: "{{candidate}} did not pick an interview time for {{job}} before the deadline. The application is still active, so you can send a new invitation or set the time yourself.",
   },
+  "feedback.reminder": {
+    audience: "staff",
+    vars: ["job", "when", "link"],
+    subjectAr: "تذكير: تقييم مقابلة لوظيفة {{job}}",
+    subjectEn: "Reminder: interview feedback for {{job}}",
+    bodyAr: "لم يصل تقييمك لمقابلة وظيفة {{job}} التي كانت {{when}}. سجّله وتفاصيلها حاضرة في ذهنك، فقرار المرشح ينتظره.",
+    bodyEn: "We have not received your feedback for the {{job}} interview held on {{when}}. Please add it while it is fresh, because the decision depends on it.",
+  },
+  "feedback.overdue": {
+    audience: "staff",
+    vars: ["candidate", "job", "when", "names", "link"],
+    subjectAr: "تقييم متأخر: {{candidate}}",
+    subjectEn: "Overdue interview feedback: {{candidate}}",
+    bodyAr: "لم يكتمل تقييم مقابلة {{candidate}} لوظيفة {{job}} التي كانت {{when}}. لم يرسله بعد: {{names}}.",
+    bodyEn: "Feedback is incomplete for {{candidate}}'s {{job}} interview held on {{when}}. Still missing from: {{names}}.",
+  },
   "interview.cancelled": {
     audience: "both",
     vars: ["name", "job", "type", "when", "link"],

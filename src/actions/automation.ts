@@ -8,7 +8,7 @@ import { logActivity } from "@/lib/activity";
 import { executeRun, runAutomations } from "@/lib/automation";
 import { AUTOMATION_RULES, isRuleKey, isValidParam } from "@/lib/automation-rules";
 import { JOBS_TAG } from "@/lib/jobs";
-import { JOB_APPROVERS } from "@/lib/roles";
+import { JOB_APPROVERS, JOB_EDITORS } from "@/lib/roles";
 import { routing } from "@/i18n/routing";
 import type { AutomationMode } from "@/generated/prisma/enums";
 
@@ -70,14 +70,32 @@ export async function runNowAction(_prev: AutomationState, formData: FormData): 
 export async function decideAutomationAction(formData: FormData) {
   const user = await requireRole(localeFrom(formData), JOB_APPROVERS);
   const id = String(formData.get("runId") ?? "");
-  if (formData.get("decision") === "execute") {
-    await executeRun(id, user.id);
+  // قرارات المرشحين لها إجراؤها أدناه
+  const run = await db.automationRun.findFirst({ where: { id, applicationId: null }, select: { id: true } });
+  if (run && formData.get("decision") === "execute") await executeRun(id, user.id);
+  else if (run) await dismissRun(id, user.id);
+  refresh();
+}
+
+/** دعوة جاهزة بعد قبول المدير المباشر: يقررها أي عضو في فريق التوظيف */
+export async function decideInviteAction(_prev: AutomationState, formData: FormData): Promise<AutomationState> {
+  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const id = String(formData.get("runId") ?? "");
+  const run = await db.automationRun.findFirst({ where: { id, ruleKey: "invite_accepted" }, select: { id: true } });
+  if (!run) return { error: "inviteNotSent" };
+  if (formData.get("decision") === "send") {
+    if (!(await executeRun(id, user.id))) return { error: "inviteNotSent" };
   } else {
-    const stopped = await db.automationRun.updateMany({
-      where: { id, status: { in: ["SUGGESTED", "SCHEDULED"] } },
-      data: { status: "DISMISSED", finishedAt: new Date(), decidedById: user.id },
-    });
-    if (stopped.count === 1) await logActivity({ actorId: user.id, action: "automation.dismissed", entityType: "AutomationRun", entityId: id });
+    await dismissRun(id, user.id);
   }
   refresh();
+  return { ok: true };
+}
+
+async function dismissRun(id: string, userId: string) {
+  const stopped = await db.automationRun.updateMany({
+    where: { id, status: { in: ["SUGGESTED", "SCHEDULED"] } },
+    data: { status: "DISMISSED", finishedAt: new Date(), decidedById: userId },
+  });
+  if (stopped.count === 1) await logActivity({ actorId: userId, action: "automation.dismissed", entityType: "AutomationRun", entityId: id });
 }

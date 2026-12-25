@@ -155,6 +155,10 @@
       "inviteExpired": {
         "title": "No interview time chosen",
         "hint": "Send a new invitation or set the time yourself"
+      },
+      "invitesReady": {
+        "title": "Interview invitations ready",
+        "hint": "Accepted by the hiring manager. Review and send in one click"
       }
     }
   },
@@ -382,7 +386,7 @@
     },
     "pipeline": "Candidate pipeline",
     "sectionCriteria": "Interview scorecard",
-    "criteriaHint": "Every interviewer scores each criterion from 1 to 5, so candidates are compared fairly. 5 to 7 criteria are enough. Changes don't affect feedback already submitted.",
+    "criteriaHint": "Every interviewer scores each criterion from 1 to 5, so candidates are compared fairly. 5 to 7 criteria are enough. Changes don't affect feedback already submitted. Importance gives a criterion more say in the interview result.",
     "criterionAr": "Criterion in Arabic",
     "criterionEn": "Criterion in English",
     "addCriterion": "Add criterion",
@@ -419,7 +423,14 @@
     "weight": "Weight in the match score (0 to 10)",
     "weightHint": "The score is out of 100 and only ranks applications; nobody is rejected because of it. Do not give weight to questions about nationality, gender, age or marital status. Weights can change after applications arrive, and everyone is scored again.",
     "weightNeedsRequired": "Set the required answer first",
-    "weightBadge": "Weight: {weight}"
+    "weightBadge": "Weight: {weight}",
+    "criterionWeight": "Importance (1 to 5)",
+    "sectionInterview": "First interview",
+    "interviewHint": "These details prefill the invitation form. If you set a location or a link, the system prepares an invitation for each candidate the hiring manager accepts.",
+    "interviewType": "Interview type",
+    "interviewMinutes": "Length in minutes",
+    "interviewLocation": "Interview location",
+    "interviewUrl": "Meeting link"
   },
   "Departments": {
     "title": "Departments",
@@ -560,7 +571,8 @@
       "reviewChanged": "This application changed and no longer awaits your review.",
       "declineReasonRequired": "Give a reason so the hiring team can learn from it.",
       "noSlots": "The interviewers share no free time in this period. Check their hours, widen the period, or choose others.",
-      "timeConflict": "This time conflicts with an interview or busy time for:"
+      "timeConflict": "This time conflicts with an interview or busy time for:",
+      "inviteNotSent": "The invitation was not sent: the hiring manager has no free time in the period, or the application changed. Refresh the page, or send another invitation from the form below."
     },
     "notePlaceholder": "Internal note, not visible to the candidate",
     "addNote": "Add note",
@@ -672,7 +684,9 @@
         "invited": "Invited the candidate to choose a time",
         "invite_cancelled": "Cancelled the invitation",
         "booked": "Booked the interview",
-        "changed": "Changed the interview time"
+        "changed": "Changed the interview time",
+        "feedback_reminded": "Reminded the interviewer about late feedback",
+        "feedback_alerted": "Alerted the hiring team about late feedback"
       },
       "offer": {
         "saved": "prepared the offer",
@@ -738,7 +752,8 @@
       "offers": "Offers to send",
       "accepted": "Accepted by the hiring manager",
       "declined": "Declined by the hiring manager",
-      "noslot": "No interview time chosen"
+      "noslot": "No interview time chosen",
+      "ready": "Invitation ready to send"
     },
     "needsMyFeedback": "Needs my feedback",
     "editInterview": "Edit interview",
@@ -754,7 +769,7 @@
     },
     "overallRating": "Overall rating",
     "notAssessed": "Not assessed",
-    "criteriaAverage": "Criteria average: {value}",
+    "criteriaAverage": "Criteria result: {value}",
     "feedbackLockHint": "You'll see your colleagues' feedback after you submit yours. You can't edit yours once a colleague has submitted.",
     "feedbackLockedHint": "Your feedback is locked because your colleagues' feedback is visible to you. You can add one dated addendum.",
     "feedbackHidden": "{count, plural, one {# colleague has} other {# colleagues have}} submitted feedback. You'll see it after you submit yours.",
@@ -827,7 +842,14 @@
     "inviteSlots": "{count, plural, =0 {No shared times are free now. Check the interviewers' hours or choose others.} one {# time free now} other {# times free now}}",
     "cancelInvite": "Cancel invitation",
     "candidateBusy": "The candidate has another interview",
-    "allowConflict": "I know about the conflict, save anyway"
+    "allowConflict": "I know about the conflict, save anyway",
+    "criterionWeight": "Importance: {weight}",
+    "overallScore": "Weighted result",
+    "outOfFive": "{value} out of 5",
+    "readyInvite": "The hiring manager accepted this candidate and the invitation is ready: {type}, {minutes}, with {manager}",
+    "readyInviteAt": "Sends automatically on {date}",
+    "dismissInvite": "Do not send",
+    "readyInviteWaiting": "Sends automatically once the manager has a free time and automation is running."
   },
   "Settings": {
     "emailsTitle": "Email templates",
@@ -856,7 +878,9 @@
       "review_decided": "Hiring manager's decision",
       "interview_invite": "Invitation to choose an interview time",
       "interview_invite_reminder": "Reminder to choose a time",
-      "interview_invite_expired": "No interview time chosen"
+      "interview_invite_expired": "No interview time chosen",
+      "feedback_reminder": "Interview feedback reminder",
+      "feedback_overdue": "Overdue interview feedback"
     },
     "audience": {
       "candidate": "To the candidate",
@@ -967,7 +991,10 @@
       "days": "Days before closing",
       "minApplications": "When applications are below",
       "remindHours": "Remind after (hours)",
-      "escalateHours": "Escalate after (hours)"
+      "escalateHours": "Escalate after (hours)",
+      "rangeDays": "Offer times within (days)",
+      "deadlineDays": "Time to choose (days)",
+      "alertHours": "Alert the hiring team after (hours)"
     },
     "status": {
       "SUGGESTED": "Awaiting a decision",
@@ -1002,6 +1029,14 @@
       "review_overdue": {
         "title": "Remind the hiring manager about candidates",
         "description": "While a job's manager is late reviewing a candidate, sends them one reminder every 24 hours."
+      },
+      "invite_accepted": {
+        "title": "Invite candidates the manager accepted",
+        "description": "Prepares an invitation for the candidate to choose an interview time with the hiring manager. Works for jobs with an interview location or link."
+      },
+      "feedback_overdue": {
+        "title": "Follow up on interview feedback",
+        "description": "Reminds interviewers who have not sent feedback after the interview, then alerts the hiring team."
       }
     }
   },

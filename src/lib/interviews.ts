@@ -4,6 +4,7 @@ import { logActivity } from "@/lib/activity";
 import { markReviewHandled } from "@/lib/manager-review";
 import { notifyInterview, notifyInterviewChanged, notifyInvite } from "@/lib/notify";
 import { MIN_NOTICE_MS, commonSlots, overlaps, type Person, type Range } from "@/lib/slots";
+import { endOfZonedDay, utcToZonedLocal } from "@/lib/zoned-time";
 import { inTransaction } from "@/lib/transaction";
 import type { Prisma } from "@/generated/prisma/client";
 import type { InterviewType } from "@/generated/prisma/enums";
@@ -103,24 +104,29 @@ export const closeInvites = (tx: Tx, applicationId: string) =>
 
 export type InviteInput = { type: InterviewType; durationMinutes: number; location?: string; meetingUrl?: string; interviewerIds: string[]; until: Date; expiresAt: Date };
 
-export async function createInvite(actorId: string, applicationId: string, { interviewerIds, ...input }: InviteInput): Promise<{ error?: "notActive" | "noSlots" }> {
-  let error: "notActive" | "noSlots" = "notActive";
-  let inviteId = "";
-  const created = await inTransaction(async (tx) => {
-    await tx.$queryRaw`SELECT "id" FROM "Application" WHERE "id" = ${applicationId} FOR UPDATE`;
-    const app = await tx.application.findFirst({ where: { id: applicationId, status: "ACTIVE" }, select: { profileId: true } });
-    if (!app) return false;
-    error = "noSlots";
-    if (!(await availableSlots({ interviewerIds, profileId: app.profileId, durationMinutes: input.durationMinutes, until: input.until }, tx)).length) return false;
-    await closeInvites(tx, applicationId);
-    const invite = await tx.interviewInvite.create({ data: { ...input, applicationId, createdById: actorId, interviewers: { create: interviewerIds.map((userId) => ({ userId })) } } });
-    inviteId = invite.id;
-    return true;
-  });
-  if (!created) return { error };
-  await markReviewHandled(applicationId);
+/** آخر يوم يُعرض، وآخر وقت للاختيار */
+export function inviteWindow(rangeDays: number, deadlineDays: number, now = new Date()) {
+  const inDays = (n: number) => new Date(now.getTime() + n * 86_400_000);
+  return { until: endOfZonedDay(utcToZonedLocal(inDays(rangeDays)).slice(0, 10))!, expiresAt: inDays(Math.min(deadlineDays, rangeDays)) };
+}
+
+/** إنشاء الدعوة داخل معاملة. على المستدعي التراجع عند الخطأ، وإرسال البريد بعد نجاحها */
+export async function createInviteIn(tx: Tx, actorId: string | null, applicationId: string, { interviewerIds, ...input }: InviteInput): Promise<{ inviteId: string } | { error: "notActive" | "noSlots" }> {
+  await tx.$queryRaw`SELECT "id" FROM "Application" WHERE "id" = ${applicationId} FOR UPDATE`;
+  const app = await tx.application.findFirst({ where: { id: applicationId, status: "ACTIVE" }, select: { profileId: true } });
+  if (!app) return { error: "notActive" };
+  if (!(await availableSlots({ interviewerIds, profileId: app.profileId, durationMinutes: input.durationMinutes, until: input.until }, tx)).length) return { error: "noSlots" };
+  await closeInvites(tx, applicationId);
+  const invite = await tx.interviewInvite.create({ data: { ...input, applicationId, createdById: actorId, interviewers: { create: interviewerIds.map((userId) => ({ userId })) } } });
+  await markReviewHandled(applicationId, tx);
+  return { inviteId: invite.id };
+}
+
+export async function createInvite(actorId: string, applicationId: string, input: InviteInput): Promise<{ error?: "notActive" | "noSlots" }> {
+  const result = await db.$transaction((tx) => createInviteIn(tx, actorId, applicationId, input));
+  if ("error" in result) return result;
   await logActivity({ actorId, action: "interview.invited", entityType: "Application", entityId: applicationId });
-  await notifyInvite(inviteId, "interview.invite");
+  await notifyInvite(result.inviteId, "interview.invite");
   return {};
 }
 

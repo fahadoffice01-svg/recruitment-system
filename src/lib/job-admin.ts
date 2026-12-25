@@ -36,6 +36,10 @@ export async function getJobForEdit(id: string) {
     openings: job.openings?.toString() ?? "",
     publishAt: job.publishAt ? utcToZonedLocal(job.publishAt) : "",
     closesAt: job.closesAt ? utcToZonedLocal(job.closesAt).slice(0, 10) : "",
+    interviewType: job.interviewType,
+    interviewMinutes: job.interviewMinutes,
+    interviewLocation: job.interviewLocation ?? "",
+    interviewUrl: job.interviewUrl ?? "",
     questions: job.questions.map((q) => ({
       id: q.id,
       textAr: q.textAr,
@@ -46,7 +50,7 @@ export async function getJobForEdit(id: string) {
       isKnockout: q.isKnockout,
       weight: q.weight,
     })),
-    criteria: job.criteria.map((c) => ({ nameAr: c.nameAr, nameEn: c.nameEn })),
+    criteria: job.criteria.map((c) => ({ nameAr: c.nameAr, nameEn: c.nameEn, weight: c.weight })),
   };
   return { values, applicationCount: job._count.applications };
 }

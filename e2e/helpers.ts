@@ -102,8 +102,9 @@ export async function registerAndApply(
 export async function sql(query: string, values: unknown[]) {
   const db = new Client({ connectionString: process.env.DATABASE_URL!.replace(/\?.*$/, "") });
   await db.connect();
-  await db.query(query, values);
+  const { rows } = await db.query(query, values);
   await db.end();
+  return rows;
 }
 
 /** فحص الأتمتة فورًا بدل انتظار الدورة التالية */

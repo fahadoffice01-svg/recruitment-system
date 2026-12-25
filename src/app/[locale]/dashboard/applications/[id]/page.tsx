@@ -1,5 +1,5 @@
 import { notFound, redirect as nextRedirect } from "next/navigation";
-import { InviteForm } from "@/components/pipeline/invite-form";
+import { InviteForm, ReadyInviteForm } from "@/components/pipeline/invite-form";
 import { availableSlots } from "@/lib/interviews";
 import { findDuplicates } from "@/lib/duplicates";
 import { answerShare } from "@/lib/screening";
@@ -19,7 +19,7 @@ import { findPolicy } from "@/lib/approvals";
 import { ApprovalProgress, latestApproval } from "@/components/approval-progress";
 import { APP_TIMEZONE, REJECTION_REASONS, applicationAccess, utcToZonedLocal } from "@/lib/pipeline";
 import { STAFF_ROLES, canApproveJobs } from "@/lib/roles";
-import { criterionAverage, isFeedbackLocked, summarizeScores, visibleFeedbacks } from "@/lib/scorecard";
+import { isFeedbackLocked, overallScore, summarizeScores, visibleFeedbacks, weightedAverage } from "@/lib/scorecard";
 import { Link } from "@/i18n/navigation";
 import { inputClass, secondaryButtonClass } from "@/components/ui";
 import { Section, StatusBadge } from "@/components/ui-extra";
@@ -51,7 +51,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
     db.application.findUnique({
       where: { id },
       include: {
-        job: { select: { id: true, titleAr: true, titleEn: true, departmentId: true, openings: true, hiringManager: { select: { id: true, name: true, email: true, isActive: true } }, criteria: { orderBy: { order: "asc" } } } },
+        job: { select: { id: true, titleAr: true, titleEn: true, departmentId: true, openings: true, interviewType: true, interviewMinutes: true, interviewLocation: true, interviewUrl: true, hiringManager: { select: { id: true, name: true, email: true, isActive: true } }, criteria: { orderBy: { order: "asc" } } } },
         stage: { select: { nameAr: true, nameEn: true } },
         resume: { select: { id: true, fileName: true } },
         profile: { include: { user: { select: { name: true, email: true } } } },
@@ -70,6 +70,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
         tags: { include: { tag: true } },
         offer: true,
         approvals: latestApproval,
+        automations: { where: { ruleKey: "invite_accepted", status: { in: ["SUGGESTED", "SCHEDULED"] } }, take: 1 },
         invites: { orderBy: { createdAt: "desc" }, take: 1, include: { interviewers: { include: { user: { select: { name: true, email: true } } } } } },
         managerReviews: { orderBy: { createdAt: "desc" }, include: { decidedBy: { select: { name: true, email: true } } } },
       },
@@ -115,6 +116,8 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
   const interviews = full ? app.interviews : app.interviews.filter((i) => i.interviewers.some((x) => x.userId === user.id));
   const seen = interviews.flatMap((i) => visibleFeedbacks(i, user.id));
   const summary = summarizeScores(seen);
+  const overall = overallScore(seen);
+  const readyInvite = app.managerReviews[0]?.status === "ACCEPTED" ? app.automations[0] : undefined;
   const invite = app.invites.find((i) => i.status === "OPEN" || i.status === "EXPIRED");
   const freeSlots =
     full && invite?.status === "OPEN"
@@ -277,7 +280,10 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                 <tbody>
                   {summary.map((c) => (
                     <tr key={`${c.nameAr}|${c.nameEn}`} className="border-t border-slate-200 dark:border-slate-800">
-                      <th scope="row" className="py-2 text-start font-normal">{ar ? c.nameAr : c.nameEn}</th>
+                      <th scope="row" className="py-2 text-start font-normal">
+                        {ar ? c.nameAr : c.nameEn}
+                        {c.weight > 1 ? <span className="ms-2 text-xs text-slate-500">{t("criterionWeight", { weight: c.weight })}</span> : null}
+                      </th>
                       <td className="py-2 font-medium">
                         {c.average === null ? t("notAssessed") : t("averageOf", { value: format.number(c.average, { maximumFractionDigits: 1 }), count: c.count })}
                       </td>
@@ -290,6 +296,14 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                     </tr>
                   ))}
                 </tbody>
+                {overall === null ? null : (
+                  <tfoot>
+                    <tr data-overall className="border-t-2 border-slate-300 dark:border-slate-700">
+                      <th scope="row" className="py-2 text-start font-semibold">{t("overallScore")}</th>
+                      <td colSpan={2} className="py-2 font-semibold">{t("outOfFive", { value: format.number(overall, { maximumFractionDigits: 1 }) })}</td>
+                    </tr>
+                  </tfoot>
+                )}
               </table>
             </Section>
           ) : null}
@@ -367,7 +381,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                     {shown.length ? (
                       <ul className="space-y-2">
                         {shown.map((f) => {
-                          const average = criterionAverage(f.scores);
+                          const average = weightedAverage(f.scores);
                           return (
                             <li key={f.id} data-feedback className="space-y-1 rounded bg-slate-50 p-3 text-sm dark:bg-slate-900">
                               <p className="font-medium">
@@ -412,6 +426,19 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
             {full && isActive ? (
               <div className="space-y-3 border-t border-slate-200 pt-4 dark:border-slate-800">
                 <h3 className="text-sm font-semibold">{t("inviteTitle")}</h3>
+                {readyInvite && app.job.hiringManager ? (
+                  <ReadyInviteForm
+                    locale={locale}
+                    runId={readyInvite.id}
+                    text={t("readyInvite", {
+                      type: tEnums(`InterviewType.${app.job.interviewType}`),
+                      minutes: t("minutes", { count: app.job.interviewMinutes }),
+                      manager: who(app.job.hiringManager),
+                    })}
+                    place={[app.job.interviewLocation, app.job.interviewUrl].filter(Boolean).join(" · ")}
+                    scheduled={readyInvite.status !== "SCHEDULED" ? undefined : readyInvite.runAt > new Date() ? t("readyInviteAt", { date: dt(readyInvite.runAt) }) : t("readyInviteWaiting")}
+                  />
+                ) : null}
                 {invite ? (
                   <div data-invite={invite.status} className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-slate-50 p-3 text-sm dark:bg-slate-900">
                     <div className="space-y-1">
@@ -432,7 +459,11 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                 <details open={invite?.status === "EXPIRED"} className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
                   <summary className="cursor-pointer text-sm font-medium">{t(invite ? "newInvite" : "inviteOpenForm")}</summary>
                   <div className="mt-3">
-                    <InviteForm locale={locale} applicationId={app.id} staff={staff.map((s) => ({ id: s.id, name: `${who(s)} (${tRoles(s.role)})` }))} />
+                    <InviteForm
+                      locale={locale}
+                      applicationId={app.id}
+                      defaults={{ type: app.job.interviewType, minutes: app.job.interviewMinutes, location: app.job.interviewLocation ?? "", url: app.job.interviewUrl ?? "", interviewerId: app.job.hiringManager?.id }}
+                      staff={staff.map((s) => ({ id: s.id, name: `${who(s)} (${tRoles(s.role)})` }))} />
                   </div>
                 </details>
                 <h3 className="text-sm font-semibold">{t("scheduleTitle")}</h3>
