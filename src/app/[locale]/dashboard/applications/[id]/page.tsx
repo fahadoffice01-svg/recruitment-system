@@ -15,7 +15,8 @@ import { cancelInviteAction,
 } from "@/actions/pipeline";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
-import { findPolicy } from "@/lib/approvals";
+import { findPolicy, offerFacts } from "@/lib/approvals";
+import { isOfferExpired } from "@/lib/offers";
 import { ApprovalProgress, latestApproval } from "@/components/approval-progress";
 import { APP_TIMEZONE, REJECTION_REASONS, applicationAccess, utcToZonedLocal } from "@/lib/pipeline";
 import { STAFF_ROLES, canApproveJobs } from "@/lib/roles";
@@ -24,7 +25,7 @@ import { Link } from "@/i18n/navigation";
 import { inputClass, secondaryButtonClass } from "@/components/ui";
 import { Section, StatusBadge } from "@/components/ui-extra";
 import { DecideReviewForm, RequestReviewForm } from "@/components/pipeline/review-forms";
-import { AddendumForm, FeedbackForm, InterviewForm, NoteForm, OfferForm, RejectForm, SendOfferForm } from "@/components/pipeline/forms";
+import { AddendumForm, ExtendOfferForm, FeedbackForm, InterviewForm, NoteForm, OfferForm, RejectForm, SendOfferForm } from "@/components/pipeline/forms";
 
 const APP_STATUS_STYLE: Record<string, string> = {
   ACTIVE: "PENDING_APPROVAL",
@@ -51,7 +52,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
     db.application.findUnique({
       where: { id },
       include: {
-        job: { select: { id: true, titleAr: true, titleEn: true, departmentId: true, openings: true, interviewType: true, interviewMinutes: true, interviewLocation: true, interviewUrl: true, hiringManager: { select: { id: true, name: true, email: true, isActive: true } }, criteria: { orderBy: { order: "asc" } } } },
+        job: { select: { id: true, titleAr: true, titleEn: true, departmentId: true, openings: true, interviewType: true, interviewMinutes: true, interviewLocation: true, interviewUrl: true, salaryMin: true, salaryMax: true, salaryCurrency: true, hiringManager: { select: { id: true, name: true, email: true, isActive: true } }, criteria: { orderBy: { order: "asc" } } } },
         stage: { select: { nameAr: true, nameEn: true } },
         resume: { select: { id: true, fileName: true } },
         profile: { include: { user: { select: { name: true, email: true } } } },
@@ -129,7 +130,8 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
   const approval = app.approvals[0];
   const chainPending = approval?.status === "PENDING";
   const draftOffer = full && app.offer?.status === "DRAFT" ? app.offer : null;
-  const chained = !!draftOffer && (chainPending || !!(await findPolicy("OFFER", { ...app.job, salary: draftOffer.salary, currency: draftOffer.currency })));
+  const offerExpired = !!app.offer && isOfferExpired(app.offer);
+  const chained = !!draftOffer && (chainPending || !!(await findPolicy("OFFER", offerFacts(app.job, draftOffer))));
   const hidden = (name: string, value: string) => (
     <>
       <input type="hidden" name="locale" value={locale} />
@@ -518,14 +520,20 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                     <span className="font-medium">{format.number(app.offer.salary)} {app.offer.currency}</span>
                     {app.offer.startDate ? ` · ${t("startsOn", { date: format.dateTime(app.offer.startDate, { dateStyle: "medium", timeZone: "UTC" }) })}` : ""}
                   </p>
-                  <p className="text-slate-600 dark:text-slate-400">{tEnums(`OfferStatus.${app.offer.status}`)}</p>
+                  <p data-offer={offerExpired ? "EXPIRED" : app.offer.status} className={offerExpired ? "text-red-700 dark:text-red-400" : "text-slate-600 dark:text-slate-400"}>
+                    {offerExpired ? t("offerExpired") : tEnums(`OfferStatus.${app.offer.status}`)}
+                    {app.offer.status === "SENT" && app.offer.expiresAt ? ` · ${t("offerDeadline", { date: dt(app.offer.expiresAt) })}` : ""}
+                  </p>
+                  {app.offer.rangeReason ? <p dir="auto">{t("rangeReasonLabel", { reason: app.offer.rangeReason })}</p> : null}
                 </div>
               ) : null}
-              {isActive && (!app.offer || app.offer.status === "DRAFT" || app.offer.status === "DECLINED") ? (
+              {isActive && app.offer?.status === "SENT" && app.offer.expiresAt ? <ExtendOfferForm locale={locale} applicationId={app.id} /> : null}
+              {isActive && (!app.offer || app.offer.status === "DRAFT" || app.offer.status === "DECLINED" || offerExpired) ? (
                 <OfferForm
+                  range={{ min: app.job.salaryMin, max: app.job.salaryMax, currency: app.job.salaryCurrency ?? "SAR" }}
                   locale={locale}
                   applicationId={app.id}
-                  existing={app.offer ? { salary: app.offer.salary, currency: app.offer.currency, startDate: app.offer.startDate?.toISOString().slice(0, 10) ?? "" } : undefined}
+                  existing={app.offer ? { salary: app.offer.salary, currency: app.offer.currency, startDate: app.offer.startDate?.toISOString().slice(0, 10) ?? "", rangeReason: app.offer.rangeReason ?? "" } : undefined}
                 />
               ) : null}
               {draftOffer && approval && (chainPending || approval.status === "REJECTED") ? <ApprovalProgress request={approval} /> : null}

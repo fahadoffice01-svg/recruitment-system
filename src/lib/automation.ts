@@ -3,7 +3,7 @@ import { db } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { AUTOMATION_RULES, RULE_KEYS, isRuleKey, ruleConfig, type RuleConfig, type RuleKey } from "@/lib/automation-rules";
 import { createInviteIn, inviteWindow } from "@/lib/interviews";
-import { notifyApprovalStep, notifyFeedbackLate, notifyInvite, notifyJobClosed, notifyLowApplications, notifyReviewsOverdue } from "@/lib/notify";
+import { notifyApprovalStep, notifyFeedbackLate, notifyInvite, notifyJobClosed, notifyLowApplications, notifyOffer, notifyReviewsOverdue } from "@/lib/notify";
 import { inTransaction } from "@/lib/transaction";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -14,8 +14,12 @@ type Match = {
   version?: Date;
   applicationId?: string;
   interview?: { id: string; alert: boolean };
+  offer?: { id: string; expiresAt: Date; expired: boolean };
   step?: { id: string; requestId: string; escalate: boolean; escalateTo: string | null };
 };
+
+/** إيقاف مهلة العروض يخص العروض الجديدة. ما أُرسل بمهلة يبقى تذكيره وتنبيهه */
+const RUNS_WHEN_OFF = new Set<RuleKey>(["offer_expiry"]);
 
 const FEEDBACK_LOOKBACK_MS = 30 * 86_400_000;
 
@@ -99,6 +103,19 @@ export async function findMatches(key: RuleKey, params: RuleConfig["params"], no
       const alert = !!remindedAt;
       if (alert && (late < params.alertHours * 3_600_000 || now.getTime() - remindedAt.getTime() < graceMs)) return [];
       return { jobId: i.application.jobId, applicationId: i.applicationId, dedupeKey: runKey(i, alert ? "alert" : "remind"), interview: { id: i.id, alert } };
+    });
+  }
+  if (key === "offer_expiry") {
+    const day = 86_400_000;
+    const offers = await db.offer.findMany({
+      where: { status: "SENT", expiresAt: { lte: new Date(now.getTime() + day) }, application: { status: "ACTIVE", ...(jobId ? { jobId } : {}) } },
+      select: { id: true, expiresAt: true, sentAt: true, applicationId: true, application: { select: { jobId: true } } },
+    });
+    return offers.flatMap((o) => {
+      const expired = o.expiresAt! <= now;
+      // عرض أُرسل اليوم لا يحتاج تذكيرًا اليوم
+      if (!expired && o.sentAt && now.getTime() - o.sentAt.getTime() < day) return [];
+      return { jobId: o.application.jobId, applicationId: o.applicationId, dedupeKey: `${key}:${o.id}:${o.expiresAt!.toISOString()}:${expired ? "expired" : "remind"}`, offer: { id: o.id, expiresAt: o.expiresAt!, expired } };
     });
   }
   if (key === "approval_overdue") {
@@ -187,7 +204,7 @@ export async function runAutomations(now = new Date()): Promise<{ paused: boolea
   for (const key of RULE_KEYS) {
     const { mode, params } = rules[key];
     const pending = await db.automationRun.findMany({ where: { ruleKey: key, status: { in: ["SUGGESTED", "SCHEDULED"] } }, select: { id: true, dedupeKey: true, status: true } });
-    const matches = mode === "OFF" ? [] : await findMatches(key, params, now);
+    const matches = mode === "OFF" && !RUNS_WHEN_OFF.has(key) ? [] : await findMatches(key, params, now);
     const status = mode === "SUGGEST" ? ("SUGGESTED" as const) : ("SCHEDULED" as const);
     // ما لم يعد شرطه قائمًا (مُدّد الموعد) أو سُجل بوضع سابق يُحذف، فيُسجل من جديد إن كان قائمًا
     const current = new Set(matches.map((m) => m.dedupeKey));
@@ -226,12 +243,12 @@ export async function executeRun(id: string, actorId: string | null, now = new D
   const key = run.ruleKey;
   const config = (await loadRules())[key];
   // قد يكون الوضع تغيّر بعد بدء الدورة
-  if (!actorId && (config.mode === "OFF" || config.mode === "SUGGEST")) return false;
+  if (!actorId && ((config.mode === "OFF" && !RUNS_WHEN_OFF.has(key)) || config.mode === "SUGGEST")) return false;
   const match = (await findMatches(key, config.params, now, run.jobId)).find((m) => m.dedupeKey === run.dedupeKey);
   if (!match) return false;
 
   const { action } = AUTOMATION_RULES[key];
-  const { step, applicationId, interview } = match;
+  const { step, applicationId, interview, offer } = match;
   let inviteId = "";
   const ok = await inTransaction(async (tx) => {
     // الطلب قبل الإجراء، كترتيب حذف المتقدم وإجراءات الفريق
@@ -249,6 +266,8 @@ export async function executeRun(id: string, actorId: string | null, now = new D
       });
       return escalated.count === 1;
     }
+    // رد المتقدم أو مُددت المهلة بين الفحص والتنفيذ
+    if (offer) return (await tx.offer.count({ where: { id: offer.id, status: "SENT", expiresAt: offer.expiresAt } })) === 1;
     if (action === "send_invite") {
       const created = await sendInvite(tx, applicationId!, actorId, config.params, now);
       inviteId = created ?? "";
@@ -266,13 +285,18 @@ export async function executeRun(id: string, actorId: string | null, now = new D
     await notifyInvite(inviteId, "interview.invite");
     return true;
   }
+  if (offer) {
+    await logActivity({ actorId, action: offer.expired ? "offer.expired" : "offer.reminded", entityType: "Application", entityId: applicationId!, metadata: { rule: key, runId: id } });
+    await notifyOffer(applicationId!, offer.expired ? "offer.expired" : "offer.reminder");
+    return true;
+  }
   if (interview) {
     await logActivity({ actorId, action: interview.alert ? "interview.feedback_alerted" : "interview.feedback_reminded", entityType: "Interview", entityId: interview.id, metadata: { rule: key, runId: id } });
     await notifyFeedbackLate(interview.id, interview.alert);
     return true;
   }
 
-  const logged = { close_job: "job.auto_closed", alert_low_applications: "job.low_applications", chase_reviews: "review.reminded", chase_approval: step?.escalate ? "approval.escalated" : "approval.reminded" }[action as Exclude<typeof action, "send_invite" | "chase_feedback">];
+  const logged = { close_job: "job.auto_closed", alert_low_applications: "job.low_applications", chase_reviews: "review.reminded", chase_approval: step?.escalate ? "approval.escalated" : "approval.reminded" }[action as Exclude<typeof action, "send_invite" | "chase_feedback" | "chase_offer">];
   await logActivity({ actorId, action: logged, entityType: "Job", entityId: run.jobId, metadata: { rule: key, runId: id } });
   if (action === "close_job") await notifyJobClosed(run.jobId, key === "job_filled" ? "filled" : "expired", actorId);
   else if (action === "alert_low_applications") await notifyLowApplications(run.jobId);

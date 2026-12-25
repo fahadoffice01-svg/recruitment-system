@@ -159,6 +159,10 @@
       "invitesReady": {
         "title": "Interview invitations ready",
         "hint": "Accepted by the hiring manager. Review and send in one click"
+      },
+      "offersExpired": {
+        "title": "Expired offers",
+        "hint": "Extend the offer or prepare a revised one"
       }
     }
   },
@@ -248,7 +252,9 @@
     "changeSlot": "Change time",
     "noSlots": "No times are available right now. The hiring team will contact you.",
     "changeTitle": "Change the time yourself",
-    "changeHint": "Available once, at least one day before the interview. After that, send a request to the hiring team."
+    "changeHint": "Available once, at least one day before the interview. After that, send a request to the hiring team.",
+    "offerDeadline": "Respond by {date}",
+    "offerExpired": "This offer has expired. If you are still interested, contact the hiring team."
   },
   "Enums": {
     "JobStatus": {
@@ -382,7 +388,8 @@
       "hiringManagerMissing": "The approval chain needs a hiring manager. Set one, then save.",
       "approvedTermsLocked": "This change to salary, openings or department needs an approval chain. After publishing, only an administrator can make it.",
       "weightNeedsAnswer": "A weighted question needs a required answer valid for its type: yes or no, a number, or one of the options.",
-      "questionsChanged": "An application arrived or the questions changed since you opened this page, so nothing was saved. Reload and edit again."
+      "questionsChanged": "An application arrived or the questions changed since you opened this page, so nothing was saved. Reload and edit again.",
+      "offerAboveRangePending": "The salary range cannot change while an offer above it has not been sent. Finish its approval or lower its salary first."
     },
     "pipeline": "Candidate pipeline",
     "sectionCriteria": "Interview scorecard",
@@ -572,7 +579,9 @@
       "declineReasonRequired": "Give a reason so the hiring team can learn from it.",
       "noSlots": "The interviewers share no free time in this period. Check their hours, widen the period, or choose others.",
       "timeConflict": "This time conflicts with an interview or busy time for:",
-      "inviteNotSent": "The invitation was not sent: the hiring manager has no free time in the period, or the application changed. Refresh the page, or send another invitation from the form below."
+      "inviteNotSent": "The invitation was not sent: the hiring manager has no free time in the period, or the application changed. Refresh the page, or send another invitation from the form below.",
+      "rangeReasonRequired": "The salary is above the job range. Add a reason for the approvers.",
+      "offerNotExtended": "The deadline did not change: it is already full, or the candidate has answered."
     },
     "notePlaceholder": "Internal note, not visible to the candidate",
     "addNote": "Add note",
@@ -692,7 +701,10 @@
         "saved": "prepared the offer",
         "sent": "approved and sent the offer",
         "accepted": "accepted the offer",
-        "declined": "declined the offer"
+        "declined": "declined the offer",
+        "extended": "Extended the offer deadline",
+        "reminded": "Reminded the candidate about the offer",
+        "expired": "The offer expired without an answer"
       },
       "review": {
         "requested": "Sent to the hiring manager",
@@ -753,7 +765,8 @@
       "accepted": "Accepted by the hiring manager",
       "declined": "Declined by the hiring manager",
       "noslot": "No interview time chosen",
-      "ready": "Invitation ready to send"
+      "ready": "Invitation ready to send",
+      "expired": "Offer expired"
     },
     "needsMyFeedback": "Needs my feedback",
     "editInterview": "Edit interview",
@@ -849,7 +862,16 @@
     "readyInvite": "The hiring manager accepted this candidate and the invitation is ready: {type}, {minutes}, with {manager}",
     "readyInviteAt": "Sends automatically on {date}",
     "dismissInvite": "Do not send",
-    "readyInviteWaiting": "Sends automatically once the manager has a free time and automation is running."
+    "readyInviteWaiting": "Sends automatically once the manager has a free time and automation is running.",
+    "offerRange": "Job range: {range}",
+    "offerAboveRange": "Above the job range: {range}. It needs a reason and higher approval.",
+    "offerNoRange": "This job has no maximum salary, so the offer is not checked against a range.",
+    "rangeReason": "Reason for going above the range (approvers only)",
+    "rangeReasonLabel": "Reason for going above the range: {reason}",
+    "offerExpired": "Expired without an answer",
+    "offerDeadline": "Respond by {date}",
+    "extendOffer": "Extend the deadline",
+    "offerExtended": "The deadline was extended and the candidate was notified."
   },
   "Settings": {
     "emailsTitle": "Email templates",
@@ -880,7 +902,10 @@
       "interview_invite_reminder": "Reminder to choose a time",
       "interview_invite_expired": "No interview time chosen",
       "feedback_reminder": "Interview feedback reminder",
-      "feedback_overdue": "Overdue interview feedback"
+      "feedback_overdue": "Overdue interview feedback",
+      "offer_reminder": "Offer reminder",
+      "offer_extended": "Offer extended",
+      "offer_expired": "Offer expired"
     },
     "audience": {
       "candidate": "To the candidate",
@@ -994,7 +1019,8 @@
       "escalateHours": "Escalate after (hours)",
       "rangeDays": "Offer times within (days)",
       "deadlineDays": "Time to choose (days)",
-      "alertHours": "Alert the hiring team after (hours)"
+      "alertHours": "Alert the hiring team after (hours)",
+      "validDays": "Offer validity (working days)"
     },
     "status": {
       "SUGGESTED": "Awaiting a decision",
@@ -1037,6 +1063,10 @@
       "feedback_overdue": {
         "title": "Follow up on interview feedback",
         "description": "Reminds interviewers who have not sent feedback after the interview, then alerts the hiring team."
+      },
+      "offer_expiry": {
+        "title": "Offer deadlines",
+        "description": "Sets a deadline on every offer sent, counted in company working days. Reminds the candidate a day before, then alerts the hiring team if there is no answer. No one is rejected. When off, new offers have no deadline."
       }
     }
   },
@@ -1116,8 +1146,12 @@
       "delegateInvalid": "Choose another active staff member.",
       "policyInvalid": "Check the chain's details and steps.",
       "approverInactive": "An approver's account is inactive. Choose someone else.",
-      "policyChanged": "A colleague changed this chain. Refresh, then edit again."
-    }
+      "policyChanged": "A colleague changed this chain. Refresh, then edit again.",
+      "rangeChanged": "The job salary range changed and this offer is now above it. Reject it so the recruiter can save it again with a reason."
+    },
+    "aboveRange": "Only for offers above the job salary range. Checked before other chains",
+    "salaryRange": "Job salary range",
+    "rangeReason": "Reason for going above the range"
   },
   "Availability": {
     "title": "My interview hours",

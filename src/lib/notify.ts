@@ -164,13 +164,19 @@ export async function notifyRescheduleRequested(interviewId: string) {
   );
 }
 
-export async function notifyOfferSent(applicationId: string) {
-  const app = await loadApplication(applicationId);
-  if (!app) return;
+const deadlineLine = (l: Loc, expiresAt: Date | null) => (expiresAt ? (l === "ar" ? `آخر وقت للرد: ${formatWhen(expiresAt, l)}.` : `Please respond by ${formatWhen(expiresAt, l)}.`) : "");
+
+/** العرض للمتقدم: إرساله وتذكيره وتمديده. وانتهاؤه لفريق التوظيف. بلا ذكر الراتب */
+export async function notifyOffer(applicationId: string, event: "offer.sent" | "offer.reminder" | "offer.extended" | "offer.expired") {
+  const [app, offer] = await Promise.all([loadApplication(applicationId), db.offer.findUnique({ where: { applicationId }, select: { expiresAt: true } })]);
+  if (!app || !offer) return;
   const c = app.profile.user;
-  await enqueueEmails([
-    { event: "offer.sent", userId: c.id, vars: { name: c.name ?? c.email, job: title(app.job, c.locale), link: `${appUrl()}/${c.locale}/account` } },
-  ]);
+  const name = c.name ?? c.email;
+  if (event === "offer.expired") {
+    await enqueueEmails(jobsFor(event, await hiringTeam(app.jobId), (l) => ({ candidate: name, job: title(app.job, l), link: `${appUrl()}/${l}/dashboard/applications/${app.id}` })));
+    return;
+  }
+  await enqueueEmails(jobsFor(event, [c], (l) => ({ name, job: title(app.job, l), deadline: deadlineLine(l, offer.expiresAt), link: `${appUrl()}/${l}/account` })));
 }
 
 export async function notifyOfferResponded(applicationId: string, accepted: boolean) {

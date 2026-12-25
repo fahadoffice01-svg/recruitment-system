@@ -70,6 +70,7 @@ export type PolicyValues = {
   departmentId: string;
   minSalary: string;
   minOpenings: string;
+  aboveRange: boolean;
   steps: { type: ApproverType; userId: string | null }[];
 };
 
@@ -114,6 +115,12 @@ export function PolicyForm({ locale, initial, departments, staff }: { locale: st
         <Field label={t("minSalary")} name="minSalary" type="number" min={1} defaultValue={initial.minSalary} hint={t("minSalaryHint")} />
         <Field label={t("minOpenings")} name="minOpenings" type="number" min={1} max={1000} defaultValue={initial.minOpenings} />
       </div>
+      {kind === "OFFER" ? (
+        <label className="flex items-center gap-2 text-sm">
+          <input type="checkbox" name="aboveRange" defaultChecked={initial.aboveRange} />
+          {t("aboveRange")}
+        </label>
+      ) : null}
       <fieldset className="space-y-3">
         <legend className="text-sm font-medium">{t("steps")}</legend>
         <ol className="space-y-2">

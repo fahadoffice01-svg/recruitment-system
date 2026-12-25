@@ -593,6 +593,10 @@ model Offer {
   startDate     DateTime?
   status        OfferStatus @default(DRAFT)
   sentAt        DateTime?
+  // آخر وقت لقبول العرض، ويُحسب عند إرساله. فارغ يعني بلا مهلة
+  expiresAt     DateTime?
+  // سبب تجاوز نطاق راتب الوظيفة، للمعتمدين وفريق التوظيف فقط
+  rangeReason   String?
   respondedAt   DateTime?
   createdAt     DateTime    @default(now())
   updatedAt     DateTime    @updatedAt
@@ -699,6 +703,8 @@ model ApprovalPolicy {
   departmentId String?
   minSalary    Int?
   minOpenings  Int?
+  // للعروض التي تتجاوز نطاق راتب الوظيفة فقط، وتُقدَّم على غيرها
+  aboveRange   Boolean      @default(false)
   createdAt    DateTime     @default(now())
   updatedAt    DateTime     @updatedAt
 

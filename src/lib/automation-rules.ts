@@ -42,6 +42,13 @@ export const AUTOMATION_RULES = {
     mode: "AUTO",
     params: { remindHours: { value: 24, min: 1, max: 240 }, alertHours: { value: 72, min: 1, max: 480 } },
   },
+  // إيقافها يجعل العروض التي تُرسل بعدها بلا مهلة
+  offer_expiry: {
+    action: "chase_offer",
+    modes: ["OFF", "AUTO"],
+    mode: "AUTO",
+    params: { validDays: { value: 5, min: 1, max: 60 } },
+  },
   approval_overdue: {
     action: "chase_approval",
     modes: ["OFF", "AUTO"],

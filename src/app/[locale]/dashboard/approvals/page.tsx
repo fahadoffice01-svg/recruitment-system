@@ -55,14 +55,15 @@ export default async function ApprovalsPage() {
   const facts = (request: (typeof steps)[number]["request"]): [string, string][] => {
     const job = (request.job ?? request.application?.job)!;
     const offer = request.application?.offer;
-    const salary = offer
-      ? `${format.number(offer.salary)} ${offer.currency}`
-      : [job.salaryMin, job.salaryMax].filter((n) => n != null).map((n) => format.number(n!)).join(" – ");
+    const salaryRange = [job.salaryMin, job.salaryMax].filter((n) => n != null).map((n) => format.number(n!)).join(" – ");
+    const salary = offer ? `${format.number(offer.salary)} ${offer.currency}` : salaryRange;
     const rows: [string, string | null | undefined][] = [
       [t("requestedBy"), who(request.requestedBy)],
       [t("department"), job.department && (ar ? job.department.nameAr : job.department.nameEn)],
       [t("types.HIRING_MANAGER"), job.hiringManager && who(job.hiringManager)],
       [t("salary"), salary ? (offer ? salary : `${salary} SAR`) : t("unspecified")],
+      [t("salaryRange"), offer && salaryRange ? `${salaryRange} ${job.salaryCurrency ?? "SAR"}` : null],
+      [t("rangeReason"), offer?.rangeReason],
       [t("startDate"), offer?.startDate && format.dateTime(offer.startDate, { dateStyle: "medium", timeZone: "UTC" })],
       [t("openings"), offer ? null : job.openings ? format.number(job.openings) : t("unspecified")],
       [t("employmentType"), offer ? null : tEnums(`EmploymentType.${job.employmentType}`)],

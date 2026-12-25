@@ -155,7 +155,12 @@ export async function saveJobAction(
       // ما اعتمدته سلسلة لا يُرفع بعد النشر دونها
       const [old, next] = [jobFacts(before), jobFacts(data)];
       // ما لم يكن محددًا وقت الاعتماد يُعدّ تحديده رفعًا
-      const raised = (["openings", "salary"] as const).some((k) => next[k] !== old[k] && (old[k] == null || next[k] == null || next[k] > old[k]));
+      const raised = (["openings", "salary"] as const).some((k) => next[k] !== old[k] && (old[k] == null || next[k] == null || next[k] > old[k])) || (before.salaryMax != null && data.salaryMax == null);
+      // تغيير النطاق لا يُسقط اعتماد عرض جُهّز متجاوزًا له
+      if (before.salaryMax !== data.salaryMax && (await tx.offer.count({ where: { status: "DRAFT", rangeReason: { not: null }, application: { jobId, status: "ACTIVE" } } }))) {
+        error = "offerAboveRangePending";
+        return false;
+      }
       const live = before.status === "PUBLISHED" || before.status === "CLOSED";
       if (live && user.role !== "ADMIN" && (raised || next.departmentId !== old.departmentId)) {
         const approvedByChain = before.approvals.some((a) => a.status === "APPROVED");

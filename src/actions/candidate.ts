@@ -13,6 +13,7 @@ import { saveResume } from "@/lib/resume";
 import { cleanSource } from "@/lib/source";
 import { answerPasses, isValidAnswer, screeningScore } from "@/lib/screening";
 import { deleteObjects } from "@/lib/storage";
+import { answerableOffer } from "@/lib/offers";
 import { inTransaction } from "@/lib/transaction";
 import { redirect } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
@@ -320,10 +321,11 @@ export async function respondOfferAction(formData: FormData) {
   const answer = String(formData.get("answer") ?? "");
   if (answer !== "accept" && answer !== "decline") return;
   const offer = await db.offer.findFirst({
-    where: { applicationId: String(formData.get("applicationId") ?? ""), status: "SENT", application: { profileId: profile.id, status: "ACTIVE" } },
+    where: { applicationId: String(formData.get("applicationId") ?? ""), ...answerableOffer(), application: { profileId: profile.id, status: "ACTIVE" } },
     include: { application: { select: { id: true, jobId: true } } },
   });
-  if (!offer) return;
+  // انتهت المهلة والصفحة مفتوحة: تُعرض الحالة الجديدة
+  if (!offer) return revalidatePath("/[locale]/account", "page");
 
   if (answer === "accept") {
     const hired = await db.pipelineStage.findFirst({
@@ -336,13 +338,13 @@ export async function respondOfferAction(formData: FormData) {
         where: { id: offer.application.id, status: "ACTIVE" },
         data: { status: "HIRED", ...(hired ? { stageId: hired.id, stageEnteredAt: new Date() } : {}) },
       });
-      const claimed = await tx.offer.updateMany({ where: { id: offer.id, status: "SENT" }, data: { status: "ACCEPTED", respondedAt: new Date() } });
+      const claimed = await tx.offer.updateMany({ where: { id: offer.id, ...answerableOffer() }, data: { status: "ACCEPTED", respondedAt: new Date() } });
       return active.count === 1 && claimed.count === 1;
     });
     if (!accepted) return;
   } else {
     // قد يكون المدير سجّل القبول في اللحظة نفسها
-    const declined = await db.offer.updateMany({ where: { id: offer.id, status: "SENT" }, data: { status: "DECLINED", respondedAt: new Date() } });
+    const declined = await db.offer.updateMany({ where: { id: offer.id, ...answerableOffer() }, data: { status: "DECLINED", respondedAt: new Date() } });
     if (declined.count !== 1) return;
   }
   await logActivity({

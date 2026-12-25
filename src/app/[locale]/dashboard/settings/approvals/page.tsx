@@ -57,6 +57,7 @@ export default async function ApprovalPoliciesPage() {
                   departmentId: p.departmentId ?? "",
                   minSalary: p.minSalary?.toString() ?? "",
                   minOpenings: p.minOpenings?.toString() ?? "",
+                  aboveRange: p.aboveRange,
                   steps: p.steps.map((s) => ({ type: s.type, userId: s.userId })),
                 }}
               />
@@ -75,7 +76,7 @@ export default async function ApprovalPoliciesPage() {
           locale={locale}
           departments={departments}
           staff={staff}
-          initial={{ kind: "JOB", nameAr: "", nameEn: "", priority: 10, departmentId: "", minSalary: "", minOpenings: "", steps: [{ type: "HIRING_MANAGER", userId: null }, { type: "HR_MANAGER", userId: null }] }}
+          initial={{ kind: "JOB", nameAr: "", nameEn: "", priority: 10, departmentId: "", minSalary: "", minOpenings: "", aboveRange: false, steps: [{ type: "HIRING_MANAGER", userId: null }, { type: "HR_MANAGER", userId: null }] }}
         />
       </Section>
     </div>
