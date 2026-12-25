@@ -22,6 +22,16 @@ export function endOfZonedDay(day: string, timeZone = APP_TIMEZONE): Date | null
   return lastMinute && new Date(lastMinute.getTime() + 59_000);
 }
 
+/** آخر يوم العمل رقم days بعد اليوم. weekdays: أيام عمل الشركة (0 الأحد)، وإن خلت فكل الأيام أيام عمل */
+export function endOfWorkingDay(from: Date, days: number, weekdays: number[], timeZone = APP_TIMEZONE): Date {
+  const day = new Date(`${utcToZonedLocal(from, timeZone).slice(0, 10)}T00:00:00Z`);
+  for (let left = days; left > 0; ) {
+    day.setUTCDate(day.getUTCDate() + 1);
+    if (!weekdays.length || weekdays.includes(day.getUTCDay())) left -= 1;
+  }
+  return endOfZonedDay(day.toISOString().slice(0, 10), timeZone)!;
+}
+
 /** قيمة datetime-local بتوقيت الشركة للحظة معينة */
 export function utcToZonedLocal(date: Date, timeZone = APP_TIMEZONE): string {
   const p = zonedParts(date, timeZone);

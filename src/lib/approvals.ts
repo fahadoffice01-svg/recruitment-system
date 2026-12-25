@@ -2,12 +2,13 @@ import "server-only";
 import { db } from "@/lib/db";
 import { closeInvites } from "@/lib/interviews";
 import { logActivity } from "@/lib/activity";
-import { selectPolicy, type ApprovalFacts } from "@/lib/approval-policy";
+import { isAboveRange, selectPolicy, type ApprovalFacts } from "@/lib/approval-policy";
 import type { CurrentUser } from "@/lib/dal";
-import { notifyApprovalDecided, notifyApprovalStep, notifyOfferSent } from "@/lib/notify";
+import { notifyApprovalDecided, notifyApprovalStep, notifyOffer } from "@/lib/notify";
+import { offerExpiry } from "@/lib/offers";
 import { inTransaction } from "@/lib/transaction";
 import type { Prisma } from "@/generated/prisma/client";
-import type { ApprovalKind } from "@/generated/prisma/enums";
+import type { ApprovalKind, ApproverType } from "@/generated/prisma/enums";
 
 type Tx = Prisma.TransactionClient;
 type Subject = { kind: "JOB"; jobId: string } | { kind: "OFFER"; applicationId: string };
@@ -16,12 +17,28 @@ const subjectWhere = (s: Subject) => (s.kind === "JOB" ? { jobId: s.jobId } : { 
 
 /** حقائق الوظيفة التي تُقارن بها السلاسل: أعلى راتب في النطاق، أو أدناه إن لم يُحدد غيره */
 export function jobFacts(job: { departmentId: string | null; salaryMin: number | null; salaryMax: number | null; openings: number | null }): ApprovalFacts {
-  return { departmentId: job.departmentId, salary: job.salaryMax ?? job.salaryMin, currency: "SAR", openings: job.openings };
+  return { departmentId: job.departmentId, salary: job.salaryMax ?? job.salaryMin, currency: "SAR", openings: job.openings, aboveRange: false };
 }
 
-export async function findPolicy(kind: ApprovalKind, facts: ApprovalFacts, tx: Tx = db) {
+type OfferJob = { departmentId: string | null; openings: number | null; salaryMax: number | null; salaryCurrency: string | null };
+export const offerJobSelect = { departmentId: true, openings: true, salaryMax: true, salaryCurrency: true } satisfies Prisma.JobSelect;
+
+export function offerFacts(job: OfferJob, offer: { salary: number; currency: string }): ApprovalFacts {
+  return { departmentId: job.departmentId, openings: job.openings, salary: offer.salary, currency: offer.currency, aboveRange: isAboveRange(job, offer.salary, offer.currency) };
+}
+
+type Policy = { nameAr: string; nameEn: string; steps: { type: ApproverType; userId: string | null }[] };
+
+/** السلسلة التي تنطبق. تجاوز النطاق دون سلسلة تخصه يضيف خطوة مدير التوظيف، فلا يمر بلا اعتماد شخص آخر */
+export async function findPolicy(kind: ApprovalKind, facts: ApprovalFacts, tx: Tx = db): Promise<Policy | null> {
   const policies = await tx.approvalPolicy.findMany({ where: { kind }, include: { steps: { orderBy: { order: "asc" } } } });
-  return selectPolicy(policies, facts);
+  const policy = selectPolicy(policies, facts);
+  if (!facts.aboveRange || policy?.aboveRange || policy?.steps.some((s) => s.type === "HR_MANAGER")) return policy;
+  return {
+    nameAr: policy?.nameAr ?? "تجاوز نطاق الراتب",
+    nameEn: policy?.nameEn ?? "Above the salary range",
+    steps: [...(policy?.steps ?? []), { type: "HR_MANAGER", userId: null }],
+  };
 }
 
 export function pendingApproval(subject: Subject, tx: Tx = db) {
@@ -83,9 +100,10 @@ export async function startApproval(
 export async function decidableSteps(user: CurrentUser, scope: "mine" | "all" = "all"): Promise<Prisma.ApprovalStepWhereInput> {
   const now = new Date();
   const isAdmin = user.role === "ADMIN";
-  const [delegators, otherAdmins] = await Promise.all([
+  const [delegators, otherAdmins, hrManagers] = await Promise.all([
     db.user.findMany({ where: { delegateId: user.id, delegateUntil: { gt: now }, isActive: true }, select: { id: true, role: true } }),
     isAdmin ? db.user.count({ where: { role: "ADMIN", isActive: true, id: { not: user.id } } }) : 1,
+    isAdmin ? db.user.count({ where: { role: "HR_MANAGER", isActive: true } }) : 0,
   ]);
   const direct: Prisma.ApprovalStepWhereInput[] = [
     ...[user, ...delegators].map((owner) => ({
@@ -96,17 +114,20 @@ export async function decidableSteps(user: CurrentUser, scope: "mine" | "all" = 
     // ما صُعّد ولا مدير لصاحبه يصل إلى مدراء النظام
     ...(isAdmin ? [{ escalatedAt: { not: null }, escalatedToId: null }] : []),
   ];
+  const notMine: Prisma.ApprovalStepWhereInput = { request: { NOT: { submitterIds: { has: user.id } } } };
+  // المدير الوحيد للنظام مستثنى حتى لا يتعطل طلبه نهائيًا، إلا خطوة يستطيع مدير توظيف آخر البت فيها ولم تُصعّد
+  const ownRequests: Prisma.ApprovalStepWhereInput =
+    isAdmin && otherAdmins === 0 ? { OR: [notMine, { type: { not: "HR_MANAGER" } }, { escalatedAt: { not: null } }, ...(hrManagers === 0 ? [{}] : [])] } : notMine;
   return {
     status: "PENDING",
     AND: [
       {
         request: {
           status: "PENDING",
-          // المدير الوحيد للنظام مستثنى حتى لا يتعطل طلبه نهائيًا
-          ...(isAdmin && otherAdmins === 0 ? {} : { NOT: { submitterIds: { has: user.id } } }),
           OR: [{ kind: "JOB" }, { application: { status: "ACTIVE" } }],
         },
       },
+      ownRequests,
       ...(isAdmin && scope === "all" ? [] : [{ OR: direct }]),
     ],
   };
@@ -116,6 +137,7 @@ export async function decidableSteps(user: CurrentUser, scope: "mine" | "all" = 
 export async function sendOffer(tx: Tx, applicationId: string, seen?: Date): Promise<boolean> {
   const app = await tx.application.findUnique({ where: { id: applicationId }, select: { jobId: true } });
   if (!app) return false;
+  const now = new Date();
   const stage = await tx.pipelineStage.findFirst({ where: { jobId: app.jobId, kind: "OFFER" }, orderBy: { order: "asc" }, select: { id: true } });
   const active = await tx.application.updateMany({
     where: { id: applicationId, status: "ACTIVE" },
@@ -123,7 +145,7 @@ export async function sendOffer(tx: Tx, applicationId: string, seen?: Date): Pro
   });
   const claimed = await tx.offer.updateMany({
     where: { applicationId, status: "DRAFT", ...(seen ? { updatedAt: seen } : {}) },
-    data: { status: "SENT", sentAt: new Date() },
+    data: { status: "SENT", sentAt: now, expiresAt: await offerExpiry(tx, now) },
   });
   await closeInvites(tx, applicationId);
   return active.count === 1 && claimed.count === 1;
@@ -135,14 +157,15 @@ export function approvedJobStatus(publishAt: Date | null) {
 }
 
 /** قرار في خطوة. الموافقة الأخيرة تنشر الوظيفة أو ترسل العرض، والرفض يعيد الطلب إلى صاحبه */
-export async function decideStep(user: CurrentUser, stepId: string, approve: boolean, comment: string | null): Promise<boolean> {
+export async function decideStep(user: CurrentUser, stepId: string, approve: boolean, comment: string | null): Promise<{ error?: "stepChanged" | "rangeChanged" }> {
   const step = await db.approvalStep.findFirst({
     where: { AND: [{ id: stepId }, await decidableSteps(user)] },
     select: { id: true, order: true, request: { select: { id: true, kind: true, jobId: true, applicationId: true } } },
   });
-  if (!step) return false;
+  if (!step) return { error: "stepChanged" };
   const { id: requestId, jobId, applicationId } = step.request;
   let finished = !approve;
+  let error: "stepChanged" | "rangeChanged" = "stepChanged";
 
   const ok = await inTransaction(async (tx) => {
     // القفل نفسه الذي يأخذه تعديل الوظيفة أو العرض، فلا يُعتمد محتوى يتغير الآن
@@ -172,9 +195,16 @@ export async function decideStep(user: CurrentUser, stepId: string, approve: boo
       });
       return moved.count === 1;
     }
-    return !approve || sendOffer(tx, applicationId!);
+    if (!approve) return true;
+    // خُفض نطاق الوظيفة بعد تجهيز العرض: يُحفظ من جديد بسبب مكتوب واعتماد أعلى
+    const { offer, job } = await tx.application.findUniqueOrThrow({ where: { id: applicationId! }, select: { offer: true, job: { select: offerJobSelect } } });
+    if (offer && !offer.rangeReason && offerFacts(job, offer).aboveRange) {
+      error = "rangeChanged";
+      return false;
+    }
+    return sendOffer(tx, applicationId!);
   });
-  if (!ok) return false;
+  if (!ok) return { error };
 
   await logActivity({
     actorId: user.id,
@@ -187,9 +217,9 @@ export async function decideStep(user: CurrentUser, stepId: string, approve: boo
   else {
     if (approve && applicationId) {
       await logActivity({ actorId: user.id, action: "offer.sent", entityType: "Application", entityId: applicationId });
-      await notifyOfferSent(applicationId);
+      await notifyOffer(applicationId, "offer.sent");
     }
     await notifyApprovalDecided(requestId, approve);
   }
-  return true;
+  return {};
 }

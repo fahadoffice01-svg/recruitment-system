@@ -30,6 +30,8 @@ export async function sendEmailJob(job: EmailJob) {
     subject: (locale === "ar" ? custom?.subjectAr : custom?.subjectEn) || (locale === "ar" ? defaults.subjectAr : defaults.subjectEn),
     body: (locale === "ar" ? custom?.bodyAr : custom?.bodyEn) || (locale === "ar" ? defaults.bodyAr : defaults.bodyEn),
   };
+  // قالب عدّلته الشركة قبل إضافة المهلة: لا تغيب عن المتقدم
+  if (job.vars.deadline && !template.body.includes("{{deadline}}")) template.body += "\n\n{{deadline}}";
   const company = process.env.COMPANY_NAME || (locale === "ar" ? "نظام التوظيف" : "Recruitment");
   // رابط إعادة التعيين يُنشأ لحظة الإرسال، فلا يُحفظ الرمز في طابور المهام
   const vars =

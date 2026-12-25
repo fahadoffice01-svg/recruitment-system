@@ -5,6 +5,7 @@ import { respondOfferAction, withdrawAction } from "@/actions/candidate";
 import { InterviewActions } from "@/components/candidate/interview-actions";
 import { SlotPicker } from "@/components/candidate/slot-picker";
 import { db } from "@/lib/db";
+import { isOfferExpired } from "@/lib/offers";
 import { availableSlots, changeSlots, changeableWhere } from "@/lib/interviews";
 import { APP_TIMEZONE } from "@/lib/zoned-time";
 import { requireCandidate } from "@/lib/dal";
@@ -43,7 +44,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
         },
         invites: { where: { status: "OPEN", expiresAt: { gt: now } }, include: { interviewers: { select: { userId: true } } } },
         // المتقدم يرى العرض بعد اعتماده وإرساله فقط
-        offer: { where: { status: { in: ["SENT", "ACCEPTED", "DECLINED"] } } },
+        offer: { where: { status: { in: ["SENT", "ACCEPTED", "DECLINED"] } }, omit: { rangeReason: true } },
       },
     }),
   ]);
@@ -158,7 +159,10 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
                     {t("offerSalary", { amount: format.number(a.offer.salary), currency: a.offer.currency })}
                     {a.offer.startDate ? ` · ${t("offerStart", { date: format.dateTime(a.offer.startDate, { dateStyle: "medium", timeZone: "UTC" }) })}` : ""}
                   </p>
-                  {a.offer.status === "SENT" && a.status === "ACTIVE" ? (
+                  {a.offer.status === "SENT" && a.offer.expiresAt && a.status === "ACTIVE" && !isOfferExpired(a.offer, now) ? (
+                    <p>{t("offerDeadline", { date: format.dateTime(a.offer.expiresAt, { dateStyle: "full", timeStyle: "short" }) })}</p>
+                  ) : null}
+                  {a.offer.status === "SENT" && a.status === "ACTIVE" && !isOfferExpired(a.offer, now) ? (
                     <div className="flex gap-2">
                       {(["accept", "decline"] as const).map((answer) => (
                         <form key={answer} action={respondOfferAction}>
@@ -172,7 +176,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
                       ))}
                     </div>
                   ) : (
-                    <p>{tEnums(`OfferStatus.${a.offer.status}`)}</p>
+                    <p>{isOfferExpired(a.offer, now) ? t("offerExpired") : tEnums(`OfferStatus.${a.offer.status}`)}</p>
                   )}
                 </div>
               ) : null}

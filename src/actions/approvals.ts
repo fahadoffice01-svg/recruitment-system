@@ -29,11 +29,11 @@ export async function decideApprovalAction(_prev: ApprovalState, formData: FormD
   const approve = formData.get("decision") === "approve";
   const comment = String(formData.get("comment") ?? "").trim().slice(0, 1000) || null;
   if (!approve && !comment) return { error: "commentRequired" };
-  const decided = await decideStep(user, String(formData.get("stepId") ?? ""), approve, comment);
+  const { error } = await decideStep(user, String(formData.get("stepId") ?? ""), approve, comment);
   updateTag(JOBS_TAG);
   revalidatePath("/[locale]/dashboard", "layout");
   revalidatePath("/[locale]/account", "layout");
-  return decided ? { ok: true } : { error: "stepChanged" };
+  return error ? { error } : { ok: true };
 }
 
 /** إنابة زميل في الاعتمادات حتى نهاية يوم محدد، أو إلغاؤها */
@@ -62,6 +62,7 @@ const policySchema = z.object({
   departmentId: z.preprocess((v) => v || null, z.string().max(50).nullable()),
   minSalary: optionalMin(10_000_000),
   minOpenings: optionalMin(1000),
+  aboveRange: z.preprocess((v) => v === "on", z.boolean()),
   steps: z
     .array(z.object({ type: z.enum(APPROVER_TYPES), userId: z.string().max(50).nullable() }))
     .min(1)
@@ -81,11 +82,13 @@ function parseSteps(raw: FormDataEntryValue | null): unknown {
 export async function savePolicyAction(_prev: ApprovalState, formData: FormData): Promise<ApprovalState> {
   const user = await requireRole(localeFrom(formData), ["ADMIN"]);
   const parsed = policySchema.safeParse({
-    ...Object.fromEntries(["kind", "nameAr", "nameEn", "priority", "departmentId", "minSalary", "minOpenings"].map((k) => [k, formData.get(k)])),
+    ...Object.fromEntries(["kind", "nameAr", "nameEn", "priority", "departmentId", "minSalary", "minOpenings", "aboveRange"].map((k) => [k, formData.get(k)])),
     steps: parseSteps(formData.get("steps")),
   });
   if (!parsed.success) return { error: "policyInvalid" };
-  const { steps, ...data } = parsed.data;
+  const { steps, ...fields } = parsed.data;
+  // نطاق الراتب يخص العروض وحدها
+  const data = { ...fields, aboveRange: fields.kind === "OFFER" && fields.aboveRange };
 
   const userIds = [...new Set(steps.flatMap((s) => (s.userId ? [s.userId] : [])))];
   if ((await db.user.count({ where: { id: { in: userIds }, ...activeStaff } })) !== userIds.length) return { error: "approverInactive" };

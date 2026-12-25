@@ -8,10 +8,11 @@ import { requireRole } from "@/lib/dal";
 import { logActivity } from "@/lib/activity";
 import { REJECTION_REASONS, zonedLocalToUtc } from "@/lib/pipeline";
 import { OPEN_INTERVIEW, closeInvites, createInvite, enterInterviewStage, findConflicts, inviteWindow, lockCandidate, lockInterviewers } from "@/lib/interviews";
-import { findPolicy, pendingApproval, sendOffer, startApproval } from "@/lib/approvals";
-import { notifyApprovalNeeded, notifyApprovalStep, notifyInterview, notifyInterviewChanged, notifyOfferSent } from "@/lib/notify";
+import { findPolicy, offerFacts, offerJobSelect, pendingApproval, sendOffer, startApproval } from "@/lib/approvals";
+import { notifyApprovalNeeded, notifyApprovalStep, notifyInterview, notifyInterviewChanged, notifyOffer } from "@/lib/notify";
 import { markReviewHandled } from "@/lib/manager-review";
 import { moveApplications } from "@/lib/move-applications";
+import { extendOffer, isOfferExpired } from "@/lib/offers";
 import { rejectApplication } from "@/lib/reject";
 import { isFeedbackLocked } from "@/lib/scorecard";
 import { inTransaction } from "@/lib/transaction";
@@ -513,6 +514,7 @@ const offerSchema = z.object({
   salary: z.coerce.number().int().min(1).max(10_000_000),
   currency: z.enum(["SAR", "USD", "AED", "EUR"]),
   startDate: z.iso.date().optional(),
+  rangeReason: z.string().trim().max(1000).optional(),
 });
 
 /** فريق التوظيف يجهّز العرض كمسودة، ويمكن تعديله ما دام مسودة */
@@ -522,9 +524,10 @@ export async function saveOfferAction(_prev: PipelineState, formData: FormData):
     salary: str(formData, "salary"),
     currency: str(formData, "currency"),
     startDate: str(formData, "startDate") || undefined,
+    rangeReason: str(formData, "rangeReason") || undefined,
   });
   if (!parsed.success) return { error: "offerInvalid" };
-  const data = {
+  const terms = {
     salary: parsed.data.salary,
     currency: parsed.data.currency,
     startDate: parsed.data.startDate ? new Date(`${parsed.data.startDate}T00:00:00Z`) : null,
@@ -539,22 +542,28 @@ export async function saveOfferAction(_prev: PipelineState, formData: FormData):
     await tx.$queryRaw`SELECT "id" FROM "Application" WHERE "id" = ${id} FOR UPDATE`;
     const app = await tx.application.findUnique({
       where: { id },
-      select: { status: true, offer: true, job: { select: { departmentId: true, openings: true, hiringManagerId: true } } },
+      select: { status: true, offer: true, job: { select: { ...offerJobSelect, hiringManagerId: true } } },
     });
     if (!app || app.status !== "ACTIVE") return false;
-    // بعد رفض المتقدم للعرض يمكن تجهيز عرض معدّل
-    if (app.offer && app.offer.status !== "DRAFT" && app.offer.status !== "DECLINED") {
+    // بعد رفض المتقدم للعرض أو انتهاء مهلته يمكن تجهيز عرض معدّل
+    if (app.offer && app.offer.status !== "DRAFT" && app.offer.status !== "DECLINED" && !isOfferExpired(app.offer)) {
       error = "offerLocked";
+      return false;
+    }
+    const facts = offerFacts(app.job, terms);
+    // السبب للمتجاوز فقط، فلا يبقى بعد خفض الراتب
+    const data = { ...terms, rangeReason: facts.aboveRange ? (parsed.data.rangeReason ?? null) : null };
+    if (facts.aboveRange && !data.rangeReason) {
+      error = "rangeReasonRequired";
       return false;
     }
     isNew = app.offer?.status !== "DRAFT";
     const unchanged =
-      !isNew && app.offer!.salary === data.salary && app.offer!.currency === data.currency && app.offer!.startDate?.getTime() === data.startDate?.getTime();
+      !isNew && app.offer!.salary === data.salary && app.offer!.currency === data.currency && app.offer!.startDate?.getTime() === data.startDate?.getTime() && app.offer!.rangeReason === data.rangeReason;
     if (unchanged && (await pendingApproval(subject, tx))) return true;
 
-    const draft = { ...data, status: "DRAFT" as const, sentAt: null, respondedAt: null };
+    const draft = { ...data, status: "DRAFT" as const, sentAt: null, expiresAt: null, respondedAt: null };
     await tx.offer.upsert({ where: { applicationId: id }, update: draft, create: { ...draft, applicationId: id } });
-    const facts = { departmentId: app.job.departmentId, salary: data.salary, currency: data.currency, openings: app.job.openings };
     const started = await startApproval(tx, subject, facts, app.job.hiringManagerId, user.id);
     if ("error" in started) {
       error = started.error;
@@ -581,10 +590,10 @@ export async function sendOfferAction(_prev: PipelineState, formData: FormData):
   let error = "offerChanged";
   const sent = await inTransaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "Application" WHERE "id" = ${id} FOR UPDATE`;
-    const app = await tx.application.findUnique({ where: { id }, select: { offer: true, job: { select: { departmentId: true, openings: true } } } });
+    const app = await tx.application.findUnique({ where: { id }, select: { offer: true, job: { select: offerJobSelect } } });
     if (!app?.offer) return false;
     // عرض له سلسلة لا يرسله شخص واحد
-    if ((await pendingApproval({ kind: "OFFER", applicationId: id }, tx)) || (await findPolicy("OFFER", { ...app.job, salary: app.offer.salary, currency: app.offer.currency }, tx))) {
+    if ((await pendingApproval({ kind: "OFFER", applicationId: id }, tx)) || (await findPolicy("OFFER", offerFacts(app.job, app.offer), tx))) {
       error = "offerNeedsChain";
       return false;
     }
@@ -594,6 +603,15 @@ export async function sendOfferAction(_prev: PipelineState, formData: FormData):
   refresh(id);
   if (!sent) return { error };
   await logActivity({ actorId: user.id, action: "offer.sent", entityType: "Application", entityId: id });
-  await notifyOfferSent(id);
+  await notifyOffer(id, "offer.sent");
   return { ok: true };
+}
+
+/** تمديد مهلة عرض أُرسل، بالشروط نفسها */
+export async function extendOfferAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
+  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const id = str(formData, "applicationId");
+  const extended = await extendOffer(user.id, id);
+  refresh(id);
+  return extended ? { ok: true } : { error: "offerNotExtended" };
 }

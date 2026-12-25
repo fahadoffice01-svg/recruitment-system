@@ -1,10 +1,11 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useRef, type FormEvent } from "react";
-import { useTranslations } from "next-intl";
+import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent } from "react";
+import { useFormatter, useTranslations } from "next-intl";
 import {
   addFeedbackAddendumAction,
   addNoteAction,
+  extendOfferAction,
   rejectAction,
   saveOfferAction,
   scheduleInterviewAction,
@@ -14,6 +15,7 @@ import {
   type PipelineState,
 } from "@/actions/pipeline";
 import { FormError, buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
+import { isAboveRange } from "@/lib/approval-policy";
 
 type Action = (prev: PipelineState, formData: FormData) => Promise<PipelineState>;
 
@@ -264,13 +266,21 @@ export function OfferForm({
   locale,
   applicationId,
   existing,
+  range,
 }: {
   locale: string;
   applicationId: string;
-  existing?: { salary: number; currency: string; startDate: string };
+  existing?: { salary: number; currency: string; startDate: string; rangeReason: string };
+  /** نطاق راتب الوظيفة */
+  range: { min: number | null; max: number | null; currency: string };
 }) {
   const t = useTranslations("Pipeline");
+  const format = useFormatter();
   const { state, onSubmit, pending, ref } = useForm(saveOfferAction);
+  const [salary, setSalary] = useState(existing?.salary.toString() ?? "");
+  const [currency, setCurrency] = useState(existing?.currency ?? "SAR");
+  const above = salary !== "" && isAboveRange({ salaryMax: range.max, salaryCurrency: range.currency }, Number(salary), currency);
+  const limits = [range.min, range.max].filter((n) => n !== null).map((n) => format.number(n));
   return (
     <form ref={ref} onSubmit={onSubmit} className="space-y-3">
       <Hidden locale={locale} name="applicationId" value={applicationId} />
@@ -278,22 +288,45 @@ export function OfferForm({
       <div className="grid grid-cols-3 gap-2">
         <label className="col-span-2 block space-y-1 text-sm">
           <span className="font-medium">{t("salary")}</span>
-          <input name="salary" type="number" min={1} required defaultValue={existing?.salary} className={inputClass} dir="ltr" />
+          <input name="salary" type="number" min={1} required value={salary} onChange={(e) => setSalary(e.target.value)} className={inputClass} dir="ltr" />
         </label>
         <label className="block space-y-1 text-sm">
           <span className="font-medium">{t("currency")}</span>
-          <select name="currency" defaultValue={existing?.currency ?? "SAR"} className={inputClass}>
+          <select name="currency" value={currency} onChange={(e) => setCurrency(e.target.value)} className={inputClass}>
             {["SAR", "USD", "AED", "EUR"].map((c) => (
               <option key={c} value={c}>{c}</option>
             ))}
           </select>
         </label>
       </div>
+      <p data-range className={`text-xs ${above ? "font-medium text-amber-800 dark:text-amber-300" : "text-slate-500"}`}>
+        {range.max === null ? t("offerNoRange") : t(above ? "offerAboveRange" : "offerRange", { range: `${limits.join(" – ")} ${range.currency}` })}
+      </p>
+      {above ? (
+        <label className="block space-y-1 text-sm">
+          <span className="font-medium">{t("rangeReason")}</span>
+          <textarea name="rangeReason" required maxLength={1000} rows={2} defaultValue={existing?.rangeReason} className={inputClass} />
+        </label>
+      ) : null}
       <label className="block space-y-1 text-sm">
         <span className="font-medium">{t("startDate")}</span>
         <input name="startDate" type="date" defaultValue={existing?.startDate} className={inputClass} dir="ltr" />
       </label>
       <button type="submit" disabled={pending} className={buttonClass}>{t("saveOffer")}</button>
+    </form>
+  );
+}
+
+/** تمديد مهلة عرض أُرسل، بالشروط نفسها */
+export function ExtendOfferForm({ locale, applicationId }: { locale: string; applicationId: string }) {
+  const t = useTranslations("Pipeline");
+  const { state, onSubmit, pending, ref } = useForm(extendOfferAction);
+  return (
+    <form ref={ref} onSubmit={onSubmit} data-extend-offer className="space-y-2">
+      <Hidden locale={locale} name="applicationId" value={applicationId} />
+      <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
+      {state?.ok ? <p role="status" className="text-sm text-green-700 dark:text-green-400">{t("offerExtended")}</p> : null}
+      <button type="submit" disabled={pending} className={secondaryButtonClass}>{t("extendOffer")}</button>
     </form>
   );
 }
