@@ -193,6 +193,7 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
                   {q.requiredAnswer ? (
                     <span className="ms-2 text-xs text-slate-500">{t("requiredBadge", { answer: q.requiredAnswer })}</span>
                   ) : null}
+                  {q.weight ? <span className="ms-2 text-xs text-slate-500">{t("weightBadge", { weight: q.weight })}</span> : null}
                 </li>
               ))}
             </ul>

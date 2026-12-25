@@ -38,3 +38,24 @@ export function answerPasses(q: QuestionRule, value: string): boolean | null {
       return v.toLowerCase() === required.toLowerCase();
   }
 }
+
+export type WeightedQuestion = QuestionRule & { weight: number };
+
+/** نصيب الإجابة من وزن سؤالها، من 0 إلى 1. الرقم الأقل من المطلوب يأخذ نصيبه بالنسبة */
+export function answerShare(q: QuestionRule, value: string): number {
+  if (answerPasses(q, value)) return 1;
+  if (q.type !== "NUMBER") return 0;
+  const share = Number(value) / Number(q.requiredAnswer);
+  return share > 0 && share < 1 ? share : 0;
+}
+
+/**
+ * نقاط المطابقة من 100، من إجابات الأسئلة ذات الوزن فقط. null لوظيفة بلا أوزان.
+ * لا تدخل فيها السيرة ولا أي بيانات من الملف، ولا يُرفض أحد بسببها.
+ */
+export function screeningScore(answers: { question: WeightedQuestion; value: string }[]): number | null {
+  const weighted = answers.filter((a) => a.question.weight > 0);
+  const total = weighted.reduce((sum, a) => sum + a.question.weight, 0);
+  if (!total) return null;
+  return Math.round((100 * weighted.reduce((sum, a) => sum + a.question.weight * answerShare(a.question, a.value), 0)) / total);
+}

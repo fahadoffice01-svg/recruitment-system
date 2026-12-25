@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
 import { db } from "@/lib/db";
+import { findDuplicates } from "@/lib/duplicates";
 import { businessDaysBetween, isStuck } from "@/lib/sla";
 import { requireRole } from "@/lib/dal";
 import { JOB_EDITORS, canApproveJobs } from "@/lib/roles";
@@ -24,13 +25,16 @@ export default async function PipelinePage({ params }: PageProps<"/[locale]/dash
         stages: { orderBy: { order: "asc" }, select: { id: true, nameAr: true, nameEn: true, kind: true } },
         applications: {
           where: { status: { in: ["ACTIVE", "HIRED"] } },
-          orderBy: { submittedAt: "asc" },
+          // وظيفة بلا أوزان تبقى مرتبة بتاريخ التقديم
+          orderBy: [{ score: { sort: "desc", nulls: "last" } }, { submittedAt: "asc" }],
           select: {
             id: true,
             stageId: true,
             status: true,
             offer: { select: { status: true } },
             rating: true,
+            score: true,
+            profileId: true,
             submittedAt: true,
             stageEnteredAt: true,
             profile: { select: { user: { select: { name: true, email: true } } } },
@@ -40,11 +44,13 @@ export default async function PipelinePage({ params }: PageProps<"/[locale]/dash
             _count: { select: { interviews: true } },
           },
         },
-        _count: { select: { applications: { where: { status: { in: ["REJECTED", "WITHDRAWN"] } } } } },
+        _count: { select: { applications: { where: { status: { in: ["REJECTED", "WITHDRAWN"] } } }, questions: { where: { weight: { gt: 0 } } } } },
       },
     }),
   ]);
   if (!job) notFound();
+
+  const duplicates = await findDuplicates(job.applications.map((a) => a.profileId));
 
   const ar = locale === "ar";
   const now = new Date();
@@ -55,6 +61,8 @@ export default async function PipelinePage({ params }: PageProps<"/[locale]/dash
     hired: a.status === "HIRED",
     hireBlock: !canApproveJobs(user.role) ? "hireNeedsManager" : a.offer?.status !== "SENT" ? "hireNeedsOffer" : null,
     rating: a.rating,
+    score: a.score,
+    duplicate: duplicates.has(a.profileId),
     submittedAt: a.submittedAt.toISOString(),
     tags: a.tags.map((x) => x.tag.name),
     review: a.status === "ACTIVE" ? (a.managerReviews[0]?.status ?? null) : null,
@@ -71,6 +79,7 @@ export default async function PipelinePage({ params }: PageProps<"/[locale]/dash
           <h1 className="text-2xl font-bold">{ar ? job.titleAr : job.titleEn}</h1>
         </div>
         <div className="flex flex-wrap gap-2">
+          {job._count.questions ? <Link href={`/dashboard/jobs/${job.id}/shortlist`} className={secondaryButtonClass}>{t("shortlist")}</Link> : null}
           <Link href={`/dashboard/candidates?job=${job.id}&status=REJECTED`} className={secondaryButtonClass}>
             {t("closedCount", { count: job._count.applications })}
           </Link>

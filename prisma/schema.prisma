@@ -251,6 +251,8 @@ model ScreeningQuestion {
   // الإجابة المطلوبة للاجتياز (مثل "yes" أو حد أدنى رقمي)
   requiredAnswer String?
   isKnockout     Boolean      @default(false)
+  // وزن السؤال في نقاط المطابقة، و0 يعني أنه لا يدخل فيها
+  weight         Int          @default(0)
   order          Int
 
   job     Job               @relation(fields: [jobId], references: [id], onDelete: Cascade)
@@ -321,6 +323,8 @@ model Application {
   status          ApplicationStatus @default(ACTIVE)
   rejectionReason String?
   rating          Int?
+  // نقاط المطابقة من 100، وnull لوظيفة بلا أوزان. للترتيب فقط
+  score           Int?
   source          String?
   coverLetter     String?
   submittedAt     DateTime          @default(now())
@@ -341,7 +345,7 @@ model Application {
   managerReviews ManagerReview[]
 
   @@unique([jobId, profileId])
-  @@index([jobId, status])
+  @@index([jobId, status, score])
   @@index([status, stageEnteredAt])
 }
 
