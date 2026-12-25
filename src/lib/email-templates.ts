@@ -140,6 +140,14 @@ export const EMAIL_EVENTS = {
     bodyAr: "يُغلق التقديم على وظيفة {{job}} في {{date}}، وعدد طلباتها حتى الآن: {{count}}.\n\nقد يفيد تمديد الموعد أو إعادة نشر الرابط.",
     bodyEn: "Applications for {{job}} close on {{date}}, and it has received {{count}} so far.\n\nConsider extending the date or sharing the link again.",
   },
+  "automation.rule_matched": {
+    audience: "staff",
+    vars: ["rule", "job", "count", "link"],
+    subjectAr: "{{rule}}: {{job}}",
+    subjectEn: "{{rule}}: {{job}}",
+    bodyAr: "انطبقت قاعدة «{{rule}}» على مرشحين لوظيفة {{job}}، وعددهم: {{count}}.",
+    bodyEn: "The rule “{{rule}}” matched candidates for {{job}}. Count: {{count}}.",
+  },
   "offer.approval_requested": {
     audience: "approver",
     vars: ["candidate", "job", "link"],

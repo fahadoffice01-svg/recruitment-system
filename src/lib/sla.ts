@@ -24,6 +24,25 @@ export function subtractBusinessDays(now: Date, days: number): Date {
   return new Date(t);
 }
 
+/**
+ * اللحظة التي مضى بعدها عدد من أيام العمل حتى now. لا ترجع إلى الخلف مع مرور الوقت:
+ * العطلة تُحسب كآخر لحظة عمل قبلها، فمن بلغ المدة يوم الخميس يبقى بالغًا لها يوم الجمعة.
+ */
+export function workingDaysCutoff(now: Date, days: number): Date {
+  const step = 15 * 60 * 1000;
+  let t = now.getTime();
+  if (!isWorkday(now)) {
+    t = Math.floor(t / step) * step;
+    while (!isWorkday(new Date(t - 1))) t -= step;
+    t -= 1;
+  }
+  for (let left = days; left > 0; left--) {
+    do t -= DAY;
+    while (!isWorkday(new Date(t)));
+  }
+  return new Date(t);
+}
+
 /** من دخل مرحلته قبل هذه اللحظة يُعد متأخرًا */
 export const slaCutoff = (now: Date) => subtractBusinessDays(now, slaDays());
 

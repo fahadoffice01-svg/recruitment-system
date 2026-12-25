@@ -167,6 +167,10 @@
       "documents": {
         "title": "Documents to review",
         "hint": "Accept the document or ask for another copy"
+      },
+      "suggestions": {
+        "title": "Company rule suggestions",
+        "hint": "Run them in one click, or dismiss them"
       }
     }
   },
@@ -755,6 +759,10 @@
         "rejected": "asked for another copy of a document",
         "waived": "waived a requirement",
         "reopened": "undid a requirement decision"
+      },
+      "automation": {
+        "team_notified": "Alerted the hiring team by a rule",
+        "dismissed": "Dismissed a rule suggestion"
       }
     },
     "candidatesTitle": "Candidates",
@@ -983,7 +991,8 @@
       "offer_expired": "Offer expired",
       "document_requested": "Documents requested from the candidate",
       "document_reminder": "Missing documents reminder",
-      "document_rejected": "Another copy requested"
+      "document_rejected": "Another copy requested",
+      "automation_rule_matched": "Company rule alert"
     },
     "audience": {
       "candidate": "To the candidate",
@@ -1124,7 +1133,11 @@
     },
     "errors": {
       "invalid": "Check the values entered.",
-      "paused": "Automation is paused."
+      "paused": "Automation is paused.",
+      "ruleChanged": "The rule changed since you opened it. Refresh the page.",
+      "tooManyRules": "You reached the maximum number of rules. Delete one you don't need.",
+      "ruleSource": "Use only English letters and digits for the source, such as linkedin.",
+      "suggestionsEmpty": "Select at least one suggestion."
     },
     "rules": {
       "job_publish": {
@@ -1166,6 +1179,99 @@
         "title": "Request candidate documents",
         "description": "Asks the candidate for a stage's documents when they reach it, then reminds them about missing mandatory ones. Documents waiting for your review are never chased. Turning it off stops the emails; the request stays visible in the candidate's account."
       }
+    },
+    "custom": {
+      "title": "Company rules",
+      "intro": "Build your own rules from an event, conditions and an action. No rule can reject a candidate, send an offer or record a hire.",
+      "empty": "No company rules yet.",
+      "new": "New rule",
+      "back": "Back to automation",
+      "newHint": "The rule is saved as stopped. You then see who it matches before turning it on.",
+      "editHint": "Saving a change stops the rule and clears its pending suggestions until you turn it on again.",
+      "savedStopped": "Saved, and the rule is stopped. Check the trial, then turn it on.",
+      "definition": "Rule definition",
+      "nameAr": "Arabic name",
+      "nameEn": "English name",
+      "when": "When",
+      "if": "If",
+      "then": "Then",
+      "event": "Event",
+      "action": "Action",
+      "ifHint": "All must be true. Leave what you don't need empty. A candidate with no value for a condition doesn't match it.",
+      "any": "Any",
+      "waitDays": "After how many working days",
+      "departmentId": "Department",
+      "stageKind": "Stage type",
+      "minScore": "Match score at least (of 100)",
+      "minYears": "Years of experience at least",
+      "minInterview": "Interview average at least (of 5)",
+      "source": "Application source",
+      "sourceHint": "As in the job link, such as linkedin",
+      "tag": "Tag",
+      "stageKinds": {
+        "SCREENING": "Screening",
+        "INTERVIEW": "Interview",
+        "OFFER": "Offer"
+      },
+      "eventNames": {
+        "APPLICATION_RECEIVED": "A new application arrives",
+        "STAGE_ENTERED": "A candidate enters a new stage",
+        "STAGE_WAITING": "A candidate stays in a stage for some time",
+        "REVIEW_ACCEPTED": "The hiring manager accepts a candidate",
+        "FEEDBACK_COMPLETE": "All interview feedback is in"
+      },
+      "events": {
+        "APPLICATION_RECEIVED": "New application",
+        "STAGE_ENTERED": "New stage entered",
+        "STAGE_WAITING": "{days} working days in a stage",
+        "REVIEW_ACCEPTED": "Accepted by the hiring manager",
+        "FEEDBACK_COMPLETE": "Interview feedback complete"
+      },
+      "actionNames": {
+        "NOTIFY_TEAM": "Email the hiring team",
+        "REQUEST_REVIEW": "Send to the hiring manager",
+        "MOVE_NEXT": "Move to the next stage",
+        "ADD_TAG": "Add a tag"
+      },
+      "actions": {
+        "NOTIFY_TEAM": "Email the hiring team",
+        "REQUEST_REVIEW": "Send to the hiring manager",
+        "MOVE_NEXT": "Move to the next stage",
+        "ADD_TAG": "Add the tag “{tag}”"
+      },
+      "actionHints": {
+        "NOTIFY_TEAM": "One email per job, even for several candidates.",
+        "REQUEST_REVIEW": "Works for jobs with an active hiring manager, and skips candidates already waiting for a decision or decided in the same stage.",
+        "MOVE_NEXT": "Never moves to an offer or hired stage, and skips candidates with a missing mandatory item, a pending manager decision or interview invite, or a negative interviewer recommendation.",
+        "ADD_TAG": "Tags are internal. The candidate can't see them."
+      },
+      "modes": {
+        "SUGGEST": "On: suggests and waits for approval",
+        "AUTO": "On: runs automatically"
+      },
+      "stopped": "Stopped",
+      "since": "For events after {date}",
+      "sinceAll": "Includes current applications",
+      "pendingCount": "Waiting for a decision: {count}",
+      "trial": "Rule trial",
+      "trialHint": "These candidates match the saved rule right now. The trial changes nothing and sends no email.",
+      "trialCount": "Matches now: {count}",
+      "trialMore": "And {count} more",
+      "movesTo": "then “{stage}”",
+      "activateNew": "Turn on for new events",
+      "activateAll": "Turn on and include current ({count})",
+      "stop": "Stop the rule",
+      "archive": "Delete the rule",
+      "archiveConfirm": "Delete this rule? The log of what it did is kept.",
+      "suggestions": "Rule suggestions",
+      "suggestionsIntro": "Prepared by company rules and waiting for your decision. Nothing runs until you confirm.",
+      "suggestionsEmpty": "No suggestions right now.",
+      "firstShown": "Showing the first {count}",
+      "execute": "Run selected",
+      "dismiss": "Dismiss selected",
+      "doneCount": "Done: {count}.",
+      "dismissedCount": "Dismissed: {count}.",
+      "skippedCount": "{count} could not run because the candidate or the rule changed."
     }
   },
   "Approvals": {

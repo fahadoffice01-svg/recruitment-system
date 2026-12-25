@@ -49,6 +49,7 @@ model User {
   notes            Note[]
   activities       ActivityLog[]
   automationRuns   AutomationRun[]
+  customRules      CustomRule[]
 
   // المدير المباشر: يصله ما تأخر هذا الموظف في اعتماده
   managerId     String?
@@ -717,9 +718,56 @@ enum AutomationRunStatus {
   DISMISSED
 }
 
+enum CustomRuleEvent {
+  APPLICATION_RECEIVED
+  STAGE_ENTERED
+  STAGE_WAITING
+  REVIEW_ACCEPTED
+  FEEDBACK_COMPLETE
+}
+
+enum CustomRuleAction {
+  NOTIFY_TEAM
+  REQUEST_REVIEW
+  MOVE_NEXT
+  ADD_TAG
+}
+
+// قاعدة تنشئها الشركة من قوائم محددة. الرفض والعرض والتعيين ليست من الإجراءات عمدًا
+model CustomRule {
+  id          String           @id @default(cuid())
+  nameAr      String
+  nameEn      String
+  event       CustomRuleEvent
+  // أيام العمل في STAGE_WAITING فقط
+  waitDays    Int?
+  // الشروط كلها مطلوبة معًا. الشكل في custom-rules.ts
+  conditions  Json
+  action      CustomRuleAction
+  // الوسم في ADD_TAG فقط
+  tag         String?
+  // SUGGEST أو AUTO
+  mode        AutomationMode   @default(SUGGEST)
+  // تبدأ متوقفة، وكل تعديل يوقفها حتى تُجرَّب وتُفعَّل من جديد
+  active      Boolean          @default(false)
+  // لا تنطبق على ما سبق هذا الوقت، وفارغ يعني أنها تشمل الحاليين
+  since       DateTime?
+  revision    Int              @default(1)
+  // الحذف إخفاء، فيبقى اسمها في السجل
+  archivedAt  DateTime?
+  createdById String?
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  createdBy User?           @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  runs      AutomationRun[]
+}
+
 model AutomationRun {
   id            String              @id @default(cuid())
+  // مفتاح القاعدة الجاهزة، أو "custom" لقواعد الشركة
   ruleKey       String
+  customRuleId  String?
   jobId         String
   // المرشح المعني، وفارغ لقواعد الوظيفة نفسها
   applicationId String?
@@ -732,11 +780,13 @@ model AutomationRun {
   decidedById   String?
   createdAt     DateTime            @default(now())
 
+  customRule  CustomRule?  @relation(fields: [customRuleId], references: [id], onDelete: Cascade)
   job         Job          @relation(fields: [jobId], references: [id], onDelete: Cascade)
   application Application? @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   decidedBy   User?        @relation(fields: [decidedById], references: [id], onDelete: SetNull)
 
   @@index([status, runAt])
+  @@index([customRuleId])
   @@index([jobId])
   @@index([applicationId])
 }

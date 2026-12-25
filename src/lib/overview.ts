@@ -10,7 +10,7 @@ import type { Prisma } from "@/generated/prisma/client";
 
 const TOP = 5;
 
-export type QueueKey = "feedbackDue" | "approvals" | "reviews" | "invitesReady" | "managerAccepted" | "managerDeclined" | "jobsToApprove" | "offersToSend" | "offersExpired" | "documents" | "automation" | "wrapUp" | "reschedules" | "inviteExpired" | "stuck" | "newApplications" | "upcoming";
+export type QueueKey = "feedbackDue" | "approvals" | "reviews" | "invitesReady" | "managerAccepted" | "managerDeclined" | "jobsToApprove" | "offersToSend" | "offersExpired" | "documents" | "suggestions" | "automation" | "wrapUp" | "reschedules" | "inviteExpired" | "stuck" | "newApplications" | "upcoming";
 export type QueueItem = { id: string; href: string; title: string; jobAr: string; jobEn: string; date: Date };
 export type Queue = { key: QueueKey; count: number; items: QueueItem[]; allHref?: string };
 
@@ -30,7 +30,7 @@ export function candidateQueueWhere(queue: CandidateQueue, now: Date): Prisma.Ap
     case "accepted":
       // قبلهم المدير المباشر ولم يتخذ فريق التوظيف الخطوة التالية بعد
       // ومن جُهزت دعوته يظهر في قائمة الدعوات وحدها
-      return { status: "ACTIVE", offer: null, managerReviews: { some: { status: "ACCEPTED", isLatest: true, handledAt: null } }, automations: { none: { status: { in: [...PENDING_RUN] } } } };
+      return { status: "ACTIVE", offer: null, managerReviews: { some: { status: "ACCEPTED", isLatest: true, handledAt: null } }, automations: { none: { ruleKey: "invite_accepted", status: { in: [...PENDING_RUN] } } } };
     case "ready":
       // جهّزت الأتمتة دعوتهم لاختيار موعد المقابلة
       return { status: "ACTIVE", automations: { some: { ruleKey: "invite_accepted", status: { in: [...PENDING_RUN] } } } };
@@ -218,6 +218,19 @@ export async function getWorkQueues(user: CurrentUser, now = new Date()): Promis
           count: done.length,
           allHref: "/dashboard/jobs?status=CLOSED",
           items: rows.map((j) => ({ id: j.id, href: `/dashboard/jobs/${j.id}`, title: "", jobAr: j.titleAr, jobEn: j.titleEn, date: j.updatedAt })),
+        };
+      })(),
+      (async (): Promise<Queue> => {
+        const where = { customRuleId: { not: null }, status: "SUGGESTED" } satisfies Prisma.AutomationRunWhereInput;
+        const [count, rows] = await Promise.all([
+          db.automationRun.count({ where }),
+          db.automationRun.findMany({ where, orderBy: { createdAt: "asc" }, take: TOP, select: { id: true, createdAt: true, applicationId: true, application: { select: { profile: person } }, job: jobTitle } }),
+        ]);
+        return {
+          key: "suggestions",
+          count,
+          allHref: "/dashboard/suggestions",
+          items: rows.map((r) => ({ id: r.id, href: `/dashboard/applications/${r.applicationId}`, title: r.application?.profile.user.name ?? r.application?.profile.user.email ?? "", jobAr: r.job.titleAr, jobEn: r.job.titleEn, date: r.createdAt })),
         };
       })(),
       interviewQueue("reschedules", { status: "RESCHEDULE_REQUESTED", application: { status: "ACTIVE" } }, true, "/dashboard/interviews"),
