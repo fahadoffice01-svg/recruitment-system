@@ -7,7 +7,7 @@ import {
   S3Client,
 } from "@aws-sdk/client-s3";
 
-// التخزين داخل خوادم الشركة (SeaweedFS بواجهة S3)، والملفات لا تُعرض بروابط عامة أبدًا
+// التخزين داخل خوادم الشركة (SeaweedFS بواجهة S3)، وملفات المتقدمين لا تُعرض بروابط عامة أبدًا. العام شعار الشركة وحده
 const client = new S3Client({
   endpoint: process.env.S3_ENDPOINT,
   region: "us-east-1",
@@ -16,6 +16,8 @@ const client = new S3Client({
     accessKeyId: process.env.S3_ACCESS_KEY ?? "",
     secretAccessKey: process.env.S3_SECRET_KEY ?? "",
   },
+  // بلا مهلة يبقى الطلب معلقًا إذا توقف التخزين عن الرد
+  requestHandler: { connectionTimeout: 3_000, requestTimeout: 30_000, throwOnRequestTimeout: true },
 });
 
 const bucket = () => process.env.S3_BUCKET ?? "resumes";

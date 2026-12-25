@@ -91,36 +91,26 @@ export default async function ReportsPage({ searchParams }: PageProps<"/[locale]
       </Section>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <div className="lg:col-span-2">
+        <div className="space-y-6 lg:col-span-2">
           <Section title={t("byJob")}>
-            {report.jobs.length === 0 ? (
-              <p className="text-sm text-slate-500">{t("empty")}</p>
-            ) : (
-              <table className="w-full text-sm">
-                <thead className="text-slate-600 dark:text-slate-400">
-                  <tr>
-                    <th className="py-2 text-start font-medium">{t("job")}</th>
-                    <th className="py-2 text-start font-medium">{t("applications")}</th>
-                    <th className="py-2 text-start font-medium">{t("active")}</th>
-                    <th className="py-2 text-start font-medium">{t("hired")}</th>
-                    <th className="py-2 text-start font-medium">{t("rejected")}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {report.jobs.map((j) => (
-                    <tr key={j.id} className="border-t border-slate-200 dark:border-slate-800">
-                      <td className="py-2">
-                        <Link href={`/dashboard/jobs/${j.id}/pipeline`} className="hover:underline">{ar ? j.titleAr : j.titleEn}</Link>
-                      </td>
-                      <td className="py-2 font-medium">{format.number(j.total)}</td>
-                      <td className="py-2">{format.number(j.active)}</td>
-                      <td className="py-2">{format.number(j.hired)}</td>
-                      <td className="py-2">{format.number(j.rejected)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            )}
+            <CountsTable
+              label={t("job")}
+              rows={report.jobs.map((j) => ({ ...j, name: <Link href={`/dashboard/jobs/${j.id}/pipeline`} className="hover:underline">{ar ? j.titleAr : j.titleEn}</Link> }))}
+            />
+          </Section>
+          {report.sectors.length ? (
+            <Section title={t("bySector")}>
+              <CountsTable label={t("sector")} rows={report.sectors.map((s) => ({ ...s, name: s.id ? <bdi>{s.id}</bdi> : t("noSector") }))} />
+            </Section>
+          ) : null}
+          <Section title={t("byDepartment")}>
+            <CountsTable
+              label={t("department")}
+              rows={report.departments.map((d) => ({
+                ...d,
+                name: <>{d.id ? (ar ? d.nameAr : d.nameEn) : t("noDepartment")}{d.company && companies.length > 1 && !company ? <span className="ms-2 text-xs text-slate-500">{ar ? d.company.nameAr : d.company.nameEn}</span> : null}{d.sector ? <span className="ms-2 text-xs text-slate-500"><bdi>{d.sector}</bdi></span> : null}</>,
+              }))}
+            />
           </Section>
         </div>
         <Section title={t("sources")}>
@@ -143,5 +133,32 @@ export default async function ReportsPage({ searchParams }: PageProps<"/[locale]
         </Section>
       </div>
     </div>
+  );
+}
+
+type Row = { id: string; name: React.ReactNode; total: number; active: number; hired: number; rejected: number };
+
+async function CountsTable({ label, rows }: { label: string; rows: Row[] }) {
+  const [t, format] = await Promise.all([getTranslations("Reports"), getFormatter()]);
+  if (!rows.length) return <p className="text-sm text-slate-500">{t("empty")}</p>;
+  return (
+    <table className="w-full text-sm">
+      <thead className="text-slate-600 dark:text-slate-400">
+        <tr>
+          {[label, t("applications"), t("active"), t("hired"), t("rejected")].map((h) => <th key={h} className="py-2 text-start font-medium">{h}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.map((r) => (
+          <tr key={r.id} className="border-t border-slate-200 dark:border-slate-800">
+            <td className="py-2">{r.name}</td>
+            <td className="py-2 font-medium">{format.number(r.total)}</td>
+            <td className="py-2">{format.number(r.active)}</td>
+            <td className="py-2">{format.number(r.hired)}</td>
+            <td className="py-2">{format.number(r.rejected)}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }

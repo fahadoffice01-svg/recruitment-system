@@ -4,7 +4,7 @@ import { companyOptions } from "@/lib/companies";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { JOB_APPROVERS } from "@/lib/roles";
-import { DepartmentForm } from "./department-form";
+import { DepartmentForm, EditDepartmentForm } from "./department-form";
 
 export default async function DepartmentsPage() {
   const locale = await rootLocale();
@@ -19,21 +19,28 @@ export default async function DepartmentsPage() {
     }),
   ]);
 
+  const sectors = [...new Set(departments.flatMap((d) => d.sector ?? []))];
+
   return (
     <div className="mx-auto max-w-5xl space-y-6 px-6 py-12">
       <h1 className="text-3xl font-bold">{t("title")}</h1>
+      <datalist id="sectors">{sectors.map((s) => <option key={s} value={s} />)}</datalist>
       <DepartmentForm companies={companies} />
       {departments.length === 0 ? (
         <p className="text-slate-500">{t("empty")}</p>
       ) : (
         <ul className="divide-y divide-slate-200 rounded-xl border border-slate-200 dark:divide-slate-800 dark:border-slate-800">
           {departments.map((d) => (
-            <li key={d.id} className="flex items-center justify-between px-4 py-3">
-              <span>
+            <li key={d.id} data-department={d.id} className="px-4 py-3">
+              <details>
+              <summary className="cursor-pointer">
                 {locale === "ar" ? d.nameAr : d.nameEn}
                 {companies.length > 1 ? <span className="ms-2 text-sm text-slate-500">{locale === "ar" ? d.company.nameAr : d.company.nameEn}</span> : null}
-              </span>
-              <span className="text-sm text-slate-500">{t("jobsCount", { count: d._count.jobs })}</span>
+                {d.sector ? <span className="ms-2 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs dark:bg-slate-800"><bdi>{d.sector}</bdi></span> : null}
+                <span className="ms-2 text-sm text-slate-500">{t("jobsCount", { count: d._count.jobs })}</span>
+              </summary>
+              <EditDepartmentForm department={{ id: d.id, version: d.updatedAt.toISOString(), nameAr: d.nameAr, nameEn: d.nameEn, sector: d.sector }} />
+              </details>
             </li>
           ))}
         </ul>

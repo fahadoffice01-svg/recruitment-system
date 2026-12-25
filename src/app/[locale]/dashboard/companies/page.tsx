@@ -1,6 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
-import { ArchiveForm, CompanyForm } from "@/components/settings/company-forms";
+import { ArchiveForm, CompanyForm, LogoForm } from "@/components/settings/company-forms";
 import { Section } from "@/components/ui-extra";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
@@ -32,6 +32,7 @@ export default async function CompaniesPage() {
           </summary>
           <div className="mt-4 space-y-4">
             <CompanyForm key={c.updatedAt.toISOString()} company={{ id: c.id, version: c.updatedAt.toISOString(), nameAr: c.nameAr, nameEn: c.nameEn }} />
+            <LogoForm companyId={c.id} logo={c.logo} name={ar ? c.nameAr : c.nameEn} />
             <ArchiveForm companyId={c.id} archived={!!c.archivedAt} />
           </div>
         </details>

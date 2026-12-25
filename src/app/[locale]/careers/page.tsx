@@ -1,3 +1,4 @@
+import { CompanyLogo } from "@/components/company-logo";
 import { Suspense } from "react";
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
@@ -100,7 +101,8 @@ async function JobsList({ searchParams }: { searchParams: Promise<Record<string,
         <ul className="mt-4 space-y-3">
           {jobs.map((job) => (
             <li key={job.id}>
-              <Link href={`/careers/${job.slug}`} className="block rounded-xl border border-slate-200 p-5 hover:border-slate-400 dark:border-slate-800 dark:hover:border-slate-600">
+              <Link href={`/careers/${job.slug}`} className="flex flex-wrap items-start justify-between gap-4 rounded-xl border border-slate-200 p-5 hover:border-slate-400 dark:border-slate-800 dark:hover:border-slate-600">
+                <div className="min-w-60 flex-1">
                 <h2 className="text-lg font-semibold">{ar ? job.titleAr : job.titleEn}</h2>
                 <p className="mt-1 text-sm text-slate-600 dark:text-slate-400">
                   {[
@@ -122,6 +124,8 @@ async function JobsList({ searchParams }: { searchParams: Promise<Record<string,
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
+                </div>
+                {several && job.company.logo ? <CompanyLogo logo={job.company.logo} name={ar ? job.company.nameAr : job.company.nameEn} /> : null}
               </Link>
             </li>
           ))}

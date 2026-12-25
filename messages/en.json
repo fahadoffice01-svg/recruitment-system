@@ -484,7 +484,11 @@
     "added": "Department added.",
     "empty": "No departments yet.",
     "jobsCount": "{count, plural, one {# job} other {# jobs}}",
-    "company": "Company"
+    "company": "Company",
+    "save": "Save department",
+    "saved": "Department saved.",
+    "notSaved": "Not saved. Refresh the page and try again.",
+    "sector": "Sector (optional)"
   },
   "Companies": {
     "title": "Companies",
@@ -503,8 +507,15 @@
       "invalid": "Enter the name in Arabic and English.",
       "companyChanged": "The company has changed. Refresh the page and try again.",
       "openJobs": "First close the published and scheduled jobs of this company, and those awaiting approval.",
-      "lastCompany": "This is the last active company, so it cannot be archived."
-    }
+      "lastCompany": "This is the last active company, so it cannot be archived.",
+      "logoType": "Choose a PNG or JPEG image.",
+      "logoTooLarge": "The image is larger than 512 KB.",
+      "logoStorage": "The image could not be saved now. Try again shortly."
+    },
+    "logo": "Company logo",
+    "logoHint": "PNG or JPEG, up to {kb} KB. Applicants see it on job pages, emails and offers.",
+    "logoSave": "Upload logo",
+    "logoRemove": "Remove logo"
   },
   "Careers": {
     "title": "Open positions",
@@ -1124,7 +1135,13 @@
     "sourceHint": "Add ?source=linkedin, for example, to a job link when you share it to track where applicants come from.",
     "empty": "No data in this period.",
     "company": "Company",
-    "allCompanies": "All companies"
+    "allCompanies": "All companies",
+    "byDepartment": "Applicants by department",
+    "department": "Department",
+    "bySector": "Applicants by sector",
+    "sector": "Sector",
+    "noSector": "No sector",
+    "noDepartment": "No department"
   },
   "Automation": {
     "title": "Automation",

@@ -310,7 +310,7 @@ export function renderEmail(
   template: TemplateText,
   vars: Record<string, string>,
   locale: "ar" | "en",
-  opts: { company: string; linkLabel: string },
+  opts: { company: string; linkLabel: string; logo?: { cid: string; width: number; height: number } | null },
 ) {
   // الموضوع سطر واحد دائمًا، حتى لا يُحقن أي ترويسة بريد
   const subject = fill(template.subject, vars, (s) => s).replace(/[\r\n]+/g, " ").slice(0, 200);
@@ -324,6 +324,9 @@ export function renderEmail(
   const button = vars.link
     ? `<p style="margin:24px 0"><a href="${escapeHtml(vars.link)}" style="background:#0f172a;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none">${escapeHtml(opts.linkLabel)}</a></p>`
     : "";
-  const html = `<!doctype html><html lang="${locale}" dir="${dir}"><body style="margin:0;background:#f8fafc;font-family:Tahoma,Arial,sans-serif;color:#0f172a"><div style="max-width:560px;margin:0 auto;padding:32px 24px;text-align:${dir === "rtl" ? "right" : "left"}"><h1 style="font-size:18px;margin:0 0 24px">${escapeHtml(opts.company)}</h1>${paragraphs}${button}</div></body></html>`;
+  const brand = opts.logo
+    ? `<img src="cid:${opts.logo.cid}" alt="${escapeHtml(opts.company)}" width="${opts.logo.width}" height="${opts.logo.height}" style="border:0">`
+    : escapeHtml(opts.company);
+  const html = `<!doctype html><html lang="${locale}" dir="${dir}"><body style="margin:0;background:#f8fafc;font-family:Tahoma,Arial,sans-serif;color:#0f172a"><div style="max-width:560px;margin:0 auto;padding:32px 24px;text-align:${dir === "rtl" ? "right" : "left"}"><h1 style="font-size:18px;margin:0 0 24px">${brand}</h1>${paragraphs}${button}</div></body></html>`;
   return { subject, text, html };
 }

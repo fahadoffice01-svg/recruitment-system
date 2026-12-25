@@ -4,6 +4,9 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
+import { CompanyLogo } from "@/components/company-logo";
+import { logoUrl } from "@/lib/logo-type";
+import { appUrl } from "@/lib/notify";
 import { getOpenJob, listCompanies } from "@/lib/jobs";
 import { Link } from "@/i18n/navigation";
 import { buttonClass } from "@/components/ui";
@@ -56,7 +59,7 @@ export default async function CareerDetailPage({ params }: PageProps<"/[locale]/
     datePosted: job.publishedAt?.toISOString(),
     validThrough: job.closesAt?.toISOString(),
     employmentType: SCHEMA_EMPLOYMENT[job.employmentType],
-    hiringOrganization: { "@type": "Organization", name: ar ? job.company.nameAr : job.company.nameEn },
+    hiringOrganization: { "@type": "Organization", name: ar ? job.company.nameAr : job.company.nameEn, ...(job.company.logo ? { logo: appUrl() + logoUrl(job.company.logo) } : {}) },
     jobLocation: { "@type": "Place", address: { "@type": "PostalAddress", addressLocality: job.location } },
     ...(job.workplaceType === "REMOTE" ? { jobLocationType: "TELECOMMUTE" } : {}),
     ...(salaryShown
@@ -78,6 +81,8 @@ export default async function CareerDetailPage({ params }: PageProps<"/[locale]/
         dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd).replace(/</g, "\\u003c") }}
       />
       <Link href="/careers" className="text-sm text-slate-500 hover:underline">{t("back")}</Link>
+      {/* الشركة الوحيدة شعارها في أعلى الصفحة */}
+      {job.company.logo && companies.length > 1 ? <div className="mt-6"><CompanyLogo logo={job.company.logo} name={ar ? job.company.nameAr : job.company.nameEn} className="h-14" /></div> : null}
       <h1 className="mt-4 text-3xl font-bold">{title}</h1>
       <p className="mt-2 text-slate-600 dark:text-slate-400">
         {[
