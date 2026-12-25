@@ -61,6 +61,10 @@ export async function saveJobAction(
     hiringManagerId: formData.get("hiringManagerId"),
     publishAt: formData.get("publishAt"),
     stageTemplateId: formData.get("stageTemplateId"),
+    interviewType: formData.get("interviewType"),
+    interviewMinutes: formData.get("interviewMinutes"),
+    interviewLocation: formData.get("interviewLocation"),
+    interviewUrl: formData.get("interviewUrl"),
     questions: parseList(formData.get("questions")),
     criteria: parseList(formData.get("criteria")),
   });
@@ -110,6 +114,8 @@ export async function saveJobAction(
     salaryMin: fields.salaryMin ?? null,
     salaryMax: fields.salaryMax ?? null,
     openings: fields.openings ?? null,
+    interviewLocation: fields.interviewLocation ?? null,
+    interviewUrl: fields.interviewUrl ?? null,
     publishAt,
     closesAt: closesAtDate,
   };
@@ -122,13 +128,14 @@ export async function saveJobAction(
       where: { id: jobId },
       select: {
         id: true,
-        criteria: { orderBy: { order: "asc" }, select: { nameAr: true, nameEn: true } },
+        criteria: { orderBy: { order: "asc" }, select: { nameAr: true, nameEn: true, weight: true } },
       },
     });
     if (!existing) return { error: "notFound" };
     // تُستبدل المعايير عند تغيّرها فقط، حتى لا يفشل تقييم مفتوح بسبب تعديل آخر في الوظيفة.
     // التقييمات السابقة تحتفظ بأسماء معاييرها ودرجاتها
-    const criteriaChanged = JSON.stringify(existing.criteria.map((c) => [c.nameAr, c.nameEn])) !== JSON.stringify(criteria.map((c) => [c.nameAr, c.nameEn]));
+    const listed = (rows: typeof criteria) => rows.map((c) => [c.nameEn, c.nameAr, c.weight] as const);
+    const criteriaChanged = JSON.stringify(listed(existing.criteria)) !== JSON.stringify(listed(criteria));
 
     let backToApproval = false;
     let requestId: string | null = null;
@@ -218,6 +225,7 @@ export async function saveJobAction(
     id = jobId;
     await logActivity({ actorId: user.id, action: "job.updated", entityType: "Job", entityId: id });
     if (weightsChanged) await logActivity({ actorId: user.id, action: "job.weights_changed", entityType: "Job", entityId: id, metadata: { from: oldWeights, to: questions.map((q) => q.weight) } });
+    if (criteriaChanged) await logActivity({ actorId: user.id, action: "job.criteria_changed", entityType: "Job", entityId: id, metadata: { from: listed(existing.criteria), to: listed(criteria) } });
     if (managerChanged) {
       // المدير الجديد يرث المرشحين الذين ينتظرون رأي سابقه
       const waiting = await db.managerReview.count({ where: { status: "PENDING", application: { jobId, status: "ACTIVE" } } });

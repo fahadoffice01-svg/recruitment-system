@@ -20,15 +20,15 @@ export type QuestionDraft = {
   weight: number;
 };
 
-export type CriterionDraft = { nameAr: string; nameEn: string };
+export type CriterionDraft = { nameAr: string; nameEn: string; weight: number };
 
 /** معايير جاهزة تناسب معظم الوظائف التقنية، ويمكن تعديلها أو حذفها */
 const SUGGESTED_CRITERIA: CriterionDraft[] = [
-  { nameAr: "المعرفة التقنية", nameEn: "Technical knowledge" },
-  { nameAr: "حل المشكلات", nameEn: "Problem solving" },
-  { nameAr: "التواصل", nameEn: "Communication" },
-  { nameAr: "العمل ضمن فريق", nameEn: "Teamwork" },
-  { nameAr: "الخبرة المناسبة للوظيفة", nameEn: "Relevant experience" },
+  { nameAr: "المعرفة التقنية", nameEn: "Technical knowledge", weight: 1 },
+  { nameAr: "حل المشكلات", nameEn: "Problem solving", weight: 1 },
+  { nameAr: "التواصل", nameEn: "Communication", weight: 1 },
+  { nameAr: "العمل ضمن فريق", nameEn: "Teamwork", weight: 1 },
+  { nameAr: "الخبرة المناسبة للوظيفة", nameEn: "Relevant experience", weight: 1 },
 ];
 const MAX_CRITERIA = 10;
 
@@ -52,6 +52,10 @@ export type JobFormValues = {
   openings: string;
   hiringManagerId: string;
   publishAt: string;
+  interviewType: string;
+  interviewMinutes: number;
+  interviewLocation: string;
+  interviewUrl: string;
   questions: QuestionDraft[];
   criteria: CriterionDraft[];
 };
@@ -75,12 +79,17 @@ export const EMPTY_JOB: JobFormValues = {
   openings: "1",
   hiringManagerId: "",
   publishAt: "",
+  interviewType: "PHONE",
+  interviewMinutes: 60,
+  interviewLocation: "",
+  interviewUrl: "",
   questions: [],
   criteria: [],
 };
 
 const EMPLOYMENT = ["FULL_TIME", "PART_TIME", "CONTRACT", "INTERNSHIP"] as const;
 const WORKPLACE = ["ONSITE", "HYBRID", "REMOTE"] as const;
+const INTERVIEW_TYPES = ["PHONE", "TECHNICAL", "ONSITE", "FINAL"] as const;
 const QUESTION_TYPES: QuestionType[] = ["YES_NO", "NUMBER", "SHORT_TEXT", "SINGLE_CHOICE"];
 
 export function JobForm({
@@ -338,6 +347,17 @@ export function JobForm({
                     />
                   </label>
                 ))}
+                <label className="block space-y-1.5">
+                  <span className="text-sm font-medium">{t("criterionWeight")}</span>
+                  <select
+                    data-criterion-weight
+                    className={inputClass}
+                    value={c.weight}
+                    onChange={(e) => setCriteria((cs) => cs.map((x, j) => (j === i ? { ...x, weight: Number(e.target.value) } : x)))}
+                  >
+                    {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
+                  </select>
+                </label>
                 <button type="button" className={secondaryButtonClass} onClick={() => setCriteria((cs) => cs.filter((_, j) => j !== i))}>
                   {t("removeCriterion")}
                 </button>
@@ -347,7 +367,7 @@ export function JobForm({
         ) : null}
         <div className="flex flex-wrap gap-3">
           {criteria.length < MAX_CRITERIA ? (
-            <button type="button" className={secondaryButtonClass} onClick={() => setCriteria((cs) => [...cs, { nameAr: "", nameEn: "" }])}>
+            <button type="button" className={secondaryButtonClass} onClick={() => setCriteria((cs) => [...cs, { nameAr: "", nameEn: "", weight: 1 }])}>
               {t("addCriterion")}
             </button>
           ) : null}
@@ -356,6 +376,20 @@ export function JobForm({
               {t("suggestCriteria")}
             </button>
           ) : null}
+        </div>
+      </Section>
+
+      <Section title={t("sectionInterview")}>
+        <p className="text-sm text-slate-600 dark:text-slate-400">{t("interviewHint")}</p>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Select label={t("interviewType")} name="interviewType" defaultValue={initial.interviewType}>
+            {INTERVIEW_TYPES.map((v) => (
+              <option key={v} value={v}>{tEnums(`InterviewType.${v}`)}</option>
+            ))}
+          </Select>
+          <Field label={t("interviewMinutes")} name="interviewMinutes" type="number" min={15} max={480} required defaultValue={initial.interviewMinutes} />
+          <Field label={t("interviewLocation")} name="interviewLocation" maxLength={200} defaultValue={initial.interviewLocation} />
+          <Field label={t("interviewUrl")} name="interviewUrl" type="url" maxLength={500} placeholder="https://" dir="ltr" defaultValue={initial.interviewUrl} />
         </div>
       </Section>
 

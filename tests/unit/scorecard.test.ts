@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { criterionAverage, isFeedbackLocked, summarizeScores, visibleFeedbacks } from "@/lib/scorecard";
+import { isFeedbackLocked, overallScore, summarizeScores, visibleFeedbacks, weightedAverage } from "@/lib/scorecard";
 
 const panel = (submitted: string[], status = "SCHEDULED") => ({
   status,
   interviewers: [{ userId: "a" }, { userId: "b" }],
   feedbacks: submitted.map((interviewerId) => ({ interviewerId })),
 });
-const score = (name: string, value: number | null) => ({ nameAr: name, nameEn: name, score: value });
+const score = (name: string, value: number | null, weight = 1) => ({ nameAr: name, nameEn: name, score: value, weight });
 
 describe("visibleFeedbacks", () => {
   it("hides colleagues' feedback from a panelist who has not submitted", () => {
@@ -33,8 +33,13 @@ describe("isFeedbackLocked", () => {
 
 describe("scores", () => {
   it("leaves 'not assessed' out of the average", () => {
-    expect(criterionAverage([{ score: 5 }, { score: null }, { score: 2 }])).toBe(3.5);
-    expect(criterionAverage([{ score: null }])).toBeNull();
+    expect(weightedAverage([{ score: 5, weight: 1 }, { score: null, weight: 5 }, { score: 2, weight: 1 }])).toBe(3.5);
+    expect(weightedAverage([{ score: null, weight: 1 }])).toBeNull();
+  });
+  it("gives heavier criteria more say and every interviewer the same say", () => {
+    expect(weightedAverage([score("Technical", 5, 3), score("Teamwork", 1)])).toBe(4);
+    expect(overallScore([{ scores: [score("Technical", 5, 3), score("Teamwork", 1)] }, { scores: [score("Technical", 2, 3), score("Teamwork", null)] }, { scores: [] }])).toBe(3);
+    expect(overallScore([{ scores: [] }])).toBeNull();
   });
   it("summarizes each criterion across interviewers", () => {
     const summary = summarizeScores([
@@ -43,8 +48,8 @@ describe("scores", () => {
       { scores: [] },
     ]);
     expect(summary).toEqual([
-      { nameAr: "Technical", nameEn: "Technical", average: 3.5, count: 2, min: 2, max: 5 },
-      { nameAr: "Teamwork", nameEn: "Teamwork", average: null, count: 0, min: null, max: null },
+      { nameAr: "Technical", nameEn: "Technical", weight: 1, average: 3.5, count: 2, min: 2, max: 5 },
+      { nameAr: "Teamwork", nameEn: "Teamwork", weight: 1, average: null, count: 0, min: null, max: null },
     ]);
   });
 });

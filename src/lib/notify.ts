@@ -439,3 +439,27 @@ export async function notifyReviewDecided(reviewId: string) {
     })),
   );
 }
+
+/** تأخر التقييم: تذكير لكل مقيّم لم يرسله، أو تنبيه لفريق التوظيف بأسمائهم */
+export async function notifyFeedbackLate(interviewId: string, alert: boolean) {
+  const iv = await loadInterview(interviewId);
+  if (!iv) return;
+  const sent = new Set((await db.interviewFeedback.findMany({ where: { interviewId }, select: { interviewerId: true } })).map((f) => f.interviewerId));
+  const late = iv.interviewers.map((x) => x.user).filter((u) => !sent.has(u.id));
+  if (!late.length) return;
+  const link = (l: Loc) => `${appUrl()}/${l}/dashboard/applications/${iv.application.id}`;
+  if (!alert) {
+    await enqueueEmails(jobsFor("feedback.reminder", late.filter((u) => u.isActive), (l) => ({ job: title(iv.application.job, l), when: formatWhen(iv.scheduledAt, l), link: link(l) })));
+    return;
+  }
+  const c = iv.application.profile.user;
+  await enqueueEmails(
+    jobsFor("feedback.overdue", await hiringTeam(iv.application.jobId), (l) => ({
+      candidate: c.name ?? c.email,
+      job: title(iv.application.job, l),
+      when: formatWhen(iv.scheduledAt, l),
+      names: late.map((u) => u.name ?? u.email).join(l === "ar" ? "، " : ", "),
+      link: link(l),
+    })),
+  );
+}

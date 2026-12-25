@@ -2,12 +2,35 @@ import "server-only";
 import { db } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { AUTOMATION_RULES, RULE_KEYS, isRuleKey, ruleConfig, type RuleConfig, type RuleKey } from "@/lib/automation-rules";
-import { notifyApprovalStep, notifyJobClosed, notifyLowApplications, notifyReviewsOverdue } from "@/lib/notify";
+import { createInviteIn, inviteWindow } from "@/lib/interviews";
+import { notifyApprovalStep, notifyFeedbackLate, notifyInvite, notifyJobClosed, notifyLowApplications, notifyReviewsOverdue } from "@/lib/notify";
 import { inTransaction } from "@/lib/transaction";
 import type { Prisma } from "@/generated/prisma/client";
 
 /** وظيفة ينطبق عليها شرط القاعدة الآن. version يكشف أي تعديل على الوظيفة بين الفحص والتنفيذ */
-type Match = { jobId: string; dedupeKey: string; version?: Date; step?: { id: string; requestId: string; escalate: boolean; escalateTo: string | null } };
+type Match = {
+  jobId: string;
+  dedupeKey: string;
+  version?: Date;
+  applicationId?: string;
+  interview?: { id: string; alert: boolean };
+  step?: { id: string; requestId: string; escalate: boolean; escalateTo: string | null };
+};
+
+const FEEDBACK_LOOKBACK_MS = 30 * 86_400_000;
+
+/** مرشح قبله المدير المباشر ولم يُتخذ بعده إجراء، ووظيفته حُدد لها مكان المقابلة */
+const inviteReadyWhere = {
+  status: "ACTIVE",
+  offer: null,
+  managerReviews: { some: { status: "ACCEPTED", isLatest: true, handledAt: null } },
+  invites: { none: { status: "OPEN" } },
+  interviews: { none: { status: { in: ["SCHEDULED", "CONFIRMED", "RESCHEDULE_REQUESTED"] } } },
+  job: { hiringManager: { isActive: true }, OR: [{ interviewLocation: { not: null } }, { interviewUrl: { not: null } }] },
+} satisfies Prisma.ApplicationWhereInput;
+
+const openingsSelect = { openings: true, _count: { select: { applications: { where: { status: "HIRED" } } } } } satisfies Prisma.JobSelect;
+const isFilled = (job: { openings: number | null; _count: { applications: number } }) => job.openings !== null && job._count.applications >= job.openings;
 
 /** ما ينطبق عليه شرط القاعدة، لكل الوظائف أو لوظيفة واحدة */
 export async function findMatches(key: RuleKey, params: RuleConfig["params"], now = new Date(), jobId?: string): Promise<Match[]> {
@@ -21,10 +44,10 @@ export async function findMatches(key: RuleKey, params: RuleConfig["params"], no
   if (key === "job_filled") {
     const jobs = await db.job.findMany({
       where: { ...base, openings: { not: null } },
-      select: { id: true, updatedAt: true, openings: true, _count: { select: { applications: { where: { status: "HIRED" } } } } },
+      select: { id: true, updatedAt: true, ...openingsSelect },
     });
     // إعادة نشر وظيفة مكتملة لا تُغلقها من جديد إلا بعد تعيين آخر
-    return jobs.filter((j) => j._count.applications >= j.openings!).map((j) => match(j.id, j.updatedAt, `${j.openings}/${j._count.applications}`));
+    return jobs.filter(isFilled).map((j) => match(j.id, j.updatedAt, `${j.openings}/${j._count.applications}`));
   }
   if (key === "review_overdue") {
     const jobs = await db.job.findMany({
@@ -45,6 +68,37 @@ export async function findMatches(key: RuleKey, params: RuleConfig["params"], no
       const last = j.automations.find((r) => r.dedupeKey.includes(`:${j.hiringManagerId}:`));
       if (last && last.finishedAt! > new Date(now.getTime() - 86_400_000)) return [];
       return match(j.id, j.updatedAt, `${j.hiringManagerId}:${last?.id ?? "first"}`);
+    });
+  }
+  if (key === "invite_accepted") {
+    const apps = await db.application.findMany({ where: { AND: [inviteReadyWhere, jobId ? { jobId } : {}] }, select: { id: true, jobId: true, job: { select: openingsSelect }, managerReviews: { where: { isLatest: true }, select: { id: true } } } });
+    return apps.filter((a) => !isFilled(a.job)).map((a) => ({ jobId: a.jobId, applicationId: a.id, dedupeKey: `${key}:${a.id}:${a.managerReviews[0].id}` }));
+  }
+  if (key === "feedback_overdue") {
+    const interviews = await db.interview.findMany({
+      where: {
+        // طلب تغيير الموعد المعلّق يعني أن المقابلة لم تتم غالبًا
+        status: { in: ["SCHEDULED", "CONFIRMED", "COMPLETED"] },
+        application: { status: "ACTIVE", ...(jobId ? { jobId } : {}) },
+        // الأقدم من ذلك لا يُلاحق، فتفعيل القاعدة لا يرسل بريدًا عن مقابلات قديمة
+        scheduledAt: { lt: now, gte: new Date(now.getTime() - FEEDBACK_LOOKBACK_MS) },
+      },
+      select: { id: true, scheduledAt: true, durationMinutes: true, applicationId: true, application: { select: { jobId: true } }, interviewers: { select: { userId: true } }, feedbacks: { select: { interviewerId: true } } },
+    });
+    const runKey = (i: { id: string; scheduledAt: Date }, step: string) => `${key}:${i.id}:${i.scheduledAt.toISOString()}:${step}`;
+    const reminded = new Map(
+      (await db.automationRun.findMany({ where: { ruleKey: key, status: "DONE", dedupeKey: { in: interviews.map((i) => runKey(i, "remind")) } }, select: { dedupeKey: true, finishedAt: true } })).map((r) => [r.dedupeKey, r.finishedAt!]),
+    );
+    // المقيّم يأخذ فرصته بعد التذكير، ولو كان التأخر سابقًا لتفعيل القاعدة
+    const graceMs = Math.max(params.alertHours - params.remindHours, 1) * 3_600_000;
+    return interviews.flatMap((i) => {
+      if (i.interviewers.every((x) => i.feedbacks.some((f) => f.interviewerId === x.userId))) return [];
+      const late = now.getTime() - i.scheduledAt.getTime() - i.durationMinutes * 60_000;
+      const remindedAt = reminded.get(runKey(i, "remind"));
+      if (!remindedAt && late < params.remindHours * 3_600_000) return [];
+      const alert = !!remindedAt;
+      if (alert && (late < params.alertHours * 3_600_000 || now.getTime() - remindedAt.getTime() < graceMs)) return [];
+      return { jobId: i.application.jobId, applicationId: i.applicationId, dedupeKey: runKey(i, alert ? "alert" : "remind"), interview: { id: i.id, alert } };
     });
   }
   if (key === "approval_overdue") {
@@ -144,6 +198,7 @@ export async function runAutomations(now = new Date()): Promise<{ paused: boolea
       data: matches.map((m) => ({
         ruleKey: key,
         jobId: m.jobId,
+        applicationId: m.applicationId,
         dedupeKey: m.dedupeKey,
         status,
         runAt: mode === "DELAYED" ? new Date(now.getTime() + params.delayHours * 3_600_000) : now,
@@ -153,7 +208,14 @@ export async function runAutomations(now = new Date()): Promise<{ paused: boolea
   }
 
   const due = await db.automationRun.findMany({ where: { status: "SCHEDULED", runAt: { lte: now } }, select: { id: true }, orderBy: { runAt: "asc" } });
-  for (const { id } of due) if (await executeRun(id, null, now)) done += 1;
+  for (const { id } of due) {
+    // خطأ في إجراء لا يوقف بقية الدورة، ويُعاد في الدورة التالية
+    try {
+      if (await executeRun(id, null, now)) done += 1;
+    } catch (error) {
+      console.error("[automation] run failed", id, error);
+    }
+  }
   return { paused: false, done };
 }
 
@@ -169,8 +231,11 @@ export async function executeRun(id: string, actorId: string | null, now = new D
   if (!match) return false;
 
   const { action } = AUTOMATION_RULES[key];
-  const step = match.step;
+  const { step, applicationId, interview } = match;
+  let inviteId = "";
   const ok = await inTransaction(async (tx) => {
+    // الطلب قبل الإجراء، كترتيب حذف المتقدم وإجراءات الفريق
+    if (applicationId) await tx.$queryRaw`SELECT "id" FROM "Application" WHERE "id" = ${applicationId} FOR UPDATE`;
     const claimed = await tx.automationRun.updateMany({
       where: { id, status: actorId ? { in: ["SUGGESTED", "SCHEDULED"] } : "SCHEDULED" },
       data: { status: "DONE", finishedAt: now, decidedById: actorId },
@@ -184,6 +249,11 @@ export async function executeRun(id: string, actorId: string | null, now = new D
       });
       return escalated.count === 1;
     }
+    if (action === "send_invite") {
+      const created = await sendInvite(tx, applicationId!, actorId, config.params, now);
+      inviteId = created ?? "";
+      return !!created;
+    }
     if (action !== "close_job") return true;
     // شرط النسخة يحمي تعديلًا وصل بعد الفحص، مثل تمديد موعد الإغلاق
     const closed = await tx.job.updateMany({ where: { id: run.jobId, status: "PUBLISHED", updatedAt: match.version }, data: { status: "CLOSED" } });
@@ -191,11 +261,38 @@ export async function executeRun(id: string, actorId: string | null, now = new D
   });
   if (!ok) return false;
 
-  const logged = { close_job: "job.auto_closed", alert_low_applications: "job.low_applications", chase_reviews: "review.reminded", chase_approval: step?.escalate ? "approval.escalated" : "approval.reminded" }[action];
+  if (action === "send_invite") {
+    await logActivity({ actorId, action: "interview.invited", entityType: "Application", entityId: applicationId!, metadata: { rule: key, runId: id } });
+    await notifyInvite(inviteId, "interview.invite");
+    return true;
+  }
+  if (interview) {
+    await logActivity({ actorId, action: interview.alert ? "interview.feedback_alerted" : "interview.feedback_reminded", entityType: "Interview", entityId: interview.id, metadata: { rule: key, runId: id } });
+    await notifyFeedbackLate(interview.id, interview.alert);
+    return true;
+  }
+
+  const logged = { close_job: "job.auto_closed", alert_low_applications: "job.low_applications", chase_reviews: "review.reminded", chase_approval: step?.escalate ? "approval.escalated" : "approval.reminded" }[action as Exclude<typeof action, "send_invite" | "chase_feedback">];
   await logActivity({ actorId, action: logged, entityType: "Job", entityId: run.jobId, metadata: { rule: key, runId: id } });
   if (action === "close_job") await notifyJobClosed(run.jobId, key === "job_filled" ? "filled" : "expired", actorId);
   else if (action === "alert_low_applications") await notifyLowApplications(run.jobId);
   else if (action === "chase_reviews") await notifyReviewsOverdue(run.jobId);
   else if (step) await notifyApprovalStep(step.requestId, step.escalate ? "escalated" : "reminder");
   return true;
+}
+
+/** دعوة بتفاصيل المقابلة المحفوظة في الوظيفة، والمقيّم هو المدير المباشر. فارغ إن تغيّر حال المرشح أو لم يوجد موعد متاح */
+async function sendInvite(tx: Prisma.TransactionClient, applicationId: string, actorId: string | null, params: RuleConfig["params"], now: Date): Promise<string | null> {
+  const app = await tx.application.findFirst({ where: { AND: [{ id: applicationId }, inviteReadyWhere] }, select: { job: { include: { _count: openingsSelect._count } } } });
+  if (!app || isFilled(app.job)) return null;
+  const { job } = app;
+  const result = await createInviteIn(tx, actorId, applicationId, {
+    type: job.interviewType,
+    durationMinutes: job.interviewMinutes,
+    location: job.interviewLocation ?? undefined,
+    meetingUrl: job.interviewUrl ?? undefined,
+    interviewerIds: [job.hiringManagerId!],
+    ...inviteWindow(params.rangeDays, params.deadlineDays, now),
+  });
+  return "inviteId" in result ? result.inviteId : null;
 }

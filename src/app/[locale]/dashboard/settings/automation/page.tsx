@@ -25,7 +25,7 @@ export default async function AutomationPage() {
     db.automationRun.findMany({
       orderBy: { createdAt: "desc" },
       take: 30,
-      include: { job: { select: { titleAr: true, titleEn: true } }, decidedBy: { select: { name: true, email: true } } },
+      include: { application: { select: { profile: { select: { user: { select: { name: true, email: true } } } } } }, job: { select: { titleAr: true, titleEn: true } }, decidedBy: { select: { name: true, email: true } } },
     }),
   ]);
   const matching = await Promise.all(RULE_KEYS.map(async (key) => (await findMatches(key, rules[key].params)).length));
@@ -73,6 +73,12 @@ export default async function AutomationPage() {
               <li key={run.id} data-run={run.ruleKey} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
                 <span>
                   <Link href={`/dashboard/jobs/${run.jobId}`} className="font-medium hover:underline">{locale === "ar" ? run.job.titleAr : run.job.titleEn}</Link>
+                  {run.application ? (
+                    <>
+                      {" · "}
+                      <Link href={`/dashboard/applications/${run.applicationId}`} className="hover:underline">{run.application.profile.user.name ?? run.application.profile.user.email}</Link>
+                    </>
+                  ) : null}
                   {" · "}
                   {t(`rules.${run.ruleKey}.title`)}
                 </span>

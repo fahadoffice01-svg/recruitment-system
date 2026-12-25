@@ -6,11 +6,12 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { logActivity } from "@/lib/activity";
-import { REJECTION_REASONS, endOfZonedDay, utcToZonedLocal, zonedLocalToUtc } from "@/lib/pipeline";
-import { OPEN_INTERVIEW, closeInvites, createInvite, enterInterviewStage, findConflicts, lockCandidate, lockInterviewers } from "@/lib/interviews";
+import { REJECTION_REASONS, zonedLocalToUtc } from "@/lib/pipeline";
+import { OPEN_INTERVIEW, closeInvites, createInvite, enterInterviewStage, findConflicts, inviteWindow, lockCandidate, lockInterviewers } from "@/lib/interviews";
 import { findPolicy, pendingApproval, sendOffer, startApproval } from "@/lib/approvals";
 import { notifyApprovalNeeded, notifyApprovalStep, notifyInterview, notifyInterviewChanged, notifyOfferSent } from "@/lib/notify";
 import { markReviewHandled } from "@/lib/manager-review";
+import { moveApplications } from "@/lib/move-applications";
 import { rejectApplication } from "@/lib/reject";
 import { isFeedbackLocked } from "@/lib/scorecard";
 import { inTransaction } from "@/lib/transaction";
@@ -56,36 +57,32 @@ export async function moveStageAction(formData: FormData): Promise<PipelineState
   if (!stage || stage.jobId !== app.jobId) return { error: "invalidStage" };
   if (stage.id === app.stageId) return { ok: true };
 
-  if (stage.kind === "HIRED") {
-    // التعيين يحدث عادةً بقبول المتقدم للعرض. اليدوي لعرض مُعتمد ومُرسل قُبل خارج النظام، ولمدير التوظيف فقط
-    if (!canApproveJobs(user.role)) return { error: "hireNeedsManager" };
-    const hired = await inTransaction(async (tx) => {
-      const active = await tx.application.updateMany({
-        where: { id: app.id, status: "ACTIVE" },
-        data: { stageId: stage.id, stageEnteredAt: new Date(), status: "HIRED" },
-      });
-      const claimed = await tx.offer.updateMany({
-        where: { applicationId: app.id, status: "SENT" },
-        data: { status: "ACCEPTED", respondedAt: new Date() },
-      });
-      return active.count === 1 && claimed.count === 1;
-    });
-    if (!hired) return { error: "hireNeedsOffer" };
-  } else {
-    const moved = await db.application.updateMany({
-      where: { id: app.id, status: "ACTIVE" },
-      data: { stageId: stage.id, stageEnteredAt: new Date() },
-    });
-    if (moved.count !== 1) return { error: "notActive" };
-    if (stage.kind === "OFFER") await closeInvites(db, app.id);
-    await markReviewHandled(app.id);
+  if (stage.kind !== "HIRED") {
+    if (!(await moveApplications(user.id, [app.id], stage)).length) return { error: "notActive" };
+    refresh(app.id);
+    return { ok: true };
   }
+
+  // التعيين يحدث عادةً بقبول المتقدم للعرض. اليدوي لعرض مُعتمد ومُرسل قُبل خارج النظام، ولمدير التوظيف فقط
+  if (!canApproveJobs(user.role)) return { error: "hireNeedsManager" };
+  const hired = await inTransaction(async (tx) => {
+    const active = await tx.application.updateMany({
+      where: { id: app.id, status: "ACTIVE" },
+      data: { stageId: stage.id, stageEnteredAt: new Date(), status: "HIRED" },
+    });
+    const claimed = await tx.offer.updateMany({
+      where: { applicationId: app.id, status: "SENT" },
+      data: { status: "ACCEPTED", respondedAt: new Date() },
+    });
+    return active.count === 1 && claimed.count === 1;
+  });
+  if (!hired) return { error: "hireNeedsOffer" };
   await logActivity({
     actorId: user.id,
-    action: stage.kind === "HIRED" ? "application.hired" : "application.stage_changed",
+    action: "application.hired",
     entityType: "Application",
     entityId: app.id,
-    metadata: { from: app.stageId, to: stage.id, ...(stage.kind === "HIRED" ? { offerAccepted: "outside_system" } : {}) },
+    metadata: { from: app.stageId, to: stage.id, offerAccepted: "outside_system" },
   });
   refresh(app.id);
   return { ok: true };
@@ -300,9 +297,8 @@ export async function inviteAction(_prev: PipelineState, formData: FormData): Pr
   const found = await db.user.count({ where: { id: { in: input.interviewerIds }, isActive: true, role: { in: [...STAFF_ROLES] } } });
   if (found !== input.interviewerIds.length) return { error: "interviewersRequired" };
 
-  const inDays = (n: number) => new Date(Date.now() + n * 86_400_000);
   const applicationId = str(formData, "applicationId");
-  const result = await createInvite(user.id, applicationId, { ...input, until: endOfZonedDay(utcToZonedLocal(inDays(rangeDays)).slice(0, 10))!, expiresAt: inDays(Math.min(deadlineDays, rangeDays)) });
+  const result = await createInvite(user.id, applicationId, { ...input, ...inviteWindow(rangeDays, deadlineDays) });
   if (result.error) return { error: result.error };
   refresh(applicationId);
   return { ok: true };
@@ -421,9 +417,9 @@ const feedbackSchema = z.object({
 
 const NOT_ASSESSED = "na";
 
-type ScoreInput = { id: string; nameAr: string; nameEn: string; order: number; score: number | null };
-/** صف درجة جديد بنسخة من اسم المعيار، دون معرّف معيار الوظيفة */
-const newScore = ({ nameAr, nameEn, order, score }: ScoreInput) => ({ nameAr, nameEn, order, score });
+type ScoreInput = { id: string; nameAr: string; nameEn: string; weight: number; order: number; score: number | null };
+/** صف درجة جديد بنسخة من اسم المعيار ووزنه، دون معرّف معيار الوظيفة */
+const newScore = ({ nameAr, nameEn, weight, order, score }: ScoreInput) => ({ nameAr, nameEn, weight, order, score });
 
 /**
  * تقييم المقابلة: للمقيّم المسند إليها فقط، وتقييم واحد لكل مقيّم.
@@ -467,7 +463,7 @@ export async function submitFeedbackAction(
     for (const [order, c] of criteria.entries()) {
       const value = str(formData, `score_${c.id}`);
       if (value !== NOT_ASSESSED && !/^[1-5]$/.test(value)) return { error: "scoresRequired" };
-      scores.push({ id: c.id, nameAr: c.nameAr, nameEn: c.nameEn, order, score: value === NOT_ASSESSED ? null : Number(value) });
+      scores.push({ id: c.id, nameAr: c.nameAr, nameEn: c.nameEn, weight: c.weight, order, score: value === NOT_ASSESSED ? null : Number(value) });
     }
 
     // الحقل الفارغ يمسح النص السابق
