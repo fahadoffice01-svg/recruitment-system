@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidAnswer } from "@/lib/screening";
 import { STAFF_ROLES } from "./roles";
 
 export const emailSchema = z.email().trim().toLowerCase().max(254);
@@ -46,12 +47,15 @@ const optionalText = (max: number) =>
 
 export const screeningQuestionSchema = z
   .object({
+    // معرّف السؤال المحفوظ، لنطابق به بعد قفل الأسئلة
+    id: z.string().max(50).optional(),
     textAr: z.string().trim().min(2).max(300),
     textEn: z.string().trim().min(2).max(300),
     type: z.enum(["YES_NO", "NUMBER", "SHORT_TEXT", "SINGLE_CHOICE"]),
     options: z.array(z.string().trim().min(1).max(100)).max(20).default([]),
     requiredAnswer: optionalText(100),
     isKnockout: z.boolean().default(false),
+    weight: z.number().int().min(0).max(10).default(0),
   })
   .refine((q) => q.type !== "SINGLE_CHOICE" || q.options.length >= 2, {
     message: "choiceNeedsOptions",
@@ -59,6 +63,11 @@ export const screeningQuestionSchema = z
   })
   .refine((q) => !q.isKnockout || !!q.requiredAnswer, {
     message: "knockoutNeedsAnswer",
+    path: ["requiredAnswer"],
+  })
+  // إجابة لا يستطيع أحد إعطاءها تجعل نقاط الجميع صفرًا
+  .refine((q) => q.weight === 0 || (!!q.requiredAnswer && isValidAnswer({ ...q, requiredAnswer: q.requiredAnswer }, q.type === "YES_NO" ? q.requiredAnswer.toLowerCase() : q.requiredAnswer)), {
+    message: "weightNeedsAnswer",
     path: ["requiredAnswer"],
   });
 

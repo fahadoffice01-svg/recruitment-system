@@ -37,12 +37,14 @@ export async function getJobForEdit(id: string) {
     publishAt: job.publishAt ? utcToZonedLocal(job.publishAt) : "",
     closesAt: job.closesAt ? utcToZonedLocal(job.closesAt).slice(0, 10) : "",
     questions: job.questions.map((q) => ({
+      id: q.id,
       textAr: q.textAr,
       textEn: q.textEn,
       type: q.type,
       options: q.options,
       requiredAnswer: q.requiredAnswer ?? undefined,
       isKnockout: q.isKnockout,
+      weight: q.weight,
     })),
     criteria: job.criteria.map((c) => ({ nameAr: c.nameAr, nameEn: c.nameEn })),
   };

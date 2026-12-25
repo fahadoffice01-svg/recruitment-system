@@ -1,4 +1,6 @@
 import { notFound, redirect as nextRedirect } from "next/navigation";
+import { findDuplicates } from "@/lib/duplicates";
+import { answerShare } from "@/lib/screening";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
 import {
@@ -51,7 +53,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
         stage: { select: { nameAr: true, nameEn: true } },
         resume: { select: { id: true, fileName: true } },
         profile: { include: { user: { select: { name: true, email: true } } } },
-        answers: { include: { question: { select: { textAr: true, textEn: true, isKnockout: true, order: true } } } },
+        answers: { include: { question: { select: { textAr: true, textEn: true, isKnockout: true, order: true, type: true, options: true, requiredAnswer: true, weight: true } } } },
         interviews: {
           orderBy: { scheduledAt: "asc" },
           include: {
@@ -72,7 +74,8 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
   ]);
   if (!app) notFound();
 
-  const [staff, activity] = full
+  const people = full ? ((await findDuplicates([app.profileId])).get(app.profileId) ?? []) : [];
+  const [staff, activity, related] = full
     ? await Promise.all([
         db.user.findMany({
           where: { isActive: true, role: { in: [...STAFF_ROLES] } },
@@ -90,8 +93,15 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
           take: 30,
           include: { actor: { select: { name: true, email: true } } },
         }),
+        db.application.findMany({
+          where: { id: { not: app.id }, profileId: { in: [app.profileId, ...people.map((d) => d.profileId)] } },
+          orderBy: { submittedAt: "desc" },
+          take: 20,
+          select: { id: true, status: true, submittedAt: true, profileId: true, job: { select: { titleAr: true, titleEn: true } } },
+        }),
       ])
-    : [[], []];
+    : [[], [], []];
+  const totalWeight = app.answers.reduce((sum, a) => sum + a.question.weight, 0);
 
   const ar = locale === "ar";
   const who = (u: { name: string | null; email: string }) => u.name ?? u.email;
@@ -190,14 +200,47 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
             ) : null}
           </Section>
 
+          {related.length ? (
+            <Section title={t("relatedApplications")}>
+              {people.length ? <p className="text-sm text-slate-600 dark:text-slate-400">{t("duplicateHint")}</p> : null}
+              <ul className="space-y-2 text-sm">
+                {related.map((r) => {
+                  const reasons = people.find((d) => d.profileId === r.profileId)?.reasons;
+                  return (
+                    <li key={r.id} data-related={r.id} className="flex flex-wrap items-baseline justify-between gap-2">
+                      <Link href={`/dashboard/applications/${r.id}`} className="font-medium hover:underline">{ar ? r.job.titleAr : r.job.titleEn}</Link>
+                      <span className="text-xs text-slate-500">
+                        {[reasons ? reasons.map((x) => t(`duplicateReason.${x}`)).join(t("listSeparator")) : t("sameAccount"), tEnums(`ApplicationStatus.${r.status}`), format.dateTime(r.submittedAt, { dateStyle: "medium" })].join(" · ")}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Section>
+          ) : null}
+
           {answers.length ? (
             <Section title={t("answers")}>
+              {full && app.score != null ? (
+                <p data-score className="text-sm">
+                  <span className="font-semibold">{t("matchScore", { score: app.score })}</span>
+                  <span className="block text-xs text-slate-500">{t("matchScoreHint")}</span>
+                </p>
+              ) : null}
               <ul className="space-y-2 text-sm">
                 {answers.map((a) => (
                   <li key={a.id} className="flex flex-wrap items-baseline justify-between gap-2">
                     <span>{ar ? a.question.textAr : a.question.textEn}</span>
                     <span className="flex items-center gap-2">
                       <span className="font-medium" dir="auto">{a.value === "yes" ? t("yes") : a.value === "no" ? t("no") : a.value}</span>
+                      {full && a.question.weight ? (
+                        <span className="text-xs text-slate-500">
+                          {t("scorePart", {
+                            points: format.number((100 * a.question.weight * answerShare(a.question, a.value)) / totalWeight, { maximumFractionDigits: 1 }),
+                            of: format.number((100 * a.question.weight) / totalWeight, { maximumFractionDigits: 1 }),
+                          })}
+                        </span>
+                      ) : null}
                       {a.passed === false ? (
                         <span className="rounded bg-red-50 px-1.5 text-xs text-red-700 dark:bg-red-950 dark:text-red-300">
                           {a.question.isKnockout ? t("knockoutFailed") : t("notMatching")}

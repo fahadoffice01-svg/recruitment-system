@@ -61,13 +61,17 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
     db.application.count({ where }),
     db.application.findMany({
       where,
-      orderBy: queue === "stuck" ? { stageEnteredAt: "asc" } : { submittedAt: "desc" },
+      orderBy: queue === "stuck"
+        ? { stageEnteredAt: "asc" }
+        : // النقاط تُقارن داخل الوظيفة نفسها فقط
+          [...(job ? [{ score: { sort: "desc", nulls: "last" } } as const] : []), { submittedAt: "desc" }],
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
       select: {
         id: true,
         status: true,
         rating: true,
+        score: true,
         submittedAt: true,
         stageEnteredAt: true,
         job: { select: { titleAr: true, titleEn: true } },
@@ -78,6 +82,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
     }),
   ]);
   const ar = locale === "ar";
+  const scored = !!job && rows.some((r) => r.score != null);
   const pages = Math.max(Math.ceil(total / PAGE_SIZE), 1);
   const pageHref = (n: number) => {
     const params = new URLSearchParams();
@@ -146,6 +151,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
                 <th className="px-4 py-3 text-start font-medium">{t("colCandidate")}</th>
                 <th className="px-4 py-3 text-start font-medium">{t("colJob")}</th>
                 <th className="px-4 py-3 text-start font-medium">{t("colStage")}</th>
+                {scored ? <th className="px-4 py-3 text-start font-medium">{t("score")}</th> : null}
                 <th className="px-4 py-3 text-start font-medium">{t("rating")}</th>
                 <th className="px-4 py-3 text-start font-medium">{t("colDate")}</th>
               </tr>
@@ -175,6 +181,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
                       </span>
                     ) : null}
                   </td>
+                  {scored ? <td className="px-4 py-3" data-score>{r.score ?? "-"}</td> : null}
                   <td className="px-4 py-3 text-amber-500">{r.rating ? "★".repeat(r.rating) : "-"}</td>
                   <td className="px-4 py-3">{format.dateTime(r.submittedAt, { dateStyle: "medium" })}</td>
                 </tr>

@@ -37,7 +37,7 @@ export async function createPublishedJob(admin: Page, id: string) {
   return { jobId, slug: await approveJob(admin) };
 }
 
-export async function createDraftJob(admin: Page, id: string, plan: { openings?: string; publishAt?: string } = {}) {
+export async function createDraftJob(admin: Page, id: string, plan: { openings?: string; publishAt?: string; weights?: [string, string] } = {}) {
   await admin.goto("/ar/dashboard/jobs/new");
   // بلا عدد شواغر حتى لا تُغلق الأتمتة الوظيفة بعد أول تعيين في الاختبارات الأخرى
   await admin.fill("input[name=openings]", plan.openings ?? "");
@@ -58,6 +58,7 @@ export async function createDraftJob(admin: Page, id: string, plan: { openings?:
   await f.nth(1).locator("input").nth(1).fill("Years of Kubernetes experience?");
   await f.nth(1).locator("select").selectOption("NUMBER");
   await f.nth(1).locator("input").nth(2).fill("2");
+  for (const [i, weight] of (plan.weights ?? []).entries()) await admin.locator("input[data-weight]").nth(i).fill(weight);
   await admin.click('button:has-text("حفظ")');
   await admin.waitForURL(/dashboard\/jobs\/(?!new)[a-z0-9]+$/);
   return admin.url().split("/").pop()!;

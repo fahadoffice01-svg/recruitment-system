@@ -6,7 +6,8 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { logActivity } from "@/lib/activity";
 import { REJECTION_REASONS } from "@/lib/pipeline";
-import { markReviewHandled, requestReviews } from "@/lib/manager-review";
+import { requestReviews } from "@/lib/manager-review";
+import { moveApplications } from "@/lib/move-applications";
 import { rejectApplication } from "@/lib/reject";
 import { JOB_EDITORS } from "@/lib/roles";
 import { routing } from "@/i18n/routing";
@@ -36,18 +37,7 @@ export async function bulkAction(_prev: BulkState, formData: FormData): Promise<
       const stage = await db.pipelineStage.findUnique({ where: { id: String(formData.get("stageId") ?? "") } });
       // التعيين قرار فردي لكل مرشح، فلا يتم جماعيًا
       if (!stage || stage.kind === "HIRED") return { error: "invalidStage" };
-      done = 0;
-      for (const id of ids) {
-        const app = await db.application.findUnique({ where: { id }, select: { stageId: true } });
-        const moved = await db.application.updateMany({
-          where: { id, jobId: stage.jobId, status: "ACTIVE", OR: [{ stageId: null }, { stageId: { not: stage.id } }] },
-          data: { stageId: stage.id, stageEnteredAt: new Date() },
-        });
-        if (moved.count !== 1) continue;
-        await markReviewHandled(id);
-        await logActivity({ actorId: user.id, action: "application.stage_changed", entityType: "Application", entityId: id, metadata: { from: app?.stageId ?? null, to: stage.id } });
-        done++;
-      }
+      done = (await moveApplications(user.id, ids, stage)).length;
       break;
     }
     case "review": {

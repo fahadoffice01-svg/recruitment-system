@@ -10,12 +10,14 @@ import { Section, Select, TextArea } from "@/components/ui-extra";
 type QuestionType = "YES_NO" | "NUMBER" | "SHORT_TEXT" | "SINGLE_CHOICE";
 
 export type QuestionDraft = {
+  id?: string;
   textAr: string;
   textEn: string;
   type: QuestionType;
   options: string[];
   requiredAnswer?: string;
   isKnockout: boolean;
+  weight: number;
 };
 
 export type CriterionDraft = { nameAr: string; nameEn: string };
@@ -119,6 +121,7 @@ export function JobForm({
         ? (optionsText[i] ?? "").split(/[,،]/).map((o) => o.trim()).filter(Boolean)
         : [],
     requiredAnswer: q.requiredAnswer?.trim() || undefined,
+    weight: q.requiredAnswer?.trim() ? q.weight : 0,
   }));
 
   const fieldLabel = (field?: string) => {
@@ -231,8 +234,10 @@ export function JobForm({
         <p className="text-sm text-slate-600 dark:text-slate-400">
           {hasApplications ? t("questionsLocked") : t("questionsHint")}
         </p>
+        {questions.length ? <p className="text-sm text-slate-600 dark:text-slate-400">{t("weightHint")}</p> : null}
         {questions.map((q, i) => (
-          <fieldset key={i} disabled={hasApplications} className="space-y-3 rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+          <div key={i} className="space-y-3 rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+          <fieldset disabled={hasApplications} className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block space-y-1.5">
                 <span className="text-sm font-medium">{t("questionAr")}</span>
@@ -283,13 +288,28 @@ export function JobForm({
               </button>
             </div>
           </fieldset>
+          <label className="flex flex-wrap items-center gap-2 text-sm">
+            <span className="font-medium">{t("weight")}</span>
+            <input
+              type="number"
+              data-weight
+              min={0}
+              max={10}
+              disabled={!q.requiredAnswer?.trim()}
+              className={`${inputClass} !w-20`}
+              value={q.requiredAnswer?.trim() ? q.weight : 0}
+              onChange={(e) => update(i, { weight: Math.min(Math.max(Math.trunc(Number(e.target.value)) || 0, 0), 10) })}
+            />
+            {q.requiredAnswer?.trim() ? null : <span className="text-xs text-slate-500">{t("weightNeedsRequired")}</span>}
+          </label>
+          </div>
         ))}
         {hasApplications ? null : (
           <button
             type="button"
             className={secondaryButtonClass}
             onClick={() => {
-              setQuestions((qs) => [...qs, { textAr: "", textEn: "", type: "YES_NO", options: [], isKnockout: false }]);
+              setQuestions((qs) => [...qs, { textAr: "", textEn: "", type: "YES_NO", options: [], isKnockout: false, weight: 0 }]);
               setOptionsText((o) => [...o, ""]);
             }}
           >

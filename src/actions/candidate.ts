@@ -10,7 +10,7 @@ import { logActivity } from "@/lib/activity";
 import { notifyApplicationSubmitted, notifyInterview, notifyOfferResponded, notifyRescheduleRequested } from "@/lib/notify";
 import { saveResume } from "@/lib/resume";
 import { cleanSource } from "@/lib/source";
-import { answerPasses, isValidAnswer } from "@/lib/screening";
+import { answerPasses, isValidAnswer, screeningScore } from "@/lib/screening";
 import { deleteObjects } from "@/lib/storage";
 import { inTransaction } from "@/lib/transaction";
 import { redirect } from "@/i18n/navigation";
@@ -163,13 +163,14 @@ export async function applyAction(
       where: { id: job.id },
       select: {
         status: true,
-        questions: { select: { id: true } },
+        questions: true,
         stages: { orderBy: { order: "asc" }, take: 1, select: { id: true } },
       },
     });
     const asked = new Set(job.questions.map((q) => q.id));
     const sameQuestions = current?.questions.length === asked.size && current.questions.every((q) => asked.has(q.id));
     if (!current || current.status !== "PUBLISHED" || !sameQuestions) return null;
+    const value = new Map(answers.map((a) => [a.questionId, a.value]));
     return tx.application.create({
       data: {
         jobId: job.id,
@@ -180,6 +181,8 @@ export async function applyAction(
         stageId: current.stages[0]?.id ?? null,
         status: knockedOut ? "REJECTED" : "ACTIVE",
         rejectionReason: knockedOut ? "knockout" : null,
+        // الأوزان من القراءة المقفلة، فقد تتغير أثناء رفع السيرة
+        score: screeningScore(current.questions.map((question) => ({ question, value: value.get(question.id)! }))),
         answers: { create: answers },
       },
       select: { id: true },

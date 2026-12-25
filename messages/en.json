@@ -321,7 +321,7 @@
     "cancel": "Cancel",
     "edit": "Edit",
     "questionsHint": "Questions shown to applicants. A knockout question rejects the application automatically if the answer doesn't match.",
-    "questionsLocked": "Screening questions are locked because this job has applications.",
+    "questionsLocked": "Screening questions are locked because the job has received applications. Only their weights can change.",
     "addQuestion": "Add question",
     "removeQuestion": "Remove",
     "questionAr": "Question (Arabic)",
@@ -358,7 +358,9 @@
       "stagesLocked": "An application has arrived, so the stages can't be changed. Choose to keep the current stages, then save.",
       "publishAfterClose": "The publish date is after the closing date.",
       "hiringManagerMissing": "The approval chain needs a hiring manager. Set one, then save.",
-      "approvedTermsLocked": "This change to salary, openings or department needs an approval chain. After publishing, only an administrator can make it."
+      "approvedTermsLocked": "This change to salary, openings or department needs an approval chain. After publishing, only an administrator can make it.",
+      "weightNeedsAnswer": "A weighted question needs a required answer valid for its type: yes or no, a number, or one of the options.",
+      "questionsChanged": "An application arrived or the questions changed since you opened this page, so nothing was saved. Reload and edit again."
     },
     "pipeline": "Candidate pipeline",
     "sectionCriteria": "Interview scorecard",
@@ -395,7 +397,11 @@
     "managedBy": "Hiring manager: {name}",
     "chainApplies": "The \"{policy}\" chain applies, so every approver decides before publishing.",
     "chainNeedsManager": "The \"{policy}\" chain applies and needs a hiring manager. Set one on the edit page, then submit.",
-    "withdraw": "Withdraw to edit"
+    "withdraw": "Withdraw to edit",
+    "weight": "Weight in the match score (0 to 10)",
+    "weightHint": "The score is out of 100 and only ranks applications; nobody is rejected because of it. Do not give weight to questions about nationality, gender, age or marital status. Weights can change after applications arrive, and everyone is scored again.",
+    "weightNeedsRequired": "Set the required answer first",
+    "weightBadge": "Weight: {weight}"
   },
   "Departments": {
     "title": "Departments",
@@ -753,7 +759,35 @@
     "reviewsTitle": "My candidates",
     "reviewsIntro": "Candidates the hiring team sent for your jobs. Your decision goes to the team, not to the candidate.",
     "reviewsEmpty": "No candidates await your review.",
-    "bulkReview": "Send to the hiring manager"
+    "bulkReview": "Send to the hiring manager",
+    "score": "Score",
+    "scoreOf": "{score}/100",
+    "matchScore": "Match score: {score}/100",
+    "matchScoreHint": "From weighted answers only. For ranking, not a decision.",
+    "scorePart": "{points} of {of} points",
+    "possibleDuplicate": "Possible duplicate",
+    "relatedApplications": "Other applications",
+    "duplicateHint": "Some may be the same person using another account. Nothing is merged automatically.",
+    "duplicateReason": {
+      "PHONE": "Same phone number",
+      "NAME_CITY": "Same name and city"
+    },
+    "sameAccount": "Same account",
+    "listSeparator": ", ",
+    "shortlist": "Shortlist",
+    "shortlistTop": "Top",
+    "shortlistMin": "Minimum score",
+    "shortlistPropose": "Propose list",
+    "shortlistConfirm": "Confirm shortlist",
+    "shortlistEffect": "On confirm, the selected candidates move to “{stage}” and {manager} gets one email to review them. Everyone else stays where they are.",
+    "shortlistEffectNoManager": "On confirm, the selected candidates move to “{stage}”. This job has no active hiring manager, so nobody is notified. Everyone else stays where they are.",
+    "shortlistEmpty": "No candidates in the first stage reach this score.",
+    "shortlistNoWeights": "This job's questions have no weights, so there are no scores to rank by.",
+    "shortlistSetWeights": "Set weights",
+    "shortlistNoStage": "There is no stage between new applications and the offer, so the shortlist has nowhere to go.",
+    "shortlistDone": "{moved} moved to the next stage and {sent} sent to the hiring manager.",
+    "shortlistSkipped": "{count} skipped because they changed.",
+    "shortlistTied": "{count} more candidates have the same score ({score}) but the list is limited to {max}. Adjust the weights to separate them, or review them on the candidates page."
   },
   "Settings": {
     "emailsTitle": "Email templates",

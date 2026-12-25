@@ -8,6 +8,7 @@ import { logActivity } from "@/lib/activity";
 import { approvedJobStatus, cancelApproval, findPolicy, jobFacts, pendingApproval, startApproval } from "@/lib/approvals";
 import { notifyApprovalNeeded, notifyApprovalStep, notifyReviewsRequested } from "@/lib/notify";
 import { endOfZonedDay, zonedLocalToUtc } from "@/lib/pipeline";
+import { rescoreApplications } from "@/lib/rescore";
 import { rejectApplication } from "@/lib/reject";
 import { DEPARTMENTS_TAG, JOBS_TAG, isHiringDone, makeSlug, remainingWhere } from "@/lib/jobs";
 import { inTransaction } from "@/lib/transaction";
@@ -66,7 +67,7 @@ export async function saveJobAction(
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     const field = issue?.path.map(String).join(".");
-    const known = ["salaryRange", "choiceNeedsOptions", "knockoutNeedsAnswer", "criterionDuplicate"];
+    const known = ["salaryRange", "choiceNeedsOptions", "knockoutNeedsAnswer", "criterionDuplicate", "weightNeedsAnswer"];
     return {
       error: known.includes(issue?.message ?? "") ? issue!.message : "invalidField",
       field,
@@ -112,7 +113,7 @@ export async function saveJobAction(
     publishAt,
     closesAt: closesAtDate,
   };
-  const questionRows = questions.map((q, order) => ({ ...q, order }));
+  const questionRows = questions.map((q, order) => ({ ...q, id: undefined, order }));
   const criterionRows = criteria.map((c, order) => ({ ...c, order }));
 
   let id: string;
@@ -132,6 +133,7 @@ export async function saveJobAction(
     let backToApproval = false;
     let requestId: string | null = null;
     let managerChanged = false;
+    let weightsChanged = false;
     let error = "stagesLocked";
     const saved = await inTransaction(async (tx) => {
       // قفل الوظيفة يؤخر أي طلب جديد حتى تنتهي المعاملة، فلا يصل طلب إلى مرحلة تُستبدل الآن
@@ -189,16 +191,31 @@ export async function saveJobAction(
             data: questionRows.map((q) => ({ ...q, jobId })),
           });
         }
+      } else {
+        // الأوزان وحدها تُعدّل بعد وصول الطلبات، وتُحسب نقاط الجميع من جديد بالأوزان نفسها
+        const asked = await tx.screeningQuestion.findMany({ where: { jobId }, orderBy: { order: "asc" } });
+        // نموذج فُتح قبل وصول أول طلب قد يحمل أسئلة أخرى، فلا نضع أوزانها على غيرها
+        const same = asked.length === questions.length && asked.every((q, i) => q.id === questions[i].id && QUESTION_TERMS.every((k) => String(q[k] ?? "") === String(questions[i][k] ?? "")));
+        if (!same) {
+          error = "questionsChanged";
+          return false;
+        }
+        const changed = asked.flatMap((q, i) => (q.weight !== questions[i].weight ? [{ id: q.id, weight: questions[i].weight }] : []));
+        for (const { id: questionId, weight } of changed) await tx.screeningQuestion.update({ where: { id: questionId }, data: { weight } });
+        weightsChanged = changed.length > 0;
+        if (weightsChanged) await rescoreApplications(tx, jobId);
       }
       if (criteriaChanged) {
         await tx.jobCriterion.deleteMany({ where: { jobId } });
         await tx.jobCriterion.createMany({ data: criterionRows.map((c) => ({ ...c, jobId })) });
       }
       return true;
-    });
+      // حساب نقاط آلاف الطلبات قد يتجاوز المهلة الافتراضية
+    }, { timeout: 30_000 });
     if (!saved) return { error };
     id = jobId;
     await logActivity({ actorId: user.id, action: "job.updated", entityType: "Job", entityId: id });
+    if (weightsChanged) await logActivity({ actorId: user.id, action: "job.weights_changed", entityType: "Job", entityId: id, metadata: { weights: questions.map((q) => q.weight) } });
     if (managerChanged) {
       // المدير الجديد يرث المرشحين الذين ينتظرون رأي سابقه
       const waiting = await db.managerReview.count({ where: { status: "PENDING", application: { jobId, status: "ACTIVE" } } });
@@ -228,6 +245,9 @@ export async function saveJobAction(
 
 /** ما يغيّر قرار المعتمدين. الوصف والأسئلة ومواعيد النشر لا تعيد السلسلة */
 const APPROVED_TERMS = ["titleAr", "titleEn", "departmentId", "hiringManagerId", "employmentType", "salaryMin", "salaryMax", "openings"] as const;
+
+/** ما يُقفل من السؤال بعد أول طلب. الوزن وحده يُعدّل */
+const QUESTION_TERMS = ["textAr", "textEn", "type", "options", "requiredAnswer", "isKnockout"] as const;
 
 type Transition = "submit" | "approve" | "reject" | "withdraw" | "publishNow" | "unschedule" | "close" | "reopen";
 
