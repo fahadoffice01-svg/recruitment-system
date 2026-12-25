@@ -17,6 +17,7 @@ export async function DashboardNav() {
     items.push({ href: "/dashboard/candidates", label: t("candidates") });
   }
   items.push({ href: "/dashboard/interviews", label: t("interviews") });
+  items.push({ href: "/dashboard/availability", label: t("availability") });
   // لمن هو مدير مباشر لوظيفة
   if (await db.job.findFirst({ where: { hiringManagerId: user.id }, select: { id: true } })) items.push({ href: "/dashboard/reviews", label: t("reviews") });
   items.push({ href: "/dashboard/approvals", label: t("approvals") });

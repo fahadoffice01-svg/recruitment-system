@@ -8,6 +8,7 @@ import { db } from "@/lib/db";
 import { requireCandidate } from "@/lib/dal";
 import { logActivity } from "@/lib/activity";
 import { notifyApplicationSubmitted, notifyInterview, notifyOfferResponded, notifyRescheduleRequested } from "@/lib/notify";
+import { OPEN_INTERVIEW, bookSlot, changeSlot } from "@/lib/interviews";
 import { saveResume } from "@/lib/resume";
 import { cleanSource } from "@/lib/source";
 import { answerPasses, isValidAnswer, screeningScore } from "@/lib/screening";
@@ -208,17 +209,15 @@ export async function withdrawAction(formData: FormData) {
     select: { id: true },
   });
   if (!app) return;
-  const openInterviews = await db.interview.findMany({
-    where: { applicationId: app.id, status: { in: ["SCHEDULED", "CONFIRMED", "RESCHEDULE_REQUESTED"] } },
-    select: { id: true },
+  const openInterviews = await db.$transaction(async (tx) => {
+    // القراءة بعد تحديث الطلب، فتشمل مقابلة حُجزت الآن من نافذة أخرى
+    const claimed = await tx.application.updateMany({ where: { id: app.id, status: "ACTIVE" }, data: { status: "WITHDRAWN" } });
+    if (claimed.count !== 1) return null;
+    const open = await tx.interview.findMany({ where: { applicationId: app.id, status: { in: [...OPEN_INTERVIEW] } }, select: { id: true } });
+    await tx.interview.updateMany({ where: { id: { in: open.map((i) => i.id) } }, data: { status: "CANCELLED" } });
+    return open;
   });
-  await db.$transaction([
-    db.application.update({ where: { id: app.id }, data: { status: "WITHDRAWN" } }),
-    db.interview.updateMany({
-      where: { applicationId: app.id, status: { in: ["SCHEDULED", "CONFIRMED", "RESCHEDULE_REQUESTED"] } },
-      data: { status: "CANCELLED" },
-    }),
-  ]);
+  if (!openInterviews) return;
   await logActivity({ actorId: user.id, action: "application.withdrawn", entityType: "Application", entityId: app.id });
   for (const iv of openInterviews) await notifyInterview(iv.id, "interview.cancelled", { candidate: false });
   revalidatePath("/[locale]/account", "layout");
@@ -293,6 +292,26 @@ export async function requestRescheduleAction(
   await logActivity({ actorId: user.id, action: "interview.reschedule_requested", entityType: "Interview", entityId: interview.id });
   await notifyRescheduleRequested(interview.id);
   return { ok: true };
+}
+
+async function pickSlot(formData: FormData, pick: typeof bookSlot): Promise<CandidateFormState> {
+  const { user, profile } = await requireCandidate(localeFrom(formData));
+  const start = new Date(String(formData.get("start") ?? ""));
+  if (Number.isNaN(start.getTime())) return { error: "slotRequired" };
+  const { error } = await pick({ id: user.id, profileId: profile.id }, String(formData.get("id") ?? ""), start);
+  // عند سبق غيره إلى الموعد تُعرض المواعيد الباقية مع رسالة الخطأ
+  revalidatePath("/[locale]", "layout");
+  return error ? { error } : { ok: true };
+}
+
+/** حجز موعد من دعوة المقابلة */
+export async function bookSlotAction(_prev: CandidateFormState, formData: FormData): Promise<CandidateFormState> {
+  return pickSlot(formData, bookSlot);
+}
+
+/** تغيير الموعد المحجوز، مرة واحدة وقبله بيوم على الأقل */
+export async function changeSlotAction(_prev: CandidateFormState, formData: FormData): Promise<CandidateFormState> {
+  return pickSlot(formData, changeSlot);
 }
 
 /** قبول العرض الوظيفي أو رفضه */

@@ -3,7 +3,10 @@ import { locale as rootLocale } from "next/root-params";
 import { connection } from "next/server";
 import { respondOfferAction, withdrawAction } from "@/actions/candidate";
 import { InterviewActions } from "@/components/candidate/interview-actions";
+import { SlotPicker } from "@/components/candidate/slot-picker";
 import { db } from "@/lib/db";
+import { availableSlots, changeSlots, changeableWhere } from "@/lib/interviews";
+import { APP_TIMEZONE } from "@/lib/zoned-time";
 import { requireCandidate } from "@/lib/dal";
 import { Link } from "@/i18n/navigation";
 import { buttonClass, secondaryButtonClass } from "@/components/ui";
@@ -38,12 +41,23 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
           orderBy: { scheduledAt: "asc" },
           select: { id: true, type: true, scheduledAt: true, durationMinutes: true, location: true, meetingUrl: true, status: true, updatedAt: true },
         },
+        invites: { where: { status: "OPEN", expiresAt: { gt: now } }, include: { interviewers: { select: { userId: true } } } },
         // المتقدم يرى العرض بعد اعتماده وإرساله فقط
         offer: { where: { status: { in: ["SENT", "ACCEPTED", "DECLINED"] } } },
       },
     }),
   ]);
   const ar = locale === "ar";
+  // المتصفح يستلم الأوقات فقط
+  const iso = (slots: Date[]) => slots.map((s) => s.toISOString());
+  const open = applications.filter((a) => a.status === "ACTIVE").flatMap((a) => a.invites);
+  const changeable = await db.interview.findMany({ where: changeableWhere(profile.id, now), include: { interviewers: { select: { userId: true } }, invite: { select: { until: true } } } });
+  const slotsOf = new Map([
+    ...(await Promise.all(
+      open.map(async (i) => [i.id, iso(await availableSlots({ interviewerIds: i.interviewers.map((x) => x.userId), profileId: profile.id, durationMinutes: i.durationMinutes, until: i.until }))] as const),
+    )),
+    ...(await Promise.all(changeable.map(async (i) => [i.id, iso(await changeSlots(i, profile.id))] as const))),
+  ]);
 
   return (
     <div className="mx-auto max-w-5xl space-y-8 px-6 py-12">
@@ -99,6 +113,17 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
                 </div>
               </div>
               {a.status === "ACTIVE"
+                ? a.invites.map((i) => (
+                    <div key={i.id} data-invite={i.id} className="space-y-3 rounded-lg bg-slate-50 p-4 text-sm dark:bg-slate-900">
+                      <p className="font-medium">{t("inviteTitle", { type: tEnums(`InterviewType.${i.type}`) })}</p>
+                      <p className="text-slate-600 dark:text-slate-400">
+                        {t("duration", { count: i.durationMinutes })} · {t("inviteDeadline", { date: format.dateTime(i.expiresAt, { dateStyle: "full", timeStyle: "short" }) })} · {t("slotZone", { tz: APP_TIMEZONE })}
+                      </p>
+                      <SlotPicker locale={locale} id={i.id} mode="book" slots={slotsOf.get(i.id) ?? []} />
+                    </div>
+                  ))
+                : null}
+              {a.status === "ACTIVE"
                 ? a.interviews.map((iv) => (
                     <div key={iv.id} data-interview={iv.id} className="space-y-2 rounded-lg bg-slate-50 p-4 text-sm dark:bg-slate-900">
                       <p className="font-medium">
@@ -114,6 +139,15 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
                       </p>
                       <p className="text-slate-600 dark:text-slate-400">{tEnums(`InterviewStatus.${iv.status}`)}</p>
                       <InterviewActions locale={locale} interviewId={iv.id} version={iv.updatedAt.toISOString()} confirmed={iv.status === "CONFIRMED"} />
+                      {slotsOf.has(iv.id) ? (
+                        <details className="rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+                          <summary className="cursor-pointer font-medium">{t("changeTitle")}</summary>
+                          <div className="mt-3 space-y-3">
+                            <p className="text-slate-600 dark:text-slate-400">{t("changeHint")}</p>
+                            <SlotPicker locale={locale} id={iv.id} mode="change" slots={slotsOf.get(iv.id)!} />
+                          </div>
+                        </details>
+                      ) : null}
                     </div>
                   ))
                 : null}

@@ -60,6 +60,13 @@ model User {
   delegators    User[]    @relation("UserDelegate")
   delegateUntil DateTime?
 
+  // false: أوقات الشركة. true: أوقاته الخاصة ولو كانت فارغة
+  customAvailability Boolean              @default(false)
+  availability       AvailabilityWindow[]
+  busyTimes          BusyTime[]
+  inviteInterviewers InviteInterviewer[]
+  invitesCreated     InterviewInvite[]    @relation("InviteCreatedBy")
+
   managedJobs       Job[]                @relation("JobHiringManager")
   reviewsRequested  ManagerReview[]      @relation("ReviewRequestedBy")
   reviewsDecided    ManagerReview[]      @relation("ReviewDecidedBy")
@@ -343,6 +350,7 @@ model Application {
   offer          Offer?
   approvals      ApprovalRequest[]
   managerReviews ManagerReview[]
+  invites        InterviewInvite[]
 
   @@unique([jobId, profileId])
   @@index([jobId, status, score])
@@ -399,6 +407,7 @@ model Interview {
   application  Application              @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   interviewers InterviewerOnInterview[]
   feedbacks    InterviewFeedback[]
+  invite       InterviewInvite?
 
   @@index([scheduledAt])
 }
@@ -411,6 +420,79 @@ model InterviewerOnInterview {
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([interviewId, userId])
+}
+
+// أوقات العمل الأسبوعية بتوقيت الشركة. بلا موظف: الافتراضي للجميع
+model AvailabilityWindow {
+  id          String  @id @default(cuid())
+  userId      String?
+  // 0 الأحد إلى 6 السبت
+  weekday     Int
+  startMinute Int
+  endMinute   Int
+
+  user User? @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, weekday])
+}
+
+// انشغال أو إجازة. السبب يراه صاحبه فقط
+model BusyTime {
+  id       String   @id @default(cuid())
+  userId   String
+  startsAt DateTime
+  endsAt   DateTime
+  note     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, endsAt])
+}
+
+enum InviteStatus {
+  OPEN
+  BOOKED
+  EXPIRED
+  CANCELLED
+}
+
+// دعوة المرشح لاختيار موعد من الأوقات المشتركة بين المقيّمين
+model InterviewInvite {
+  id              String        @id @default(cuid())
+  applicationId   String
+  type            InterviewType
+  durationMinutes Int
+  location        String?
+  meetingUrl      String?
+  // آخر موعد يُعرض
+  until           DateTime
+  // آخر وقت للاختيار
+  expiresAt       DateTime
+  status          InviteStatus  @default(OPEN)
+  reminderSentAt  DateTime?
+  createdById     String?
+  interviewId     String?       @unique
+  // غيّر المتقدم موعده بنفسه، وهذا متاح مرة واحدة
+  changedAt       DateTime?
+  createdAt       DateTime      @default(now())
+
+  application  Application         @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  createdBy    User?               @relation("InviteCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  interview    Interview?          @relation(fields: [interviewId], references: [id], onDelete: SetNull)
+  interviewers InviteInterviewer[]
+
+  @@index([applicationId, status])
+  @@index([status, expiresAt])
+}
+
+model InviteInterviewer {
+  inviteId String
+  userId   String
+
+  invite InterviewInvite @relation(fields: [inviteId], references: [id], onDelete: Cascade)
+  user   User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([inviteId, userId])
 }
 
 enum Recommendation {

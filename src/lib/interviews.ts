@@ -1,0 +1,237 @@
+import "server-only";
+import { db } from "@/lib/db";
+import { logActivity } from "@/lib/activity";
+import { markReviewHandled } from "@/lib/manager-review";
+import { notifyInterview, notifyInterviewChanged, notifyInvite } from "@/lib/notify";
+import { MIN_NOTICE_MS, commonSlots, overlaps, type Person, type Range } from "@/lib/slots";
+import { inTransaction } from "@/lib/transaction";
+import type { Prisma } from "@/generated/prisma/client";
+import type { InterviewType } from "@/generated/prisma/enums";
+
+type Tx = Prisma.TransactionClient;
+
+export const OPEN_INTERVIEW = ["SCHEDULED", "CONFIRMED", "RESCHEDULE_REQUESTED"] as const;
+/** أطول مقابلة يقبلها النموذج، لجلب ما بدأ قبل الفترة وما زال قائمًا */
+const LONGEST_MS = 480 * 60_000;
+/** المقابلة المحجوزة قبل انتهاء دعوتها بقليل تبقى لها مواعيد عند التغيير */
+const CHANGE_WINDOW_MS = 14 * 86_400_000;
+
+/**
+ * ترتيب الأقفال واحد في كل المسارات: المتقدم، ثم الطلب، ثم المقابلة أو الدعوة، ثم المقيّمون.
+ * قفل المتقدم يمنع حجز موعدين له في اللحظة نفسها من وظيفتين.
+ */
+export async function lockCandidate(tx: Tx, profileId: string) {
+  await tx.$queryRaw`SELECT "id" FROM "CandidateProfile" WHERE "id" = ${profileId} FOR NO KEY UPDATE`;
+}
+
+/** قفل المقيّمين بترتيب ثابت، فلا يُحجز لأحدهم موعدان في اللحظة نفسها */
+export async function lockInterviewers(tx: Tx, userIds: string[]) {
+  await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ANY(${userIds}) ORDER BY "id" FOR NO KEY UPDATE`;
+}
+
+/** ما يشغل كل مقيّم والمتقدم نفسه خلال فترة: المقابلات القائمة وأوقات الانشغال */
+async function loadBusy(client: Tx, userIds: string[], profileId: string, range: Range, excludeInterviewId?: string) {
+  const [interviews, busyTimes] = await Promise.all([
+    client.interview.findMany({
+      where: {
+        ...(excludeInterviewId ? { id: { not: excludeInterviewId } } : {}),
+        status: { in: [...OPEN_INTERVIEW] },
+        scheduledAt: { gte: new Date(range.start.getTime() - LONGEST_MS), lt: range.end },
+        application: { status: "ACTIVE" },
+        OR: [{ interviewers: { some: { userId: { in: userIds } } } }, { application: { profileId } }],
+      },
+      select: { scheduledAt: true, durationMinutes: true, interviewers: { select: { userId: true } }, application: { select: { profileId: true } } },
+    }),
+    client.busyTime.findMany({ where: { userId: { in: userIds }, startsAt: { lt: range.end }, endsAt: { gt: range.start } } }),
+  ]);
+  const taken = interviews.map((i) => ({
+    range: { start: i.scheduledAt, end: new Date(i.scheduledAt.getTime() + i.durationMinutes * 60_000) },
+    userIds: i.interviewers.map((x) => x.userId),
+    candidate: i.application.profileId === profileId,
+  }));
+  return {
+    of: (userId: string): Range[] => [
+      ...taken.filter((x) => x.userIds.includes(userId)).map((x) => x.range),
+      ...busyTimes.filter((b) => b.userId === userId).map((b) => ({ start: b.startsAt, end: b.endsAt })),
+    ],
+    candidate: taken.filter((x) => x.candidate).map((x) => x.range),
+  };
+}
+
+export type SlotRequest = { interviewerIds: string[]; profileId: string; durationMinutes: number; until: Date; excludeInterviewId?: string };
+
+/** المواعيد المتاحة الآن لكل المقيّمين معًا وللمتقدم. مقيّم معطّل يعني لا مواعيد، فيختار الأخصائي غيره */
+export async function availableSlots(request: SlotRequest, client: Tx = db, now = new Date()): Promise<Date[]> {
+  const { interviewerIds, profileId, durationMinutes, until, excludeInterviewId } = request;
+  const from = new Date(now.getTime() + MIN_NOTICE_MS);
+  if (!interviewerIds.length || until <= from) return [];
+  const [users, company, busy] = await Promise.all([
+    client.user.findMany({ where: { id: { in: interviewerIds }, isActive: true }, select: { id: true, customAvailability: true, availability: true } }),
+    client.availabilityWindow.findMany({ where: { userId: null } }),
+    loadBusy(client, interviewerIds, profileId, { start: from, end: until }, excludeInterviewId),
+  ]);
+  if (users.length !== new Set(interviewerIds).size) return [];
+  const people: Person[] = users.map((u) => ({ windows: u.customAvailability ? u.availability : company, busy: busy.of(u.id) }));
+  people[0].busy.push(...busy.candidate);
+  return commonSlots({ from, until, durationMinutes, people });
+}
+
+/** من ينشغل في موعد يحدده الأخصائي: أسماء المقيّمين، وcandidate إن كان المتقدم نفسه مشغولًا */
+export async function findConflicts(tx: Tx, { interviewerIds, profileId, start, durationMinutes, excludeInterviewId }: { interviewerIds: string[]; profileId: string; start: Date; durationMinutes: number; excludeInterviewId?: string }) {
+  const range = { start, end: new Date(start.getTime() + durationMinutes * 60_000) };
+  const busy = await loadBusy(tx, interviewerIds, profileId, range, excludeInterviewId);
+  const ids = interviewerIds.filter((id) => busy.of(id).some((b) => overlaps(range, b)));
+  const users = ids.length ? await tx.user.findMany({ where: { id: { in: ids } }, select: { name: true, email: true } }) : [];
+  return { names: users.map((u) => u.name ?? u.email), candidate: busy.candidate.some((b) => overlaps(range, b)) };
+}
+
+/** المرشح في مرحلة مراجعة ينتقل إلى مرحلة المقابلات التالية لها، ولا يعود إلى مرحلة سابقة */
+export async function enterInterviewStage(tx: Tx, applicationId: string) {
+  const app = await tx.application.findUniqueOrThrow({ where: { id: applicationId }, select: { jobId: true, stageId: true, stage: { select: { kind: true, order: true } } } });
+  if (app.stageId && app.stage?.kind !== "SCREENING") return;
+  const stage = await tx.pipelineStage.findFirst({
+    where: { jobId: app.jobId, kind: "INTERVIEW", order: { gt: app.stage?.order ?? -1 } },
+    orderBy: { order: "asc" },
+    select: { id: true },
+  });
+  if (stage) await tx.application.update({ where: { id: applicationId }, data: { stageId: stage.id, stageEnteredAt: new Date() } });
+}
+
+/** دعوة لم تُحجز ينتهي دورها عند دعوة جديدة، أو جدولة يدوية، أو الانتقال إلى العرض */
+export const closeInvites = (tx: Tx, applicationId: string) =>
+  tx.interviewInvite.updateMany({ where: { applicationId, status: { in: ["OPEN", "EXPIRED"] } }, data: { status: "CANCELLED" } });
+
+export type InviteInput = { type: InterviewType; durationMinutes: number; location?: string; meetingUrl?: string; interviewerIds: string[]; until: Date; expiresAt: Date };
+
+export async function createInvite(actorId: string, applicationId: string, { interviewerIds, ...input }: InviteInput): Promise<{ error?: "notActive" | "noSlots" }> {
+  let error: "notActive" | "noSlots" = "notActive";
+  let inviteId = "";
+  const created = await inTransaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "Application" WHERE "id" = ${applicationId} FOR UPDATE`;
+    const app = await tx.application.findFirst({ where: { id: applicationId, status: "ACTIVE" }, select: { profileId: true } });
+    if (!app) return false;
+    error = "noSlots";
+    if (!(await availableSlots({ interviewerIds, profileId: app.profileId, durationMinutes: input.durationMinutes, until: input.until }, tx)).length) return false;
+    await closeInvites(tx, applicationId);
+    const invite = await tx.interviewInvite.create({ data: { ...input, applicationId, createdById: actorId, interviewers: { create: interviewerIds.map((userId) => ({ userId })) } } });
+    inviteId = invite.id;
+    return true;
+  });
+  if (!created) return { error };
+  await markReviewHandled(applicationId);
+  await logActivity({ actorId, action: "interview.invited", entityType: "Application", entityId: applicationId });
+  await notifyInvite(inviteId, "interview.invite");
+  return {};
+}
+
+export type BookingError = "inviteClosed" | "slotTaken";
+
+/** يحجز المتقدم موعدًا من دعوته. القفل ثم إعادة حساب المواعيد يمنعان حجزين للموعد نفسه */
+export async function bookSlot(user: { id: string; profileId: string }, inviteId: string, start: Date): Promise<{ error?: BookingError }> {
+  let error: BookingError = "inviteClosed";
+  let interviewId = "";
+  let applicationId = "";
+  const booked = await inTransaction(async (tx) => {
+    const found = await tx.interviewInvite.findFirst({ where: { id: inviteId, application: { profileId: user.profileId } }, select: { applicationId: true } });
+    if (!found) return false;
+    applicationId = found.applicationId;
+    await lockCandidate(tx, user.profileId);
+    await tx.$queryRaw`SELECT "id" FROM "Application" WHERE "id" = ${applicationId} FOR UPDATE`;
+    // الحجز يأخذ الدعوة قبل حساب المواعيد، فلا تُلغى أو تنتهي أثناءه
+    const claimed = await tx.interviewInvite.updateMany({ where: { id: inviteId, status: "OPEN", expiresAt: { gt: new Date() }, application: { status: "ACTIVE" } }, data: { status: "BOOKED" } });
+    if (claimed.count !== 1) return false;
+    const invite = await tx.interviewInvite.findUniqueOrThrow({ where: { id: inviteId }, include: { interviewers: { select: { userId: true } } } });
+    const interviewerIds = invite.interviewers.map((i) => i.userId);
+    await lockInterviewers(tx, interviewerIds);
+    error = "slotTaken";
+    const slots = await availableSlots({ interviewerIds, profileId: user.profileId, durationMinutes: invite.durationMinutes, until: invite.until }, tx);
+    if (!slots.some((s) => s.getTime() === start.getTime())) return false;
+    const interview = await tx.interview.create({
+      data: {
+        applicationId,
+        type: invite.type,
+        scheduledAt: start,
+        durationMinutes: invite.durationMinutes,
+        location: invite.location,
+        meetingUrl: invite.meetingUrl,
+        status: "CONFIRMED",
+        interviewers: { create: interviewerIds.map((userId) => ({ userId })) },
+      },
+    });
+    interviewId = interview.id;
+    await tx.interviewInvite.update({ where: { id: inviteId }, data: { interviewId } });
+    await enterInterviewStage(tx, applicationId);
+    return true;
+  });
+  if (!booked) return { error };
+  await logActivity({ actorId: user.id, action: "interview.booked", entityType: "Interview", entityId: interviewId });
+  await notifyInterview(interviewId, "interview.scheduled");
+  return {};
+}
+
+/** مقابلة حجزها المتقدم بنفسه ولم يغيّر موعدها بعد، وباقٍ عليها أكثر من يوم */
+export function changeableWhere(profileId: string, now = new Date()): Prisma.InterviewWhereInput {
+  return {
+    application: { profileId, status: "ACTIVE" },
+    status: { in: ["SCHEDULED", "CONFIRMED"] },
+    scheduledAt: { gt: new Date(now.getTime() + MIN_NOTICE_MS) },
+    invite: { status: "BOOKED", changedAt: null },
+  };
+}
+
+type Changeable = { id: string; durationMinutes: number; interviewers: { userId: string }[]; invite: { until: Date } | null };
+
+export const changeSlots = (interview: Changeable, profileId: string, client: Tx = db, now = new Date()) =>
+  availableSlots(
+    {
+      interviewerIds: interview.interviewers.map((i) => i.userId),
+      profileId,
+      durationMinutes: interview.durationMinutes,
+      until: new Date(Math.max(interview.invite?.until.getTime() ?? 0, now.getTime() + CHANGE_WINDOW_MS)),
+      excludeInterviewId: interview.id,
+    },
+    client,
+    now,
+  );
+
+export async function changeSlot(user: { id: string; profileId: string }, interviewId: string, start: Date): Promise<{ error?: BookingError }> {
+  let error: BookingError = "inviteClosed";
+  let previous = { start, durationMinutes: 0 };
+  const changed = await inTransaction(async (tx) => {
+    await lockCandidate(tx, user.profileId);
+    await tx.$queryRaw`SELECT "id" FROM "Interview" WHERE "id" = ${interviewId} FOR UPDATE`;
+    const interview = await tx.interview.findFirst({ where: { AND: [{ id: interviewId }, changeableWhere(user.profileId)] }, include: { interviewers: { select: { userId: true } }, invite: true } });
+    if (!interview) return false;
+    await lockInterviewers(tx, interview.interviewers.map((i) => i.userId));
+    error = "slotTaken";
+    const slots = await changeSlots(interview, user.profileId, tx);
+    if (start.getTime() === interview.scheduledAt.getTime() || !slots.some((s) => s.getTime() === start.getTime())) return false;
+    previous = { start: interview.scheduledAt, durationMinutes: interview.durationMinutes };
+    await tx.interview.update({ where: { id: interviewId }, data: { scheduledAt: start, status: "CONFIRMED", candidateNote: null, reminderSentAt: null } });
+    await tx.interviewInvite.update({ where: { id: interview.invite!.id }, data: { changedAt: new Date() } });
+    return true;
+  });
+  if (!changed) return { error };
+  await logActivity({ actorId: user.id, action: "interview.changed", entityType: "Interview", entityId: interviewId });
+  await notifyInterviewChanged(interviewId, { detailsChanged: true, added: [], removed: [], previous });
+  return {};
+}
+
+/** تذكير واحد قبل انتهاء الدعوة بيوم، ثم إنهاؤها وتنبيه من أرسلها. المتقدم لا يُرفض */
+export async function processInvites(now = new Date()) {
+  const active = { status: "OPEN", application: { status: "ACTIVE" } } satisfies Prisma.InterviewInviteWhereInput;
+  const day = 86_400_000;
+  const due = await db.interviewInvite.findMany({
+    where: { ...active, reminderSentAt: null, createdAt: { lt: new Date(now.getTime() - day) }, expiresAt: { gt: now, lte: new Date(now.getTime() + day) } },
+    select: { id: true },
+  });
+  for (const { id } of due) {
+    const claimed = await db.interviewInvite.updateMany({ where: { id, status: "OPEN", reminderSentAt: null }, data: { reminderSentAt: now } });
+    if (claimed.count === 1) await notifyInvite(id, "interview.invite_reminder");
+  }
+  const over = await db.interviewInvite.findMany({ where: { ...active, expiresAt: { lte: now } }, select: { id: true } });
+  for (const { id } of over) {
+    const claimed = await db.interviewInvite.updateMany({ where: { id, status: "OPEN" }, data: { status: "EXPIRED" } });
+    if (claimed.count === 1) await notifyInvite(id, "interview.invite_expired");
+  }
+}

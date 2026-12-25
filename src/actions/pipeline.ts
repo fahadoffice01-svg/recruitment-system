@@ -6,7 +6,8 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { logActivity } from "@/lib/activity";
-import { REJECTION_REASONS, zonedLocalToUtc } from "@/lib/pipeline";
+import { REJECTION_REASONS, endOfZonedDay, utcToZonedLocal, zonedLocalToUtc } from "@/lib/pipeline";
+import { OPEN_INTERVIEW, closeInvites, createInvite, enterInterviewStage, findConflicts, lockCandidate, lockInterviewers } from "@/lib/interviews";
 import { findPolicy, pendingApproval, sendOffer, startApproval } from "@/lib/approvals";
 import { notifyApprovalNeeded, notifyApprovalStep, notifyInterview, notifyInterviewChanged, notifyOfferSent } from "@/lib/notify";
 import { markReviewHandled } from "@/lib/manager-review";
@@ -14,9 +15,10 @@ import { rejectApplication } from "@/lib/reject";
 import { isFeedbackLocked } from "@/lib/scorecard";
 import { inTransaction } from "@/lib/transaction";
 import { JOB_APPROVERS, JOB_EDITORS, STAFF_ROLES, canApproveJobs } from "@/lib/roles";
+import type { Prisma } from "@/generated/prisma/client";
 import { routing } from "@/i18n/routing";
 
-export type PipelineState = { error?: string; ok?: boolean } | undefined;
+export type PipelineState = { error?: string; ok?: boolean; /** من ينشغل في الموعد المختار */ conflict?: string[]; candidateBusy?: boolean; conflictKey?: string } | undefined;
 
 function localeFrom(formData: FormData) {
   const value = String(formData.get("locale") ?? "");
@@ -40,7 +42,7 @@ function refresh(applicationId: string) {
 async function activeApplication(id: string) {
   return db.application.findUnique({
     where: { id },
-    select: { id: true, jobId: true, status: true, stageId: true, stage: { select: { kind: true, order: true } } },
+    select: { id: true, jobId: true, profileId: true, status: true, stageId: true, stage: { select: { kind: true, order: true } } },
   });
 }
 
@@ -75,6 +77,7 @@ export async function moveStageAction(formData: FormData): Promise<PipelineState
       data: { stageId: stage.id, stageEnteredAt: new Date() },
     });
     if (moved.count !== 1) return { error: "notActive" };
+    if (stage.kind === "OFFER") await closeInvites(db, app.id);
     await markReviewHandled(app.id);
   }
   await logActivity({
@@ -181,6 +184,9 @@ const interviewSchema = z
   })
   .refine((v) => v.location || v.meetingUrl, { path: ["location"] });
 
+const interviewFieldError = (field?: PropertyKey) =>
+  field === "interviewerIds" ? "interviewersRequired" : field === "meetingUrl" ? "meetingUrl" : field === "location" ? "placeRequired" : "invalidInput";
+
 /** قراءة نموذج المقابلة والتحقق منه، للجدولة والتعديل */
 async function parseInterview(formData: FormData) {
   const parsed = interviewSchema.safeParse({
@@ -192,8 +198,7 @@ async function parseInterview(formData: FormData) {
     interviewerIds: formData.getAll("interviewerIds").map(String),
   });
   if (!parsed.success) {
-    const field = parsed.error.issues[0]?.path[0];
-    return { error: field === "interviewerIds" ? "interviewersRequired" : field === "meetingUrl" ? "meetingUrl" : field === "location" ? "placeRequired" : "invalidInput" };
+    return { error: interviewFieldError(parsed.error.issues[0]?.path[0]) };
   }
   const when = zonedLocalToUtc(parsed.data.scheduledAt);
   if (!when) return { error: "invalidInput" };
@@ -220,42 +225,103 @@ export async function scheduleInterviewAction(
   const { when, interviewerIds } = parsed;
   if (when.getTime() < Date.now()) return { error: "pastDate" };
 
-  const interview = await db.interview.create({
-    data: {
-      applicationId: app.id,
-      type: parsed.data.type,
-      scheduledAt: when,
-      durationMinutes: parsed.data.durationMinutes,
-      location: parsed.data.location,
-      meetingUrl: parsed.data.meetingUrl,
-      interviewers: { create: interviewerIds.map((userId) => ({ userId })) },
-    },
-  });
-
-  // إن كان المرشح في مرحلة مراجعة ننقله إلى مرحلة المقابلات التالية لها، ولا نعيده إلى مرحلة سابقة
-  if (app.stage?.kind === "SCREENING" || !app.stageId) {
-    const stage = await db.pipelineStage.findFirst({
-      where: { jobId: app.jobId, kind: "INTERVIEW", order: { gt: app.stage?.order ?? -1 } },
-      orderBy: { order: "asc" },
-      select: { id: true },
+  let interviewId = "";
+  let failed: PipelineState = { error: "notActive" };
+  const created = await inTransaction(async (tx) => {
+    await lockCandidate(tx, app.profileId);
+    await tx.$queryRaw`SELECT "id" FROM "Application" WHERE "id" = ${app.id} FOR UPDATE`;
+    const current = await tx.application.findFirst({ where: { id: app.id, status: "ACTIVE" }, select: { id: true } });
+    if (!current) return false;
+    await lockInterviewers(tx, interviewerIds);
+    failed = await timeConflict(tx, formData, { interviewerIds, profileId: app.profileId, start: when, durationMinutes: parsed.data.durationMinutes });
+    if (failed) return false;
+    const interview = await tx.interview.create({
+      data: {
+        applicationId: app.id,
+        type: parsed.data.type,
+        scheduledAt: when,
+        durationMinutes: parsed.data.durationMinutes,
+        location: parsed.data.location,
+        meetingUrl: parsed.data.meetingUrl,
+        interviewers: { create: interviewerIds.map((userId) => ({ userId })) },
+      },
     });
-    if (stage) await db.application.update({ where: { id: app.id }, data: { stageId: stage.id, stageEnteredAt: new Date() } });
-  }
+    interviewId = interview.id;
+    await closeInvites(tx, app.id);
+    await enterInterviewStage(tx, app.id);
+    return true;
+  });
+  if (!created) return failed;
   await markReviewHandled(app.id);
-  await logActivity({ actorId: user.id, action: "interview.scheduled", entityType: "Interview", entityId: interview.id, metadata: { applicationId: app.id } });
-  await notifyInterview(interview.id, "interview.scheduled");
+  await logActivity({ actorId: user.id, action: "interview.scheduled", entityType: "Interview", entityId: interviewId, metadata: { applicationId: app.id } });
+  await notifyInterview(interviewId, "interview.scheduled");
   refresh(app.id);
   return { ok: true };
 }
 
-const OPEN_INTERVIEW = ["SCHEDULED", "CONFIRMED", "RESCHEDULE_REQUESTED"] as const;
+/**
+ * تعارض الموعد مع مقابلة أو انشغال. الأخصائي يستطيع المتابعة رغمه بعد أن يراه.
+ * موافقته تخص التعارض المعروض وحده: تغيير الموعد أو المقيّمين يعرض تنبيهًا جديدًا.
+ */
+async function timeConflict(tx: Prisma.TransactionClient, formData: FormData, request: Parameters<typeof findConflicts>[1]): Promise<PipelineState> {
+  const { names, candidate } = await findConflicts(tx, request);
+  if (!names.length && !candidate) return undefined;
+  const conflictKey = JSON.stringify([request.start, request.durationMinutes, [...request.interviewerIds].sort(), [...names].sort(), candidate]);
+  if (formData.get("allowConflict") === conflictKey) return undefined;
+  return { error: "timeConflict", conflict: names, candidateBusy: candidate, conflictKey };
+}
+
+const inviteSchema = z
+  .object({
+    type: z.enum(["PHONE", "TECHNICAL", "ONSITE", "FINAL"]),
+    durationMinutes: z.coerce.number().int().min(15).max(480),
+    location: z.string().trim().max(200).optional(),
+    meetingUrl: z.url({ protocol: /^https$/ }).max(500).optional(),
+    interviewerIds: z.array(z.string().min(1)).min(1).max(10),
+    rangeDays: z.coerce.number().int().min(2).max(60),
+    deadlineDays: z.coerce.number().int().min(1).max(30),
+  })
+  .refine((v) => v.location || v.meetingUrl, { path: ["location"] });
+
+/** دعوة المرشح ليختار موعد مقابلته بنفسه */
+export async function inviteAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
+  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const parsed = inviteSchema.safeParse({
+    type: str(formData, "inviteType"),
+    durationMinutes: str(formData, "inviteDuration"),
+    location: str(formData, "inviteLocation") || undefined,
+    meetingUrl: str(formData, "inviteUrl") || undefined,
+    interviewerIds: [...new Set(formData.getAll("inviteInterviewers").map(String))],
+    rangeDays: str(formData, "inviteRange"),
+    deadlineDays: str(formData, "inviteDeadline"),
+  });
+  if (!parsed.success) return { error: interviewFieldError(parsed.error.issues[0]?.path[0]) };
+  const { rangeDays, deadlineDays, ...input } = parsed.data;
+  const found = await db.user.count({ where: { id: { in: input.interviewerIds }, isActive: true, role: { in: [...STAFF_ROLES] } } });
+  if (found !== input.interviewerIds.length) return { error: "interviewersRequired" };
+
+  const inDays = (n: number) => new Date(Date.now() + n * 86_400_000);
+  const applicationId = str(formData, "applicationId");
+  const result = await createInvite(user.id, applicationId, { ...input, until: endOfZonedDay(utcToZonedLocal(inDays(rangeDays)).slice(0, 10))!, expiresAt: inDays(Math.min(deadlineDays, rangeDays)) });
+  if (result.error) return { error: result.error };
+  refresh(applicationId);
+  return { ok: true };
+}
+
+export async function cancelInviteAction(formData: FormData) {
+  const user = await requireRole(localeFrom(formData), JOB_EDITORS);
+  const applicationId = str(formData, "applicationId");
+  const { count } = await closeInvites(db, applicationId);
+  if (count) await logActivity({ actorId: user.id, action: "interview.invite_cancelled", entityType: "Application", entityId: applicationId });
+  refresh(applicationId);
+}
 
 /** تعديل مقابلة قائمة: الموعد أو المكان أو المقيّمون، مع إبلاغ من يعنيه التغيير فقط */
 export async function updateInterviewAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
   const user = await requireRole(localeFrom(formData), JOB_EDITORS);
   const interview = await db.interview.findUnique({
     where: { id: str(formData, "interviewId") },
-    include: { interviewers: { select: { userId: true } }, application: { select: { status: true } } },
+    include: { interviewers: { select: { userId: true } }, application: { select: { status: true, profileId: true } } },
   });
   const isOpen = (OPEN_INTERVIEW as readonly string[]).includes(interview?.status ?? "");
   if (!interview || !isOpen || interview.application.status !== "ACTIVE") return { error: "interviewClosed" };
@@ -287,7 +353,17 @@ export async function updateInterviewAction(_prev: PipelineState, formData: Form
   if (!detailsChanged && !added.length && !removed.length) return { ok: true };
 
   let blind = false;
+  let conflict: PipelineState;
+  // موعد جديد يعني الجميع، وإلا فمن أُضيف الآن فقط
+  const toCheck = timeChanged || next.durationMinutes !== interview.durationMinutes ? interviewerIds : added;
   const saved = await inTransaction(async (tx) => {
+    await lockCandidate(tx, interview.application.profileId);
+    await tx.$queryRaw`SELECT "id" FROM "Interview" WHERE "id" = ${interview.id} FOR UPDATE`;
+    if (toCheck.length) {
+      await lockInterviewers(tx, toCheck);
+      conflict = await timeConflict(tx, formData, { interviewerIds: toCheck, profileId: interview.application.profileId, start: when, durationMinutes: next.durationMinutes, excludeInterviewId: interview.id });
+      if (conflict) return false;
+    }
     const claimed = await tx.interview.updateMany({
       where: { id: interview.id, updatedAt: interview.updatedAt, status: { in: [...OPEN_INTERVIEW] } },
       data: {
@@ -309,6 +385,7 @@ export async function updateInterviewAction(_prev: PipelineState, formData: Form
     await tx.interviewerOnInterview.createMany({ data: added.map((userId) => ({ interviewId: interview.id, userId })), skipDuplicates: true });
     return true;
   });
+  if (!saved && conflict) return conflict;
   if (!saved) return { error: blind ? "removeSelfBlind" : "interviewConflict" };
 
   await logActivity({ actorId: user.id, action: "interview.rescheduled", entityType: "Interview", entityId: interview.id, metadata: { timeChanged, added: added.length, removed: removed.length } });

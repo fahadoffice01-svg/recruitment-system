@@ -77,7 +77,10 @@ export async function registerAndApply(
   browser: Browser,
   opts: { slug: string; name: string; email: string; resume: string; resident: "yes" | "no"; years: string; source?: string },
 ) {
-  const page = await newPage(browser);
+  // كل متقدم من عنوان مختلف، كما في الواقع: حد التسجيل 20 حسابًا في الساعة لكل عنوان
+  const octet = () => 1 + Math.floor(Math.random() * 254);
+  const ctx = await browser.newContext({ acceptDownloads: true, extraHTTPHeaders: { "x-forwarded-for": `10.${octet()}.${octet()}.${octet()}` } });
+  const page = await ctx.newPage();
   const apply = `/careers/${opts.slug}/apply${opts.source ? `?source=${opts.source}` : ""}`;
   await page.goto(`/ar/register?next=${encodeURIComponent(apply)}`);
   await page.fill("input[name=name]", opts.name);

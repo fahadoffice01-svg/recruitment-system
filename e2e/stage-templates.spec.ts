@@ -7,6 +7,7 @@ test("stage templates shape new jobs, leave existing ones alone and lock after t
   const mail = (who: string) => `${who}-${id}@example.com`;
   const admin = await newPage(browser);
   await login(admin, ADMIN.email, ADMIN.password);
+  await createUser(admin, `Viewer ${id}`, mail("viewer"), "staff-pass-1", "INTERVIEWER");
 
   // قالب جديد: مراجعة، اختبار، مقابلة، مراجع
   const settings = "/ar/dashboard/settings/stages";
@@ -91,7 +92,7 @@ test("stage templates shape new jobs, leave existing ones alone and lock after t
   await admin.goto(`/ar/dashboard/applications/${appId}`);
   await admin.fill("input[name=scheduledAt]", `${new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10)}T10:00`);
   await admin.fill("input[name=location]", "المكتب الرئيسي");
-  await admin.locator("input[name=interviewerIds]").first().check();
+  await admin.check(`label:has-text("Viewer ${id}") input[name=interviewerIds]`);
   await admin.click('button:has-text("جدولة المقابلة")');
   await expect(admin.locator("li[data-interview]")).toHaveCount(1);
   await expect(admin.getByText("المرحلة: المراجع السرية")).toBeVisible();

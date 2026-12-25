@@ -187,6 +187,26 @@ export async function notifyOfferResponded(applicationId: string, accepted: bool
   );
 }
 
+/** دعوة اختيار الموعد وتذكيرها للمتقدم، وانتهاؤها لمن أرسلها (أو فريق التوظيف إن غادر) */
+export async function notifyInvite(inviteId: string, event: "interview.invite" | "interview.invite_reminder" | "interview.invite_expired") {
+  const invite = await db.interviewInvite.findUnique({
+    where: { id: inviteId },
+    select: { type: true, expiresAt: true, applicationId: true, createdBy: { select: { id: true, locale: true, isActive: true } } },
+  });
+  const app = invite && (await loadApplication(invite.applicationId));
+  if (!app) return;
+  const c = app.profile.user;
+  const name = c.name ?? c.email;
+  if (event === "interview.invite_expired") {
+    const to = invite.createdBy?.isActive ? [invite.createdBy] : await hiringTeam(app.jobId);
+    await enqueueEmails(jobsFor(event, to, (l) => ({ candidate: name, job: title(app.job, l), link: `${appUrl()}/${l}/dashboard/applications/${app.id}` })));
+    return;
+  }
+  await enqueueEmails(
+    jobsFor(event, [c], (l) => ({ name, job: title(app.job, l), type: INTERVIEW_TYPE[l][invite.type], deadline: formatWhen(invite.expiresAt, l), link: `${appUrl()}/${l}/account` })),
+  );
+}
+
 /** بعد تعديل مقابلة: التفاصيل الجديدة لمن بقي، ودعوة لمن أُضيف، وإلغاء لمن أُزيل */
 export async function notifyInterviewChanged(
   interviewId: string,

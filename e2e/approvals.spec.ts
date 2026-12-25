@@ -53,7 +53,7 @@ test("approvals are emailed, interviews are edited in place and only a sent offe
   await rec.goto(`/ar/dashboard/applications/${appId}`);
   await rec.fill("input[name=scheduledAt]", `${day(3)}T10:00`);
   await rec.fill("input[name=location]", "المكتب الرئيسي");
-  await rec.check(`label:has-text("Viewer-A ${id}") input`);
+  await rec.check(`label:has-text("Viewer-A ${id}") input[name=interviewerIds]`);
   await rec.click('button:has-text("جدولة المقابلة")');
   const interview = rec.locator("li[data-interview]").first();
   await expect(interview).toContainText("10:00");

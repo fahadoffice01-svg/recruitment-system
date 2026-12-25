@@ -91,7 +91,8 @@
       "automation": "Automation",
       "approvals": "Approvals",
       "approvalPolicies": "Approval chains",
-      "reviews": "My candidates"
+      "reviews": "My candidates",
+      "availability": "My hours"
     },
     "welcome": "Welcome, {name}",
     "roleLabel": "Your role: {role}",
@@ -150,6 +151,10 @@
       "managerDeclined": {
         "title": "Declined by the hiring manager",
         "hint": "Check the reason, then decide"
+      },
+      "inviteExpired": {
+        "title": "No interview time chosen",
+        "hint": "Send a new invitation or set the time yourself"
       }
     }
   },
@@ -219,14 +224,27 @@
     "errors": {
       "interviewUnavailable": "This interview can't be changed.",
       "rescheduleNote": "Write the reason in 3 to 500 characters.",
-      "interviewChanged": "The interview details changed. Review the updated details and try again."
+      "interviewChanged": "The interview details changed. Review the updated details and try again.",
+      "slotRequired": "Choose a time.",
+      "slotTaken": "That time is no longer available. Please choose another.",
+      "inviteClosed": "This invitation has ended or changed. Refresh the page."
     },
     "stageKind": {
       "SCREENING": "Application review",
       "INTERVIEW": "Interviews",
       "OFFER": "Final review",
       "HIRED": "Hired"
-    }
+    },
+    "inviteTitle": "Choose a time for your {type}",
+    "inviteDeadline": "Choose before {date}",
+    "slotZone": "Times are in {tz}",
+    "slotDay": "Day",
+    "slotTime": "Time",
+    "bookSlot": "Confirm time",
+    "changeSlot": "Change time",
+    "noSlots": "No times are available right now. The hiring team will contact you.",
+    "changeTitle": "Change the time yourself",
+    "changeHint": "Available once, at least one day before the interview. After that, send a request to the hiring team."
   },
   "Enums": {
     "JobStatus": {
@@ -540,7 +558,9 @@
       "hiringManagerMissing": "The approval chain needs a hiring manager. Set one on the job's edit page.",
       "reviewNotSent": "Not sent. The application may be closed, already with the manager, or the job has no active hiring manager.",
       "reviewChanged": "This application changed and no longer awaits your review.",
-      "declineReasonRequired": "Give a reason so the hiring team can learn from it."
+      "declineReasonRequired": "Give a reason so the hiring team can learn from it.",
+      "noSlots": "The interviewers share no free time in this period. Check their hours, widen the period, or choose others.",
+      "timeConflict": "This time conflicts with an interview or busy time for:"
     },
     "notePlaceholder": "Internal note, not visible to the candidate",
     "addNote": "Add note",
@@ -648,7 +668,11 @@
         "confirmed": "confirmed the interview",
         "reschedule_requested": "asked to reschedule",
         "rescheduled": "updated the interview",
-        "feedback_addendum": "Added a feedback addendum"
+        "feedback_addendum": "Added a feedback addendum",
+        "invited": "Invited the candidate to choose a time",
+        "invite_cancelled": "Cancelled the invitation",
+        "booked": "Booked the interview",
+        "changed": "Changed the interview time"
       },
       "offer": {
         "saved": "prepared the offer",
@@ -713,7 +737,8 @@
       "new": "New, not reviewed",
       "offers": "Offers to send",
       "accepted": "Accepted by the hiring manager",
-      "declined": "Declined by the hiring manager"
+      "declined": "Declined by the hiring manager",
+      "noslot": "No interview time chosen"
     },
     "needsMyFeedback": "Needs my feedback",
     "editInterview": "Edit interview",
@@ -787,7 +812,22 @@
     "shortlistNoStage": "There is no stage between new applications and the offer, so the shortlist has nowhere to go.",
     "shortlistDone": "{moved} moved to the next stage and {sent} sent to the hiring manager.",
     "shortlistSkipped": "{count} skipped because they changed.",
-    "shortlistTied": "{count} more candidates have the same score ({score}) but the list is limited to {max}. Adjust the weights to separate them, or review them on the candidates page."
+    "shortlistTied": "{count} more candidates have the same score ({score}) but the list is limited to {max}. Adjust the weights to separate them, or review them on the candidates page.",
+    "inviteTitle": "Let the candidate choose",
+    "inviteHint": "The candidate gets an email to pick from times when all selected interviewers are free, at least one day from now.",
+    "inviteOpenForm": "Send an invitation to choose a time",
+    "newInvite": "Send a new invitation instead",
+    "inviteRange": "Offer times within",
+    "inviteDeadline": "Time to choose",
+    "inviteDays": "{count, plural, one {# day} other {# days}}",
+    "sendInvite": "Send invitation",
+    "inviteSent": "The invitation was sent.",
+    "inviteOpen": "Waiting for the candidate until {date}",
+    "inviteExpired": "The deadline passed with no time chosen",
+    "inviteSlots": "{count, plural, =0 {No shared times are free now. Check the interviewers' hours or choose others.} one {# time free now} other {# times free now}}",
+    "cancelInvite": "Cancel invitation",
+    "candidateBusy": "The candidate has another interview",
+    "allowConflict": "I know about the conflict, save anyway"
   },
   "Settings": {
     "emailsTitle": "Email templates",
@@ -813,7 +853,10 @@
       "approval_rejected": "Approval chain rejected",
       "review_requested": "Candidates awaiting the hiring manager",
       "review_reminder": "Hiring manager reminder",
-      "review_decided": "Hiring manager's decision"
+      "review_decided": "Hiring manager's decision",
+      "interview_invite": "Invitation to choose an interview time",
+      "interview_invite_reminder": "Reminder to choose a time",
+      "interview_invite_expired": "No interview time chosen"
     },
     "audience": {
       "candidate": "To the candidate",
@@ -1039,6 +1082,40 @@
       "policyInvalid": "Check the chain's details and steps.",
       "approverInactive": "An approver's account is inactive. Choose someone else.",
       "policyChanged": "A colleague changed this chain. Refresh, then edit again."
+    }
+  },
+  "Availability": {
+    "title": "My interview hours",
+    "subtitle": "Candidates choose from times when every interviewer is free. All times are in the company time zone ({tz}).",
+    "myHours": "My weekly hours",
+    "useCompany": "Use the company hours",
+    "companyHours": "Default company hours",
+    "companyHint": "Applies to every staff member who has not set their own hours.",
+    "busy": "Busy times and leave",
+    "busyHint": "Candidates are never offered these times. Only you see the reason; colleagues only see that you are busy.",
+    "busyFrom": "From ({tz})",
+    "busyTo": "To",
+    "busyNote": "Reason (optional)",
+    "addBusy": "Add",
+    "remove": "Remove",
+    "busyRange": "{from} to {to}",
+    "startOf": "{day} start",
+    "endOf": "{day} end",
+    "to": "to",
+    "save": "Save",
+    "saved": "Saved.",
+    "days": {
+      "0": "Sunday",
+      "1": "Monday",
+      "2": "Tuesday",
+      "3": "Wednesday",
+      "4": "Thursday",
+      "5": "Friday",
+      "6": "Saturday"
+    },
+    "errors": {
+      "hoursInvalid": "The end must be after the start on every selected day.",
+      "busyInvalid": "Choose an end after the start and in the future, for at most one year."
     }
   }
 }
