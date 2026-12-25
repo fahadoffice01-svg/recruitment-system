@@ -37,7 +37,7 @@ const publicJobSelect = {
   minExperience: true,
   publishedAt: true,
   closesAt: true,
-  company: { select: { nameAr: true, nameEn: true } },
+  company: { select: { nameAr: true, nameEn: true, logo: true } },
   department: { select: { id: true, nameAr: true, nameEn: true } },
 } satisfies Prisma.JobSelect;
 
@@ -120,7 +120,7 @@ export async function listCompanies() {
   return db.company.findMany({
     where: { archivedAt: null },
     orderBy: { createdAt: "asc" },
-    select: { id: true, nameAr: true, nameEn: true },
+    select: { id: true, nameAr: true, nameEn: true, logo: true },
   });
 }
 

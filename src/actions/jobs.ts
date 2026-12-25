@@ -394,7 +394,8 @@ export async function rejectRemainingAction(formData: FormData) {
   revalidatePath("/[locale]/dashboard", "layout");
 }
 
-export async function createDepartmentAction(
+/** إضافة قسم، أو تعديل اسمه وقطاعه. القسم لا ينتقل إلى شركة أخرى */
+export async function saveDepartmentAction(
   _prev: JobFormState,
   formData: FormData,
 ): Promise<JobFormState & { ok?: boolean }> {
@@ -403,9 +404,24 @@ export async function createDepartmentAction(
   const parsed = departmentSchema.safeParse({
     nameAr: formData.get("nameAr"),
     nameEn: formData.get("nameEn"),
+    sector: formData.get("sector") ?? "",
   });
   if (!parsed.success) return { error: "invalidField" };
 
+  const id = String(formData.get("departmentId") ?? "");
+  if (id) {
+    // تعديل زميل بعد فتح الصفحة لا يُمحى بصمت
+    const version = new Date(String(formData.get("version") ?? ""));
+    if (Number.isNaN(version.getTime())) return { error: "notFound" };
+    const { count } = await db.department.updateMany({ where: { id, updatedAt: version, ...(user.companyId ? { companyId: user.companyId } : {}) }, data: parsed.data });
+    if (count !== 1) return { error: "notFound" };
+    await logActivity({ actorId: user.id, action: "department.updated", entityType: "Department", entityId: id, metadata: parsed.data });
+    updateTag(DEPARTMENTS_TAG);
+    // اسم القسم يظهر في إعلان وظائفه
+    updateTag(JOBS_TAG);
+    revalidatePath("/[locale]/dashboard", "layout");
+    return { ok: true };
+  }
   const companyId = await companyFor(user, String(formData.get("companyId") ?? ""));
   if (!companyId) return { error: "invalidField" };
   const dept = await db.department.create({ data: { ...parsed.data, companyId } });

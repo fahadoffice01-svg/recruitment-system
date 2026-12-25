@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { respondOfferAction, withdrawAction } from "@/actions/candidate";
 import { InterviewActions } from "@/components/candidate/interview-actions";
 import { SlotPicker } from "@/components/candidate/slot-picker";
+import { CompanyLogo } from "@/components/company-logo";
 import { db } from "@/lib/db";
 import { listCompanies } from "@/lib/jobs";
 import { isOfferExpired } from "@/lib/offers";
@@ -44,7 +45,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
             titleAr: true,
             titleEn: true,
             slug: true,
-            company: { select: { nameAr: true, nameEn: true } },
+            company: { select: { nameAr: true, nameEn: true, logo: true } },
             // بنود التحقق الداخلية لا تُجلب هنا
             stages: { orderBy: { order: "asc" }, select: { order: true, requirements: { where: { type: "DOCUMENT" }, orderBy: { order: "asc" } } } },
           },
@@ -193,6 +194,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
               ) : null}
               {a.offer ? (
                 <div className="space-y-2 rounded-lg border border-green-200 bg-green-50 p-4 text-sm dark:border-green-900 dark:bg-green-950">
+                  {a.job.company.logo ? <CompanyLogo logo={a.job.company.logo} name={ar ? a.job.company.nameAr : a.job.company.nameEn} /> : null}
                   <p className="font-semibold">{t("offerTitle")}</p>
                   <p>
                     {t("offerSalary", { amount: format.number(a.offer.salary), currency: a.offer.currency })}

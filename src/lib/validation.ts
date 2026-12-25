@@ -162,4 +162,4 @@ export type ScreeningQuestionInput = z.infer<typeof screeningQuestionSchema>;
 const names = { nameAr: z.string().trim().min(2).max(100), nameEn: z.string().trim().min(2).max(100) };
 
 export const companySchema = z.object(names);
-export const departmentSchema = z.object(names);
+export const departmentSchema = z.object({ ...names, sector: z.string().trim().max(100).transform((s) => s || null) });

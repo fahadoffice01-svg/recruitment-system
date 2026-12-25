@@ -8,6 +8,19 @@ export type Period = keyof typeof PERIODS;
 
 const DAY = 24 * 3600 * 1000;
 
+type Counts = { total: number; active: number; hired: number; rejected: number };
+
+function count<T extends object>(rows: Map<string, Counts & T>, id: string, info: T, status: string) {
+  const row = rows.get(id) ?? { ...info, total: 0, active: 0, hired: 0, rejected: 0 };
+  row.total++;
+  if (status === "ACTIVE") row.active++;
+  if (status === "HIRED") row.hired++;
+  if (status === "REJECTED") row.rejected++;
+  rows.set(id, row);
+}
+
+const ranked = <T extends Counts>(rows: Map<string, T>) => [...rows.entries()].map(([id, r]) => ({ id, ...r })).sort((a, b) => b.total - a.total);
+
 /** أرقام لوحة التقارير لفترة معينة (حسب تاريخ التقديم)، ضمن نطاق الموظف أو الشركة التي اختارها */
 export async function getReport(user: Pick<CurrentUser, "companyId">, period: Period, now = new Date()) {
   const days = PERIODS[period];
@@ -31,6 +44,7 @@ export async function getReport(user: Pick<CurrentUser, "companyId">, period: Pe
           select: {
             titleAr: true,
             titleEn: true,
+            department: { select: { id: true, nameAr: true, nameEn: true, sector: true, company: { select: { nameAr: true, nameEn: true } } } },
             stages: { where: { kind: "INTERVIEW" }, orderBy: { order: "asc" }, take: 1, select: { order: true } },
           },
         },
@@ -72,14 +86,15 @@ export async function getReport(user: Pick<CurrentUser, "companyId">, period: Pe
     hired: hired.length,
   };
 
-  const byJob = new Map<string, { titleAr: string; titleEn: string; total: number; active: number; hired: number; rejected: number }>();
+  const byJob = new Map<string, Counts & { titleAr: string; titleEn: string }>();
+  const byDepartment = new Map<string, Counts & { nameAr: string; nameEn: string; sector: string | null; company: { nameAr: string; nameEn: string } | null }>();
+  const bySector = new Map<string, Counts>();
   for (const a of apps) {
-    const row = byJob.get(a.jobId) ?? { titleAr: a.job.titleAr, titleEn: a.job.titleEn, total: 0, active: 0, hired: 0, rejected: 0 };
-    row.total++;
-    if (a.status === "ACTIVE") row.active++;
-    if (a.status === "HIRED") row.hired++;
-    if (a.status === "REJECTED") row.rejected++;
-    byJob.set(a.jobId, row);
+    const { titleAr, titleEn, department } = a.job;
+    count(byJob, a.jobId, { titleAr, titleEn }, a.status);
+    count(byDepartment, department?.id ?? "", { nameAr: department?.nameAr ?? "", nameEn: department?.nameEn ?? "", sector: department?.sector ?? null, company: department?.company ?? null }, a.status);
+    // ما لا قطاع له يُجمع في صف واحد
+    count(bySector, department?.sector ?? "", {}, a.status);
   }
 
   const bySource = new Map<string, number>();
@@ -94,7 +109,10 @@ export async function getReport(user: Pick<CurrentUser, "companyId">, period: Pe
       avgDaysToHire: hireDays.length ? Math.round((hireDays.reduce((s, d) => s + d, 0) / hireDays.length) * 10) / 10 : null,
     },
     funnel,
-    jobs: [...byJob.entries()].map(([id, r]) => ({ id, ...r })).sort((a, b) => b.total - a.total),
+    jobs: ranked(byJob),
+    departments: ranked(byDepartment),
+    // بلا قطاعات مسجلة لا فائدة من الجدول
+    sectors: [...bySector.keys()].some(Boolean) ? ranked(bySector) : [],
     sources: [...bySource.entries()].map(([source, count]) => ({ source, count })).sort((a, b) => b.count - a.count),
   };
 }

@@ -6,6 +6,7 @@ import { locale as rootLocale } from "next/root-params";
 import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
 import { routing, getDirection } from "@/i18n/routing";
+import { Brand } from "@/components/brand";
 import { LocaleSwitcher } from "@/components/locale-switcher";
 import { UserMenu } from "@/components/user-menu";
 import { Link } from "@/i18n/navigation";
@@ -46,7 +47,9 @@ export default async function LocaleLayout({
           <header className="border-b border-slate-200 dark:border-slate-800">
             <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
               <Link href="/" className="text-lg font-semibold">
-                {t("brand")}
+                <Suspense fallback={t("brand")}>
+                  <Brand locale={locale} fallback={t("brand")} />
+                </Suspense>
               </Link>
               <div className="flex items-center gap-2">
                 <Link href="/careers" className="px-2 text-sm hover:underline">

@@ -1,9 +1,11 @@
 import "server-only";
+import type Mail from "nodemailer/lib/mailer";
 import { db } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { EMAIL_EVENTS, isCustomizable, renderEmail } from "@/lib/email-templates";
 import { processInvites } from "@/lib/interviews";
 import { interviewIcs } from "@/lib/interview-ics";
+import { loadLogo } from "@/lib/logo";
 import { getTransporter, mailFrom } from "@/lib/mailer";
 import { appUrl, notifyInterview } from "@/lib/notify";
 import { runAutomations } from "@/lib/automation";
@@ -16,6 +18,8 @@ import type { Prisma } from "@/generated/prisma/client";
 const LINK_LABEL = { ar: "فتح النظام", en: "Open" } as const;
 
 /** إرسال رسالة واحدة: قالب شركة الرسالة، ثم قالب المجموعة إن عُدّل، وإلا القالب الافتراضي */
+const LOGO_CID = "company-logo";
+
 export async function sendEmailJob(job: EmailJob) {
   const user = await db.user.findUnique({ where: { id: job.userId }, select: { email: true, name: true, locale: true, isActive: true } });
   // المستخدم حُذف أو عُطّل بعد إضافة الرسالة
@@ -36,15 +40,17 @@ export async function sendEmailJob(job: EmailJob) {
   };
   // قالب عدّلته الشركة قبل إضافة المهلة: لا تغيب عن المتقدم
   if (job.vars.deadline && !template.body.includes("{{deadline}}")) template.body += "\n\n{{deadline}}";
-  const company = await senderName(job.companyId, locale);
+  const { name: company, logo } = await sender(job.companyId, locale);
   // رابط إعادة التعيين يُنشأ لحظة الإرسال، فلا يُحفظ الرمز في طابور المهام
   const vars =
     job.event === "auth.password_reset"
       ? { name: user.name ?? user.email, link: `${appUrl()}/${locale}/reset-password?token=${await createResetToken(job.userId)}` }
       : job.vars;
-  const message = renderEmail(template, vars, locale, { company, linkLabel: LINK_LABEL[locale] });
+  // الشعار مرفق داخل الرسالة، فلا يطلبه برنامج البريد من الخادم ولا يكشف وقت فتحها. إن تعذرت قراءته تصل الرسالة باسم الشركة
+  const image = logo ? await loadLogo(logo) : null;
+  const message = renderEmail(template, vars, locale, { company, linkLabel: LINK_LABEL[locale], logo: image && { cid: LOGO_CID, width: image.width, height: image.height } });
 
-  const attachments = [];
+  const attachments: Mail.Attachment[] = image && logo ? [{ cid: LOGO_CID, filename: logo, content: image.content, contentType: image.contentType, contentDisposition: "inline" }] : [];
   if (job.interviewId) {
     const result = await interviewIcs(job.interviewId, !(await isStaff(job.userId)), job.removed);
     if (result) {
@@ -59,11 +65,11 @@ export async function sendEmailJob(job: EmailJob) {
   await getTransporter().sendMail({ from: mailFrom(), to: user.email, subject: message.subject, text: message.text, html: message.html, attachments });
 }
 
-/** اسم الشركة التي تخصها الرسالة. رسائل الحساب، ككلمة المرور، باسم المجموعة أو الشركة الوحيدة */
-async function senderName(companyId: string | undefined, locale: "ar" | "en") {
-  const companies = await db.company.findMany({ where: companyId ? { id: companyId } : { archivedAt: null }, select: { nameAr: true, nameEn: true }, take: 2 });
-  if (companies.length === 1) return locale === "ar" ? companies[0].nameAr : companies[0].nameEn;
-  return process.env.COMPANY_NAME || (locale === "ar" ? "نظام التوظيف" : "Recruitment");
+/** اسم الشركة التي تخصها الرسالة وشعارها. رسائل الحساب، ككلمة المرور، باسم المجموعة أو الشركة الوحيدة */
+async function sender(companyId: string | undefined, locale: "ar" | "en") {
+  const companies = await db.company.findMany({ where: companyId ? { id: companyId } : { archivedAt: null }, select: { nameAr: true, nameEn: true, logo: true }, take: 2 });
+  if (companies.length === 1) return { name: locale === "ar" ? companies[0].nameAr : companies[0].nameEn, logo: companies[0].logo };
+  return { name: process.env.COMPANY_NAME || (locale === "ar" ? "نظام التوظيف" : "Recruitment"), logo: null };
 }
 
 async function isStaff(userId: string) {

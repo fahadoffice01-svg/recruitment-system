@@ -154,6 +154,8 @@ model Company {
   createdAt  DateTime  @default(now())
   updatedAt  DateTime  @updatedAt
 
+  // اسم ملف الشعار في التخزين، ويتغير مع كل شعار جديد
+  logo            String?        @unique
   // القالب المختار تلقائيًا لوظائف الشركة. فارغ يعني القالب الافتراضي للمجموعة
   stageTemplateId String?
   stageTemplate   StageTemplate? @relation("CompanyDefaultTemplate", fields: [stageTemplateId], references: [id], onDelete: SetNull)
@@ -173,7 +175,10 @@ model Department {
   id        String   @id @default(cuid())
   nameAr    String
   nameEn    String
+  // تصنيف اختياري يجمع أقسامًا في التقارير
+  sector    String?
   createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
 
   companyId String
   company   Company @relation(fields: [companyId], references: [id], onDelete: Restrict)

@@ -1,16 +1,18 @@
 "use server";
 
 import { revalidatePath, updateTag } from "next/cache";
+import { after } from "next/server";
 import { hasLocale } from "next-intl";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { logActivity } from "@/lib/activity";
 import { DEPARTMENTS_TAG, JOBS_TAG } from "@/lib/jobs";
+import { removeLogo, storeLogo } from "@/lib/logo";
 import { inTransaction } from "@/lib/transaction";
 import { companySchema } from "@/lib/validation";
 import { routing } from "@/i18n/routing";
 
-export type CompanyState = { error?: "invalid" | "companyChanged" | "openJobs" | "lastCompany"; ok?: boolean } | undefined;
+export type CompanyState = { error?: "invalid" | "companyChanged" | "openJobs" | "lastCompany" | "logoType" | "logoTooLarge" | "logoStorage"; ok?: boolean } | undefined;
 
 function requireAdmin(formData: FormData) {
   const value = String(formData.get("locale") ?? "");
@@ -68,5 +70,32 @@ export async function archiveCompanyAction(_prev: CompanyState, formData: FormDa
   if (!done) return { error };
   await logActivity({ actorId: admin.id, action: archive ? "company.archived" : "company.restored", entityType: "Company", entityId: id });
   refresh();
+  return { ok: true };
+}
+
+/** رفع شعار الشركة أو استبداله أو حذفه. الملف السابق يُحذف بعد تسجيل الجديد */
+export async function setLogoAction(_prev: CompanyState, formData: FormData): Promise<CompanyState> {
+  const admin = await requireAdmin(formData);
+  const id = String(formData.get("companyId") ?? "");
+  let logo: string | null = null;
+  if (formData.get("change") !== "remove") {
+    const stored = await storeLogo(formData.get("logo"));
+    if ("error" in stored) return stored;
+    logo = stored.logo;
+  }
+  // الشعار الذي رآه المدير في صفحته، حتى لا يحذف شعارًا رفعه زميله بعدها
+  const seen = String(formData.get("current") ?? "") || null;
+  let saved = false;
+  try {
+    // SQL مباشر حتى لا يتغير updatedAt، فلا يتعارض مع زميل يعدّل الاسم
+    saved = (await db.$executeRaw`UPDATE "Company" SET "logo" = ${logo} WHERE "id" = ${id} AND "logo" IS NOT DISTINCT FROM ${seen}`) === 1;
+  } finally {
+    if (!saved && logo) await removeLogo(logo);
+  }
+  if (!saved) return { error: "companyChanged" };
+  refresh();
+  // بعد الرد، فلا يؤخر التخزين تحديث الصفحات
+  if (seen) after(() => removeLogo(seen));
+  await logActivity({ actorId: admin.id, action: logo ? "company.logo_set" : "company.logo_removed", entityType: "Company", entityId: id });
   return { ok: true };
 }
