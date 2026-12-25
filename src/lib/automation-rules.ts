@@ -49,6 +49,13 @@ export const AUTOMATION_RULES = {
     mode: "AUTO",
     params: { validDays: { value: 5, min: 1, max: 60 } },
   },
+  // عند بلوغ مرحلة تطلب مستندات، ثم تذكير بالإلزامي منها
+  documents_missing: {
+    action: "chase_documents",
+    modes: ["OFF", "AUTO"],
+    mode: "AUTO",
+    params: { remindDays: { value: 2, min: 1, max: 30 }, maxReminders: { value: 3, min: 1, max: 10 } },
+  },
   approval_overdue: {
     action: "chase_approval",
     modes: ["OFF", "AUTO"],

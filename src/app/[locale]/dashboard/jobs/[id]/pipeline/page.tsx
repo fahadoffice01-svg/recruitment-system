@@ -4,6 +4,7 @@ import { locale as rootLocale } from "next/root-params";
 import { db } from "@/lib/db";
 import { findDuplicates } from "@/lib/duplicates";
 import { businessDaysBetween, isStuck } from "@/lib/sla";
+import { missingMandatory } from "@/lib/requirement-rules";
 import { requireRole } from "@/lib/dal";
 import { JOB_EDITORS, canApproveJobs } from "@/lib/roles";
 import { Link } from "@/i18n/navigation";
@@ -22,7 +23,7 @@ export default async function PipelinePage({ params }: PageProps<"/[locale]/dash
         id: true,
         titleAr: true,
         titleEn: true,
-        stages: { orderBy: { order: "asc" }, select: { id: true, nameAr: true, nameEn: true, kind: true } },
+        stages: { orderBy: { order: "asc" }, select: { id: true, nameAr: true, nameEn: true, kind: true, order: true, requirements: { where: { mandatory: true }, select: { id: true, mandatory: true } } } },
         applications: {
           where: { status: { in: ["ACTIVE", "HIRED"] } },
           // وظيفة بلا أوزان تبقى مرتبة بتاريخ التقديم
@@ -41,6 +42,8 @@ export default async function PipelinePage({ params }: PageProps<"/[locale]/dash
             tags: { select: { tag: { select: { name: true } } } },
             managerReviews: { orderBy: { createdAt: "desc" }, take: 1, select: { status: true } },
             answers: { where: { passed: false }, select: { id: true } },
+            stage: { select: { order: true } },
+            requirements: { select: { requirementId: true, status: true } },
             _count: { select: { interviews: true } },
           },
         },
@@ -67,6 +70,7 @@ export default async function PipelinePage({ params }: PageProps<"/[locale]/dash
     tags: a.tags.map((x) => x.tag.name),
     review: a.status === "ACTIVE" ? (a.managerReviews[0]?.status ?? null) : null,
     failedAnswers: a.answers.length,
+    missing: a.status === "ACTIVE" ? missingMandatory(job.stages.filter((s) => s.order <= (a.stage?.order ?? 0)).flatMap((s) => s.requirements), a.requirements).length : 0,
     interviews: a._count.interviews,
     stuckDays: a.status === "ACTIVE" && isStuck(a.stageEnteredAt, now) ? businessDaysBetween(a.stageEnteredAt, now) : null,
   }));

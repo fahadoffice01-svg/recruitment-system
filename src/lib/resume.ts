@@ -19,6 +19,8 @@ export function detectResumeType(bytes: Uint8Array, fileName: string): keyof typ
   return null;
 }
 
+export const safeFileName = (name: string, fallback: string) => name.replace(/[^\p{L}\p{N}._ -]/gu, "_").slice(0, 120) || fallback;
+
 export type ResumeUploadError = "resumeMissing" | "resumeTooLarge" | "resumeType";
 
 export async function saveResume(
@@ -37,9 +39,8 @@ export async function saveResume(
   await putObject(storageKey, bytes, TYPES[type]);
 
   const extractedText = await extractResumeText(bytes, type);
-  const safeName = file.name.replace(/[^\p{L}\p{N}._ -]/gu, "_").slice(0, 120) || `resume.${type}`;
   const resume = await db.resume.create({
-    data: { profileId, fileName: safeName, storageKey, mimeType: TYPES[type], sizeBytes: file.size, extractedText },
+    data: { profileId, fileName: safeFileName(file.name, `resume.${type}`), storageKey, mimeType: TYPES[type], sizeBytes: file.size, extractedText },
     select: { id: true },
   });
   return resume;

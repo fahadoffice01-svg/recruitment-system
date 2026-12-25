@@ -67,14 +67,15 @@ model User {
   inviteInterviewers InviteInterviewer[]
   invitesCreated     InterviewInvite[]    @relation("InviteCreatedBy")
 
-  managedJobs       Job[]                @relation("JobHiringManager")
-  reviewsRequested  ManagerReview[]      @relation("ReviewRequestedBy")
-  reviewsDecided    ManagerReview[]      @relation("ReviewDecidedBy")
-  approvalRequests  ApprovalRequest[]
-  policySteps       ApprovalPolicyStep[]
-  approvalSteps     ApprovalStep[]       @relation("StepApprover")
-  approvalEscalated ApprovalStep[]       @relation("StepEscalatedTo")
-  approvalDecisions ApprovalStep[]       @relation("StepDecidedBy")
+  managedJobs          Job[]                    @relation("JobHiringManager")
+  reviewsRequested     ManagerReview[]          @relation("ReviewRequestedBy")
+  reviewsDecided       ManagerReview[]          @relation("ReviewDecidedBy")
+  approvalRequests     ApprovalRequest[]
+  policySteps          ApprovalPolicyStep[]
+  approvalSteps        ApprovalStep[]           @relation("StepApprover")
+  approvalEscalated    ApprovalStep[]           @relation("StepEscalatedTo")
+  approvalDecisions    ApprovalStep[]           @relation("StepDecidedBy")
+  requirementDecisions ApplicationRequirement[]
 }
 
 model Account {
@@ -215,10 +216,66 @@ model PipelineStage {
   order  Int
   kind   StageKind
 
-  job          Job           @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  job          Job                @relation(fields: [jobId], references: [id], onDelete: Cascade)
   applications Application[]
+  requirements StageRequirement[]
 
   @@unique([jobId, order])
+}
+
+enum RequirementType {
+  // يرفعه المتقدم
+  DOCUMENT
+  // يسجله فريق التوظيف، ولا يراه المتقدم
+  CHECK
+}
+
+enum RequirementStatus {
+  SUBMITTED
+  ACCEPTED
+  REJECTED
+  WAIVED
+}
+
+/// بند تطلبه مرحلة في وظيفة. نسخة من القالب وقت اختياره، فلا يغيّره تعديل القالب
+model StageRequirement {
+  id        String          @id @default(cuid())
+  stageId   String
+  nameAr    String
+  nameEn    String
+  type      RequirementType
+  mandatory Boolean
+  order     Int
+
+  stage PipelineStage            @relation(fields: [stageId], references: [id], onDelete: Cascade)
+  items ApplicationRequirement[]
+
+  @@unique([stageId, order])
+}
+
+/// حالة بند لمتقدم. لا يوجد سجل لبند لم يُرفع ولم يُسجل فيه شيء
+model ApplicationRequirement {
+  id            String            @id @default(cuid())
+  applicationId String
+  requirementId String
+  status        RequirementStatus
+  // سبب الرفض ويراه المتقدم، أو سبب الاستثناء وهو داخلي
+  comment       String?
+  fileName      String?
+  storageKey    String?           @unique
+  mimeType      String?
+  sizeBytes     Int?
+  decidedById   String?
+  decidedAt     DateTime?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  application Application      @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  requirement StageRequirement @relation(fields: [requirementId], references: [id], onDelete: Cascade)
+  decidedBy   User?            @relation(fields: [decidedById], references: [id], onDelete: SetNull)
+
+  @@unique([applicationId, requirementId])
+  @@index([status])
 }
 
 // قالب مراحل يُنسخ إلى الوظيفة عند إنشائها، فتعديله لا يغيّر الوظائف القائمة
@@ -234,12 +291,14 @@ model StageTemplate {
 }
 
 model StageTemplateStage {
-  id         String    @id @default(cuid())
-  templateId String
-  nameAr     String
-  nameEn     String
-  order      Int
-  kind       StageKind
+  id           String    @id @default(cuid())
+  templateId   String
+  nameAr       String
+  nameEn       String
+  order        Int
+  kind         StageKind
+  // قائمة بنود: nameAr وnameEn وtype وmandatory
+  requirements Json      @default("[]")
 
   template StageTemplate @relation(fields: [templateId], references: [id], onDelete: Cascade)
 
@@ -344,12 +403,14 @@ model Application {
   submittedAt     DateTime          @default(now())
   // وقت دخول المرحلة الحالية، لحساب المرشحين المتأخرين
   stageEnteredAt  DateTime          @default(now())
+  // وقت الرفض أو السحب، وتُحسب منه مدة بقاء المستندات
+  closedAt        DateTime?
   updatedAt       DateTime          @updatedAt
 
-  job            Job                @relation(fields: [jobId], references: [id], onDelete: Cascade)
-  profile        CandidateProfile   @relation(fields: [profileId], references: [id], onDelete: Cascade)
-  resume         Resume?            @relation(fields: [resumeId], references: [id], onDelete: SetNull)
-  stage          PipelineStage?     @relation(fields: [stageId], references: [id], onDelete: SetNull)
+  job            Job                      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  profile        CandidateProfile         @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  resume         Resume?                  @relation(fields: [resumeId], references: [id], onDelete: SetNull)
+  stage          PipelineStage?           @relation(fields: [stageId], references: [id], onDelete: SetNull)
   answers        ScreeningAnswer[]
   interviews     Interview[]
   notes          Note[]
@@ -359,6 +420,7 @@ model Application {
   managerReviews ManagerReview[]
   invites        InterviewInvite[]
   automations    AutomationRun[]
+  requirements   ApplicationRequirement[]
 
   @@unique([jobId, profileId])
   @@index([jobId, status, score])

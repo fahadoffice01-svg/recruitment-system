@@ -8,6 +8,8 @@ import { db } from "@/lib/db";
 import { isOfferExpired } from "@/lib/offers";
 import { availableSlots, changeSlots, changeableWhere } from "@/lib/interviews";
 import { APP_TIMEZONE } from "@/lib/zoned-time";
+import { documentRetentionDays } from "@/lib/requirements";
+import { DocumentUpload } from "@/components/candidate/document-upload";
 import { requireCandidate } from "@/lib/dal";
 import { Link } from "@/i18n/navigation";
 import { buttonClass, secondaryButtonClass } from "@/components/ui";
@@ -35,8 +37,17 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
       where: { profileId: profile.id },
       orderBy: { submittedAt: "desc" },
       include: {
-        job: { select: { titleAr: true, titleEn: true, slug: true } },
-        stage: { select: { kind: true } },
+        job: {
+          select: {
+            titleAr: true,
+            titleEn: true,
+            slug: true,
+            // بنود التحقق الداخلية لا تُجلب هنا
+            stages: { orderBy: { order: "asc" }, select: { order: true, requirements: { where: { type: "DOCUMENT" }, orderBy: { order: "asc" } } } },
+          },
+        },
+        stage: { select: { kind: true, order: true } },
+        requirements: { select: { id: true, requirementId: true, status: true, comment: true, fileName: true } },
         interviews: {
           where: { scheduledAt: { gt: now }, status: { in: ["SCHEDULED", "CONFIRMED", "RESCHEDULE_REQUESTED"] } },
           orderBy: { scheduledAt: "asc" },
@@ -50,6 +61,9 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
   ]);
   const ar = locale === "ar";
   // المتصفح يستلم الأوقات فقط
+  const retention = documentRetentionDays();
+  const documentsOf = (a: (typeof applications)[number]) =>
+    a.status === "ACTIVE" ? a.job.stages.filter((s) => s.order <= (a.stage?.order ?? 0)).flatMap((s) => s.requirements).map((r) => ({ ...r, item: a.requirements.find((i) => i.requirementId === r.id) })) : [];
   const iso = (slots: Date[]) => slots.map((s) => s.toISOString());
   const open = applications.filter((a) => a.status === "ACTIVE").flatMap((a) => a.invites);
   const changeable = await db.interview.findMany({ where: changeableWhere(profile.id, now), include: { interviewers: { select: { userId: true } }, invite: { select: { until: true } } } });
@@ -152,6 +166,27 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
                     </div>
                   ))
                 : null}
+              {documentsOf(a).length ? (
+                <div data-documents className="space-y-3 rounded-lg bg-slate-50 p-4 text-sm dark:bg-slate-900">
+                  <div className="space-y-1">
+                    <p className="font-medium">{t("documentsTitle")}</p>
+                    <p className="text-xs text-slate-600 dark:text-slate-400">{t("documentsHint")} {retention ? t("documentsRetention", { days: retention }) : ""}</p>
+                  </div>
+                  <ul className="space-y-3">
+                    {documentsOf(a).map(({ item, ...r }) => (
+                      <li key={r.id} data-document={item?.status ?? "MISSING"} className="space-y-2 border-t border-slate-200 pt-3 dark:border-slate-800">
+                        <p>
+                          <span className="font-medium">{ar ? r.nameAr : r.nameEn}</span>
+                          <span className="text-slate-600 dark:text-slate-400"> · {t(r.mandatory ? "documentMandatory" : "documentOptional")} · {t(`documentStatus.${item?.status ?? "MISSING"}`)}</span>
+                        </p>
+                        {item?.status === "REJECTED" && item.comment ? <p className="text-amber-800 dark:text-amber-300" dir="auto">{item.comment}</p> : null}
+                        {item?.fileName ? <a href={`/api/documents/${item.id}`} className="break-all underline" dir="auto">{item.fileName}</a> : null}
+                        {item?.status === "ACCEPTED" || item?.status === "WAIVED" ? null : <DocumentUpload locale={locale} applicationId={a.id} requirementId={r.id} name={ar ? r.nameAr : r.nameEn} replace={!!item?.fileName} />}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
               {a.offer ? (
                 <div className="space-y-2 rounded-lg border border-green-200 bg-green-50 p-4 text-sm dark:border-green-900 dark:bg-green-950">
                   <p className="font-semibold">{t("offerTitle")}</p>

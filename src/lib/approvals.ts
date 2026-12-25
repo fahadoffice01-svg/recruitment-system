@@ -6,6 +6,7 @@ import { isAboveRange, selectPolicy, type ApprovalFacts } from "@/lib/approval-p
 import type { CurrentUser } from "@/lib/dal";
 import { notifyApprovalDecided, notifyApprovalStep, notifyOffer } from "@/lib/notify";
 import { offerExpiry } from "@/lib/offers";
+import { isOfferBlocked } from "@/lib/requirements";
 import { inTransaction } from "@/lib/transaction";
 import type { Prisma } from "@/generated/prisma/client";
 import type { ApprovalKind, ApproverType } from "@/generated/prisma/enums";
@@ -133,7 +134,7 @@ export async function decidableSteps(user: CurrentUser, scope: "mine" | "all" = 
   };
 }
 
-/** إرسال العرض: ينقل المرشح إلى مرحلة العرض. seen يضمن أن الشروط المُرسلة هي التي رآها المعتمد */
+/** إرسال العرض: ينقل المرشح إلى مرحلة العرض. على المستدعي قفل الطلب والتحقق من المتطلبات قبله. seen يضمن أن الشروط المُرسلة هي التي رآها المعتمد */
 export async function sendOffer(tx: Tx, applicationId: string, seen?: Date): Promise<boolean> {
   const app = await tx.application.findUnique({ where: { id: applicationId }, select: { jobId: true } });
   if (!app) return false;
@@ -156,8 +157,10 @@ export function approvedJobStatus(publishAt: Date | null) {
   return publishAt && publishAt > new Date() ? ("SCHEDULED" as const) : ("PUBLISHED" as const);
 }
 
+type StepError = "stepChanged" | "rangeChanged" | "requirementsMissing";
+
 /** قرار في خطوة. الموافقة الأخيرة تنشر الوظيفة أو ترسل العرض، والرفض يعيد الطلب إلى صاحبه */
-export async function decideStep(user: CurrentUser, stepId: string, approve: boolean, comment: string | null): Promise<{ error?: "stepChanged" | "rangeChanged" }> {
+export async function decideStep(user: CurrentUser, stepId: string, approve: boolean, comment: string | null): Promise<{ error?: StepError }> {
   const step = await db.approvalStep.findFirst({
     where: { AND: [{ id: stepId }, await decidableSteps(user)] },
     select: { id: true, order: true, request: { select: { id: true, kind: true, jobId: true, applicationId: true } } },
@@ -165,7 +168,7 @@ export async function decideStep(user: CurrentUser, stepId: string, approve: boo
   if (!step) return { error: "stepChanged" };
   const { id: requestId, jobId, applicationId } = step.request;
   let finished = !approve;
-  let error: "stepChanged" | "rangeChanged" = "stepChanged";
+  let error: StepError = "stepChanged";
 
   const ok = await inTransaction(async (tx) => {
     // القفل نفسه الذي يأخذه تعديل الوظيفة أو العرض، فلا يُعتمد محتوى يتغير الآن
@@ -197,9 +200,14 @@ export async function decideStep(user: CurrentUser, stepId: string, approve: boo
     }
     if (!approve) return true;
     // خُفض نطاق الوظيفة بعد تجهيز العرض: يُحفظ من جديد بسبب مكتوب واعتماد أعلى
-    const { offer, job } = await tx.application.findUniqueOrThrow({ where: { id: applicationId! }, select: { offer: true, job: { select: offerJobSelect } } });
+    const app = await tx.application.findUniqueOrThrow({ where: { id: applicationId! }, select: { jobId: true, offer: true, job: { select: offerJobSelect } } });
+    const { offer, job } = app;
     if (offer && !offer.rangeReason && offerFacts(job, offer).aboveRange) {
       error = "rangeChanged";
+      return false;
+    }
+    if (await isOfferBlocked(tx, applicationId!, app.jobId)) {
+      error = "requirementsMissing";
       return false;
     }
     return sendOffer(tx, applicationId!);

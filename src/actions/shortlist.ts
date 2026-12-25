@@ -21,7 +21,7 @@ export async function shortlistAction(_prev: ShortlistState, formData: FormData)
   if (ids.length > MAX_SHORTLIST) return { error: "bulkTooMany" };
 
   const jobId = String(formData.get("jobId") ?? "");
-  const stages = await db.pipelineStage.findMany({ where: { jobId }, orderBy: { order: "asc" }, select: { id: true, kind: true } });
+  const stages = await db.pipelineStage.findMany({ where: { jobId }, orderBy: { order: "asc" }, select: { id: true, kind: true, order: true } });
   const { first, next } = shortlistStages(stages);
   if (!first || !next) return { error: "invalidStage" };
   const moved = await moveApplications(user.id, ids, { ...next, jobId }, first.id);

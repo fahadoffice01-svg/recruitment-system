@@ -51,13 +51,13 @@ test("stage templates shape new jobs, leave existing ones alone and lock after t
   const stale = await newPage(browser);
   await login(stale, ADMIN.email, ADMIN.password);
   await stale.goto(settings);
-  await template.locator("summary").click();
+  await template.locator("> summary").click();
   await template.locator("li[data-stage-row]").nth(1).locator("input").nth(0).fill("اختبار منزلي");
   await template.locator('button:has-text("حفظ")').click();
   await expect(template.locator("[role=status]")).toBeVisible();
-  await expect(template.locator("summary")).toContainText("اختبار منزلي");
+  await expect(template.locator("> summary")).toContainText("اختبار منزلي");
   const old = stale.locator("details[data-template]", { hasText: `مسار ${id}` });
-  await old.locator("summary").click();
+  await old.locator("> summary").click();
   await old.locator('button:has-text("حفظ")').click();
   await expect(old.locator("[role=alert]")).toContainText("عدّل زميل هذا المسار");
   admin.on("dialog", (d) => d.accept());

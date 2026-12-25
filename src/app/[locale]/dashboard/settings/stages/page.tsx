@@ -3,6 +3,7 @@ import { locale as rootLocale } from "next/root-params";
 import { deleteStageTemplateAction, setDefaultStageTemplateAction } from "@/actions/settings";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
+import { parseRequirements } from "@/lib/requirement-rules";
 import { JOB_APPROVERS } from "@/lib/roles";
 import { Section } from "@/components/ui-extra";
 import { ConfirmButton } from "@/components/confirm-button";
@@ -37,7 +38,7 @@ export default async function StageTemplatesPage() {
             <StageTemplateForm
               locale={locale}
               template={{ id: tpl.id, version: tpl.updatedAt.toISOString(), nameAr: tpl.nameAr, nameEn: tpl.nameEn }}
-              initialStages={tpl.stages.map((s) => ({ nameAr: s.nameAr, nameEn: s.nameEn, kind: s.kind }))}
+              initialStages={tpl.stages.map((s) => ({ nameAr: s.nameAr, nameEn: s.nameEn, kind: s.kind, requirements: parseRequirements(s.requirements) }))}
             />
             {tpl.isDefault ? null : (
               <div className="flex flex-wrap gap-3 border-t border-slate-200 pt-4 dark:border-slate-800">
@@ -60,10 +61,10 @@ export default async function StageTemplatesPage() {
         <StageTemplateForm
           locale={locale}
           initialStages={[
-            { nameAr: "جديد", nameEn: "New", kind: "SCREENING" },
-            { nameAr: "مقابلة", nameEn: "Interview", kind: "INTERVIEW" },
-            { nameAr: "عرض وظيفي", nameEn: "Offer", kind: "OFFER" },
-            { nameAr: "تعيين", nameEn: "Hired", kind: "HIRED" },
+            { nameAr: "جديد", nameEn: "New", kind: "SCREENING", requirements: [] },
+            { nameAr: "مقابلة", nameEn: "Interview", kind: "INTERVIEW", requirements: [] },
+            { nameAr: "عرض وظيفي", nameEn: "Offer", kind: "OFFER", requirements: [] },
+            { nameAr: "تعيين", nameEn: "Hired", kind: "HIRED", requirements: [] },
           ]}
         />
       </Section>

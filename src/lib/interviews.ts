@@ -5,6 +5,7 @@ import { markReviewHandled } from "@/lib/manager-review";
 import { notifyInterview, notifyInterviewChanged, notifyInvite } from "@/lib/notify";
 import { MIN_NOTICE_MS, commonSlots, overlaps, type Person, type Range } from "@/lib/slots";
 import { endOfZonedDay, utcToZonedLocal } from "@/lib/zoned-time";
+import { hasMissingBefore } from "@/lib/requirements";
 import { inTransaction } from "@/lib/transaction";
 import type { Prisma } from "@/generated/prisma/client";
 import type { InterviewType } from "@/generated/prisma/enums";
@@ -93,9 +94,10 @@ export async function enterInterviewStage(tx: Tx, applicationId: string) {
   const stage = await tx.pipelineStage.findFirst({
     where: { jobId: app.jobId, kind: "INTERVIEW", order: { gt: app.stage?.order ?? -1 } },
     orderBy: { order: "asc" },
-    select: { id: true },
+    select: { id: true, order: true },
   });
-  if (stage) await tx.application.update({ where: { id: applicationId }, data: { stageId: stage.id, stageEnteredAt: new Date() } });
+  // الموعد يبقى محجوزًا، والمرشح في مرحلته حتى تكتمل متطلباتها
+  if (stage && !(await hasMissingBefore(tx, applicationId, app.jobId, stage.order))) await tx.application.update({ where: { id: applicationId }, data: { stageId: stage.id, stageEnteredAt: new Date() } });
 }
 
 /** دعوة لم تُحجز ينتهي دورها عند دعوة جديدة، أو جدولة يدوية، أو الانتقال إلى العرض */

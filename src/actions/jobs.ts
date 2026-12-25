@@ -11,6 +11,7 @@ import { endOfZonedDay, zonedLocalToUtc } from "@/lib/pipeline";
 import { rescoreApplications } from "@/lib/rescore";
 import { rejectApplication } from "@/lib/reject";
 import { DEPARTMENTS_TAG, JOBS_TAG, isHiringDone, makeSlug, remainingWhere } from "@/lib/jobs";
+import { parseRequirements } from "@/lib/requirement-rules";
 import { inTransaction } from "@/lib/transaction";
 import { JOB_APPROVERS, JOB_EDITORS, STAFF_ROLES, canApproveJobs } from "@/lib/roles";
 import { departmentSchema, jobSchema } from "@/lib/validation";
@@ -99,10 +100,11 @@ export async function saveJobAction(
     stageTemplateId || !jobId
       ? await db.stageTemplate.findFirst({
           where: stageTemplateId ? { id: stageTemplateId } : { isDefault: true },
-          select: { stages: { orderBy: { order: "asc" }, select: { nameAr: true, nameEn: true, order: true, kind: true } } },
+          select: { stages: { orderBy: { order: "asc" }, select: { nameAr: true, nameEn: true, order: true, kind: true, requirements: true } } },
         })
       : null;
   if ((stageTemplateId || !jobId) && !template) return { error: "templateMissing" };
+  const stageRows = template?.stages.map(({ requirements, ...s }) => ({ ...s, requirements: { create: parseRequirements(requirements).map((r, order) => ({ ...r, order })) } }));
 
   const data = {
     ...fields,
@@ -194,7 +196,7 @@ export async function saveJobAction(
       }
       if (template) {
         await tx.pipelineStage.deleteMany({ where: { jobId } });
-        await tx.pipelineStage.createMany({ data: template.stages.map((s) => ({ ...s, jobId })) });
+        for (const s of stageRows!) await tx.pipelineStage.create({ data: { ...s, jobId } });
       }
       // أسئلة الفرز تُقفل بعد وصول أول طلب، حتى لا تختلف الإجابات عن الأسئلة
       if (applications === 0) {
@@ -244,7 +246,7 @@ export async function saveJobAction(
         ...data,
         slug: makeSlug(fields.titleEn),
         createdById: user.id,
-        stages: { create: template!.stages },
+        stages: { create: stageRows! },
         questions: { create: questionRows },
         criteria: { create: criterionRows },
       },

@@ -69,7 +69,7 @@ export async function saveStageTemplateAction(_prev: SettingsState, formData: Fo
   });
   if (!parsed.success) {
     const message = parsed.error.issues[0]?.message ?? "";
-    return { error: ["stageOrder", "stageDuplicate"].includes(message) ? message : "stageTemplateInvalid" };
+    return { error: ["stageOrder", "stageDuplicate", "requirementDuplicate"].includes(message) ? message : "stageTemplateInvalid" };
   }
   const { stages, ...names } = parsed.data;
   const rows = stages.map((s, order) => ({ ...s, order }));

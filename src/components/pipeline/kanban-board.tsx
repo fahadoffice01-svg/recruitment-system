@@ -19,6 +19,8 @@ export type KanbanCard = {
   submittedAt: string;
   tags: string[];
   failedAnswers: number;
+  /** بنود إلزامية غير مكتملة في المراحل التي بلغها */
+  missing: number;
   /** آخر رأي للمدير المباشر */
   review: "PENDING" | "ACCEPTED" | "DECLINED" | null;
   interviews: number;
@@ -113,7 +115,7 @@ export function KanbanBoard({ locale, stages, cards }: { locale: string; stages:
                       {card.rating ? ` · ${"★".repeat(card.rating)}` : ""}
                       {card.interviews ? ` · ${t("interviewsCount", { count: card.interviews })}` : ""}
                     </p>
-                    {card.score != null || card.duplicate || card.stuckDays || card.failedAnswers || card.review || card.tags.length ? (
+                    {card.score != null || card.duplicate || card.stuckDays || card.failedAnswers || card.missing || card.review || card.tags.length ? (
                       <div className="flex flex-wrap gap-1">
                         {card.score != null ? <span data-card-score className="rounded bg-slate-900 px-1.5 text-xs text-white dark:bg-slate-100 dark:text-slate-900">{t("scoreOf", { score: card.score })}</span> : null}
                         {card.duplicate ? <span className="rounded bg-amber-50 px-1.5 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-300">{t("possibleDuplicate")}</span> : null}
@@ -134,6 +136,9 @@ export function KanbanBoard({ locale, stages, cards }: { locale: string; stages:
                           <span className="rounded bg-amber-50 px-1.5 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-300">
                             {t("failedAnswers", { count: card.failedAnswers })}
                           </span>
+                        ) : null}
+                        {card.missing ? (
+                          <span data-card-missing className="rounded bg-amber-50 px-1.5 text-xs text-amber-800 dark:bg-amber-950 dark:text-amber-300">{t("missingItems", { count: card.missing })}</span>
                         ) : null}
                         {card.tags.map((tag) => (
                           <span key={tag} className="rounded bg-slate-100 px-1.5 text-xs dark:bg-slate-800" dir="auto">{tag}</span>
