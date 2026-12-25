@@ -106,7 +106,7 @@ export function JobForm({
   initial: JobFormValues;
   companies: { id: string; name: string }[];
   departments: { id: string; name: string; companyId: string }[];
-  templates: { id: string; name: string; stages: string[] }[];
+  templates: { id: string; name: string; companyId: string | null; defaultFor: string[]; stages: string[] }[];
   staff: { id: string; name: string; companyId: string | null }[];
   timeZone: string;
   hasApplications?: boolean;
@@ -117,7 +117,10 @@ export function JobForm({
   const [state, action, pending] = useActionState(saveJobAction, undefined);
   const [companyId, setCompanyId] = useState(initial.companyId || (companies[0]?.id ?? ""));
   const [questions, setQuestions] = useState<QuestionDraft[]>(initial.questions);
-  const [templateId, setTemplateId] = useState(initial.id ? "" : (templates[0]?.id ?? ""));
+  const templatesOf = (company: string) => templates.filter((x) => !x.companyId || x.companyId === company);
+  // الوظيفة القائمة تبقي مراحلها ما لم يُختر قالب
+  const defaultTemplate = (company: string) => (initial.id ? "" : ((templates.find((x) => x.defaultFor.includes(company)) ?? templatesOf(company)[0])?.id ?? ""));
+  const [templateId, setTemplateId] = useState(() => defaultTemplate(companyId));
   const template = templates.find((x) => x.id === templateId);
   const [criteria, setCriteria] = useState<CriterionDraft[]>(initial.criteria);
   // نص الخيارات كما يكتبه المستخدم، ويُحوَّل إلى قائمة عند الإرسال
@@ -174,7 +177,11 @@ export function JobForm({
           <Field label={t("titleEn")} name="titleEn" defaultValue={initial.titleEn} required minLength={2} maxLength={150} dir="ltr" />
           <Field label={t("location")} name="location" defaultValue={initial.location} required minLength={2} maxLength={100} />
           {companies.length > 1 && !hasApplications ? (
-            <Select label={t("company")} name="companyId" value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
+            <Select label={t("company")} name="companyId" value={companyId} onChange={(e) => {
+                setCompanyId(e.target.value);
+                setTemplateId(defaultTemplate(e.target.value));
+              }}
+            >
               {companies.some((c) => c.id === companyId) ? null : <option value={companyId}>{t("keepCompany")}</option>}
               {companies.map((c) => (
                 <option key={c.id} value={c.id}>{c.name}</option>
@@ -238,7 +245,7 @@ export function JobForm({
           <>
             <Select label={t("stageTemplate")} name="stageTemplateId" value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
               {initial.id ? <option value="">{t("keepStages")}</option> : null}
-              {templates.map((x) => (
+              {templatesOf(companyId).map((x) => (
                 <option key={x.id} value={x.id}>{x.name}</option>
               ))}
             </Select>

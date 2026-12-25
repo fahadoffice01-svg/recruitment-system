@@ -17,7 +17,7 @@ const submit = (dispatch: (formData: FormData) => void) => (event: FormEvent<HTM
   startTransition(() => dispatch(formData));
 };
 
-export function CustomRuleForm({ locale, rule, departments }: { locale: string; rule?: SavedRule; departments: { id: string; name: string }[] }) {
+export function CustomRuleForm({ locale, companyId, rule, departments }: { locale: string; companyId: string | null; rule?: SavedRule; departments: { id: string; name: string }[] }) {
   const t = useTranslations("Automation");
   const [state, dispatch, pending] = useActionState(saveCustomRuleAction, undefined);
   const [event, setEvent] = useState<CustomRuleEvent>(rule?.event ?? "APPLICATION_RECEIVED");
@@ -30,6 +30,7 @@ export function CustomRuleForm({ locale, rule, departments }: { locale: string; 
   return (
     <form data-custom-form onSubmit={submit(dispatch)} className="space-y-5">
       <input type="hidden" name="locale" value={locale} />
+      <input type="hidden" name="companyId" value={companyId ?? ""} />
       {rule ? (
         <>
           <input type="hidden" name="ruleId" value={rule.id} />
@@ -93,12 +94,13 @@ export function CustomRuleForm({ locale, rule, departments }: { locale: string; 
 }
 
 /** التفعيل بعد رؤية التجربة. version يضمن أن ما يُفعَّل هو ما عُرض */
-export function CustomRuleControls({ locale, id, version, active, current }: { locale: string; id: string; version: string; active: boolean; current: number }) {
+export function CustomRuleControls({ locale, companyId, id, version, active, current }: { locale: string; companyId: string | null; id: string; version: string; active: boolean; current: number }) {
   const t = useTranslations("Automation");
   const [state, dispatch, pending] = useActionState(setCustomRuleAction, undefined);
   const hidden = (
     <>
       <input type="hidden" name="locale" value={locale} />
+      <input type="hidden" name="companyId" value={companyId ?? ""} />
       <input type="hidden" name="ruleId" value={id} />
       <input type="hidden" name="version" value={version} />
     </>

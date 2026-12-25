@@ -407,7 +407,7 @@ type StepEvent = "requested" | "reminder" | "escalated";
  */
 export async function notifyApprovalStep(requestId: string, event: StepEvent) {
   const now = new Date();
-  const person = { select: { id: true, locale: true, isActive: true, delegateUntil: true, delegate: { select: { id: true, locale: true, isActive: true } } } } as const;
+  const person = { select: { id: true, locale: true, isActive: true, companyId: true, delegateUntil: true, delegate: { select: { id: true, locale: true, isActive: true } } } } as const;
   const request = await db.approvalRequest.findUnique({
     where: { id: requestId },
     select: {
@@ -431,7 +431,7 @@ export async function notifyApprovalStep(requestId: string, event: StepEvent) {
         ? await db.user.findMany({ where: { role: "HR_MANAGER", ...staffOf(job.companyId) }, ...person })
         : step.approver ? [step.approver] : [];
   const reach = (list: typeof owners) => {
-    const all = list.filter((u) => u.isActive && !request.submitterIds.includes(u.id)).flatMap((u) => [u, ...(u.delegate?.isActive && u.delegateUntil && u.delegateUntil > now ? [u.delegate] : [])]);
+    const all = list.filter((u) => reachable(u, job.companyId) && !request.submitterIds.includes(u.id)).flatMap((u) => [u, ...(u.delegate?.isActive && u.delegateUntil && u.delegateUntil > now ? [u.delegate] : [])]);
     return [...new Map(all.filter((u) => !request.submitterIds.includes(u.id)).map((u) => [u.id, { id: u.id, locale: u.locale }])).values()];
   };
   let to = reach(owners);

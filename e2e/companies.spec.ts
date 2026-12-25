@@ -106,7 +106,7 @@ test("a group runs several companies and each team sees only its own", async ({ 
   };
   await denied(rec);
   await denied(mgr);
-  for (const path of ["settings/automation", "settings/emails", "settings/stages", "companies", "users"]) {
+  for (const path of ["settings/approvals", "companies", "users"]) {
     await mgr.goto(`/ar/dashboard/${path}`);
     await mgr.waitForURL(/\/ar\/dashboard$/);
   }

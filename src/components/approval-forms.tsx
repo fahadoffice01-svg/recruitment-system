@@ -67,6 +67,7 @@ export type PolicyValues = {
   nameAr: string;
   nameEn: string;
   priority: number;
+  companyId: string;
   departmentId: string;
   minSalary: string;
   minOpenings: string;
@@ -77,11 +78,16 @@ export type PolicyValues = {
 /** قيمة قائمة المعتمد: نوع عام، أو معرّف موظف */
 const stepValue = (s: PolicyValues["steps"][number]) => s.userId ?? s.type;
 
-export function PolicyForm({ locale, initial, departments, staff }: { locale: string; initial: PolicyValues; departments: Option[]; staff: Option[] }) {
+export function PolicyForm({ locale, initial, companies, departments, staff }: { locale: string; initial: PolicyValues; companies: Option[]; departments: (Option & { companyId: string })[]; staff: (Option & { companyId?: string | null })[] }) {
   const t = useTranslations("Approvals");
   const { state, onSubmit, pending } = useApprovalForm(savePolicyAction);
   const [kind, setKind] = useState(initial.kind);
+  const [companyId, setCompanyId] = useState(initial.companyId);
+  const [departmentId, setDepartmentId] = useState(initial.departmentId);
+  // من يعتمد لشركة: موظفوها ومن نطاقه المجموعة. وسلسلة كل الشركات لمن نطاقه المجموعة
+  const owner = departments.find((d) => d.id === departmentId)?.companyId ?? companyId;
   const [steps, setSteps] = useState(() => initial.steps.map((s, key) => ({ key, value: stepValue(s) })));
+  const approvers = staff.filter((u) => !u.companyId || u.companyId === owner || steps.some((s) => s.value === u.id));
   const payload = steps.map(({ value }) => (value === "HIRING_MANAGER" || value === "HR_MANAGER" ? { type: value, userId: null } : { type: "USER", userId: value }));
   const swap = (i: number, j: number) => setSteps((list) => list.map((s, k) => (k === i ? list[j] : k === j ? list[i] : s)));
 
@@ -106,9 +112,26 @@ export function PolicyForm({ locale, initial, departments, staff }: { locale: st
           ))}
         </Select>
         <Field label={t("priority")} name="priority" type="number" min={1} max={999} required defaultValue={initial.priority} hint={t("priorityHint")} />
-        <Select label={t("department")} name="departmentId" defaultValue={initial.departmentId}>
+        {companies.length > 1 || companyId ? (
+          <Select
+            label={t("company")}
+            name="companyId"
+            value={companyId}
+            onChange={(e) => {
+              setCompanyId(e.target.value);
+              setDepartmentId("");
+            }}
+          >
+            <option value="">{t("anyCompany")}</option>
+            {companies.some((c) => c.id === companyId) || !companyId ? null : <option value={companyId}>{t("archivedCompany")}</option>}
+            {companies.map((c) => (
+              <option key={c.id} value={c.id}>{c.name}</option>
+            ))}
+          </Select>
+        ) : null}
+        <Select label={t("department")} name="departmentId" value={departmentId} onChange={(e) => setDepartmentId(e.target.value)}>
           <option value="">{t("anyDepartment")}</option>
-          {departments.map((d) => (
+          {departments.filter((d) => !companyId || d.companyId === companyId).map((d) => (
             <option key={d.id} value={d.id}>{d.name}</option>
           ))}
         </Select>
@@ -137,7 +160,7 @@ export function PolicyForm({ locale, initial, departments, staff }: { locale: st
                   <option value="HIRING_MANAGER">{t("types.HIRING_MANAGER")}</option>
                   <option value="HR_MANAGER">{t("types.HR_MANAGER")}</option>
                   <optgroup label={t("types.USER")}>
-                    {staff.map((u) => (
+                    {approvers.map((u) => (
                       <option key={u.id} value={u.id}>{u.name}</option>
                     ))}
                   </optgroup>

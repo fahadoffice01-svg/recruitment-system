@@ -1,10 +1,21 @@
 import { describe, expect, it } from "vitest";
 import { isAboveRange, selectPolicy } from "@/lib/approval-policy";
 
-const policy = (id: string, over = {}) => ({ id, priority: 10, createdAt: new Date(0), departmentId: null, minSalary: null, minOpenings: null, aboveRange: false, ...over });
-const facts = { departmentId: "it", salary: 20000, currency: "SAR", openings: 2, aboveRange: false };
+const policy = (id: string, over = {}) => ({ id, priority: 10, createdAt: new Date(0), companyId: null, departmentId: null, minSalary: null, minOpenings: null, aboveRange: false, ...over });
+const facts = { companyId: "riyadh", departmentId: "it", salary: 20000, currency: "SAR", openings: 2, aboveRange: false };
 
 describe("selectPolicy", () => {
+  it("prefers the department, then the company, then the group, whatever the priority", () => {
+    const group = policy("group", { priority: 1 });
+    const company = policy("company", { companyId: "riyadh", priority: 5 });
+    const department = policy("department", { departmentId: "it", priority: 9 });
+    expect(selectPolicy([group, company, department], facts)?.id).toBe("department");
+    expect(selectPolicy([group, company], facts)?.id).toBe("company");
+    expect(selectPolicy([group, policy("other", { companyId: "jeddah" })], facts)?.id).toBe("group");
+  });
+  it("keeps a group chain for offers above the range ahead of a usual department chain", () => {
+    expect(selectPolicy([policy("above", { aboveRange: true }), policy("usual", { departmentId: "it" })], { ...facts, aboveRange: true })?.id).toBe("above");
+  });
   it("returns null when nothing matches", () => {
     expect(selectPolicy([policy("a", { departmentId: "hr" }), policy("b", { minSalary: 20001 }), policy("c", { minOpenings: 3 })], facts)).toBeNull();
   });

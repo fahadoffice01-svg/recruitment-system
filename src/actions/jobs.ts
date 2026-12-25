@@ -112,10 +112,12 @@ export async function saveJobAction(
   }
 
   // الوظيفة الجديدة بلا اختيار تأخذ القالب الافتراضي، والقائمة بلا اختيار تبقي مراحلها
+  const visible = { OR: [{ companyId: null }, { companyId }] };
+  const chosen = stageTemplateId ?? (jobId ? undefined : (await db.company.findUnique({ where: { id: companyId }, select: { stageTemplateId: true } }))?.stageTemplateId);
   const template =
     stageTemplateId || !jobId
       ? await db.stageTemplate.findFirst({
-          where: stageTemplateId ? { id: stageTemplateId } : { isDefault: true },
+          where: chosen ? { id: chosen, ...visible } : { isDefault: true },
           select: { stages: { orderBy: { order: "asc" }, select: { nameAr: true, nameEn: true, order: true, kind: true, requirements: true } } },
         })
       : null;

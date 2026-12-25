@@ -4,14 +4,14 @@ import { revalidatePath } from "next/cache";
 import { hasLocale } from "next-intl";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
-import { requireGroup } from "@/lib/scope-guard";
+import { requireSettings } from "@/lib/scope-guard";
 import { logActivity } from "@/lib/activity";
 import { JOB_APPROVERS, STAFF_ROLES } from "@/lib/roles";
 import { timeToMinute } from "@/lib/slots";
 import { zonedLocalToUtc } from "@/lib/zoned-time";
 import { routing } from "@/i18n/routing";
 
-export type AvailabilityState = { error?: "hoursInvalid" | "busyInvalid"; ok?: boolean } | undefined;
+export type AvailabilityState = { error?: "hoursInvalid" | "hoursEmpty" | "busyInvalid"; ok?: boolean } | undefined;
 
 function localeFrom(formData: FormData) {
   const value = String(formData.get("locale") ?? "");
@@ -23,31 +23,33 @@ const refresh = () => {
   revalidatePath("/[locale]/account", "layout");
 };
 
-/** أوقات الموظف الأسبوعية، أو أوقات الشركة الافتراضية لمدير التوظيف */
+/** أوقات الموظف الأسبوعية، أو أوقات العمل الافتراضية للمجموعة أو لشركة. شركة بلا أيام ترث أوقات المجموعة */
 export async function saveHoursAction(_prev: AvailabilityState, formData: FormData): Promise<AvailabilityState> {
   const company = formData.get("scope") === "company";
-  const user = company ? await requireGroup(localeFrom(formData), JOB_APPROVERS) : await requireRole(localeFrom(formData), STAFF_ROLES);
+  const { user, companyId } = company ? await requireSettings(localeFrom(formData), JOB_APPROVERS, formData) : { user: await requireRole(localeFrom(formData), STAFF_ROLES), companyId: null };
   const userId = company ? null : user.id;
-  const custom = company || formData.get("useCompany") !== "on";
+  const custom = (company && !companyId) || formData.get("useCompany") !== "on";
 
-  const windows: { userId: string | null; weekday: number; startMinute: number; endMinute: number }[] = [];
+  const windows: { userId: string | null; companyId: string | null; weekday: number; startMinute: number; endMinute: number }[] = [];
   if (custom) {
     for (let weekday = 0; weekday < 7; weekday++) {
       if (formData.get(`day_${weekday}`) !== "on") continue;
       const startMinute = timeToMinute(String(formData.get(`start_${weekday}`) ?? ""));
       const endMinute = timeToMinute(String(formData.get(`end_${weekday}`) ?? ""));
       if (startMinute == null || endMinute == null || endMinute <= startMinute) return { error: "hoursInvalid" };
-      windows.push({ userId, weekday, startMinute, endMinute });
+      windows.push({ userId, companyId, weekday, startMinute, endMinute });
     }
+    // بلا أيام تعني الوراثة، فلا تُحفظ خطأً مكان أوقات خاصة
+    if (companyId && !windows.length) return { error: "hoursEmpty" };
   }
   await db.$transaction(async (tx) => {
     // حفظان في اللحظة نفسها يتتابعان، فيبقى الأخير وحده
-    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`availability:${userId ?? "company"}`}))`;
-    await tx.availabilityWindow.deleteMany({ where: { userId } });
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`availability:${userId ?? companyId ?? "company"}`}))`;
+    await tx.availabilityWindow.deleteMany({ where: { userId, companyId } });
     await tx.availabilityWindow.createMany({ data: windows });
     if (!company) await tx.user.update({ where: { id: user.id }, data: { customAvailability: custom } });
   });
-  if (company) await logActivity({ actorId: user.id, action: "availability.company_updated", entityType: "System", entityId: "availability" });
+  if (company) await logActivity({ actorId: user.id, action: "availability.company_updated", entityType: "System", entityId: "availability", metadata: { companyId, inherited: !custom } });
   refresh();
   return { ok: true };
 }

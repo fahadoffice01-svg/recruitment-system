@@ -25,8 +25,7 @@ export async function DashboardNav() {
     items.push({ href: "/dashboard/reports", label: t("reports") });
     items.push({ href: "/dashboard/departments", label: t("departments") });
   }
-  // إعدادات تسري على كل الشركات
-  if (canApproveJobs(user.role) && !user.companyId) {
+  if (canApproveJobs(user.role)) {
     items.push({ href: "/dashboard/settings/stages", label: t("stages") });
     items.push({ href: "/dashboard/settings/automation", label: t("automation") });
     items.push({ href: "/dashboard/settings/emails", label: t("emails") });

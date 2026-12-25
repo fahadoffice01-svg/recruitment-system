@@ -4,26 +4,29 @@ import { connection } from "next/server";
 import { deleteBusyAction } from "@/actions/availability";
 import { secondaryButtonClass } from "@/components/ui";
 import { Section } from "@/components/ui-extra";
+import { loadHours, type Hours } from "@/lib/company-settings";
 import { db } from "@/lib/db";
-import { requireRole } from "@/lib/dal";
+import { settingsPage } from "@/lib/scope-guard";
+import { ScopeBadge, SettingsScope } from "@/components/settings/scope";
 import { STAFF_ROLES, canApproveJobs } from "@/lib/roles";
 import { minuteToTime } from "@/lib/slots";
 import { APP_TIMEZONE } from "@/lib/zoned-time";
 import { BusyForm, HoursForm } from "./forms";
 
 /** أوقات الموظف للمقابلات، وأوقات الشركة الافتراضية لمدير التوظيف */
-export default async function AvailabilityPage() {
+export default async function AvailabilityPage({ searchParams }: PageProps<"/[locale]/dashboard/availability">) {
   const locale = await rootLocale();
-  const user = await requireRole(locale, STAFF_ROLES);
+  const { user, companyId, companies, tabs } = await settingsPage(locale, STAFF_ROLES, searchParams);
   await connection();
-  const [t, format, me, company, busy] = await Promise.all([
+  const [t, format, me, hoursOf, busy] = await Promise.all([
     getTranslations("Availability"),
     getFormatter(),
     db.user.findUniqueOrThrow({ where: { id: user.id }, select: { customAvailability: true, availability: true } }),
-    db.availabilityWindow.findMany({ where: { userId: null } }),
+    loadHours([user.companyId, companyId]),
     db.busyTime.findMany({ where: { userId: user.id, endsAt: { gt: new Date() } }, orderBy: { startsAt: "asc" } }),
   ]);
-  const hours = (rows: typeof company) => rows.map((w) => ({ weekday: w.weekday, start: minuteToTime(w.startMinute), end: minuteToTime(w.endMinute) }));
+  const hours = (rows: Hours[]) => rows.map((w) => ({ weekday: w.weekday, start: minuteToTime(w.startMinute), end: minuteToTime(w.endMinute) }));
+  const shared = hoursOf(companyId);
   const dt = (d: Date) => format.dateTime(d, { dateStyle: "medium", timeStyle: "short" });
 
   return (
@@ -33,7 +36,7 @@ export default async function AvailabilityPage() {
         <p className="mt-2 text-slate-600 dark:text-slate-400">{t("subtitle", { tz: APP_TIMEZONE })}</p>
       </div>
       <Section title={t("myHours")}>
-        <HoursForm scope="mine" hours={hours(me.customAvailability ? me.availability : company)} useCompany={!me.customAvailability} />
+        <HoursForm scope="mine" hours={hours(me.customAvailability ? me.availability : hoursOf(user.companyId).hours)} useCompany={!me.customAvailability} />
       </Section>
       <Section title={t("busy")}>
         <p className="text-sm text-slate-600 dark:text-slate-400">{t("busyHint")}</p>
@@ -56,10 +59,12 @@ export default async function AvailabilityPage() {
         ) : null}
         <BusyForm timeZone={APP_TIMEZONE} />
       </Section>
-      {canApproveJobs(user.role) && !user.companyId ? (
+      {canApproveJobs(user.role) ? (
         <Section title={t("companyHours")}>
           <p className="text-sm text-slate-600 dark:text-slate-400">{t("companyHint")}</p>
-          <HoursForm scope="company" hours={hours(company)} />
+          <SettingsScope path="/dashboard/availability" tabs={tabs} companies={companies} companyId={companyId} />
+          <ScopeBadge companyId={companyId} own={shared.own} />
+          <HoursForm key={companyId} scope="company" companyId={companyId} hours={hours(shared.hours)} useCompany={!!companyId && !shared.own} />
         </Section>
       ) : null}
     </div>

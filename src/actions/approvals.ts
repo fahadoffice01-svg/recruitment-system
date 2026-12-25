@@ -60,6 +60,7 @@ const policySchema = z.object({
   nameAr: z.string().trim().min(2).max(100),
   nameEn: z.string().trim().min(2).max(100),
   priority: z.coerce.number().int().min(1).max(999),
+  companyId: z.preprocess((v) => v || null, z.string().max(50).nullable()),
   departmentId: z.preprocess((v) => v || null, z.string().max(50).nullable()),
   minSalary: optionalMin(10_000_000),
   minOpenings: optionalMin(1000),
@@ -83,7 +84,7 @@ function parseSteps(raw: FormDataEntryValue | null): unknown {
 export async function savePolicyAction(_prev: ApprovalState, formData: FormData): Promise<ApprovalState> {
   const user = await requireRole(localeFrom(formData), ["ADMIN"]);
   const parsed = policySchema.safeParse({
-    ...Object.fromEntries(["kind", "nameAr", "nameEn", "priority", "departmentId", "minSalary", "minOpenings", "aboveRange"].map((k) => [k, formData.get(k)])),
+    ...Object.fromEntries(["kind", "nameAr", "nameEn", "priority", "companyId", "departmentId", "minSalary", "minOpenings", "aboveRange"].map((k) => [k, formData.get(k)])),
     steps: parseSteps(formData.get("steps")),
   });
   if (!parsed.success) return { error: "policyInvalid" };
@@ -93,7 +94,15 @@ export async function savePolicyAction(_prev: ApprovalState, formData: FormData)
 
   const userIds = [...new Set(steps.flatMap((s) => (s.userId ? [s.userId] : [])))];
   if ((await db.user.count({ where: { id: { in: userIds }, ...activeStaff } })) !== userIds.length) return { error: "approverInactive" };
-  if (data.departmentId && !(await db.department.findUnique({ where: { id: data.departmentId }, select: { id: true } }))) return { error: "policyInvalid" };
+  const { companyId, departmentId } = data;
+  const department = departmentId ? await db.department.findUnique({ where: { id: departmentId }, select: { companyId: true } }) : null;
+  if (departmentId && (!department || (companyId && department.companyId !== companyId))) return { error: "policyInvalid" };
+  if (companyId && !(await db.company.count({ where: { id: companyId } }))) return { error: "policyInvalid" };
+  // المعتمد يغطي كل ما تنطبق عليه السلسلة: موظف من شركتها، أو من نطاقه المجموعة
+  const owner = department?.companyId ?? companyId;
+  if ((await db.user.count({ where: { id: { in: userIds }, ...staffOf(owner) } })) !== userIds.length) return { error: "approverOutside" };
+  // سلسلة القسم تعرف شركتها منه
+  if (departmentId) data.companyId = null;
 
   const rows = steps.map((s, order) => ({ ...s, order }));
   let id = String(formData.get("policyId") ?? "");

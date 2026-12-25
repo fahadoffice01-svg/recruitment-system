@@ -5,9 +5,9 @@ export const APPROVAL_KINDS = ["JOB", "OFFER"] as const satisfies readonly Appro
 export const MAX_APPROVAL_STEPS = 6;
 
 /** ما تُقارن به شروط السلاسل: بيانات الوظيفة، أو العرض مع وظيفته */
-export type ApprovalFacts = { departmentId: string | null; salary: number | null; currency: string; openings: number | null; aboveRange: boolean };
+export type ApprovalFacts = { companyId: string; departmentId: string | null; salary: number | null; currency: string; openings: number | null; aboveRange: boolean };
 
-type PolicyConditions = { priority: number; createdAt: Date; departmentId: string | null; minSalary: number | null; minOpenings: number | null; aboveRange: boolean };
+type PolicyConditions = { priority: number; createdAt: Date; companyId: string | null; departmentId: string | null; minSalary: number | null; minOpenings: number | null; aboveRange: boolean };
 
 /** عملة حدود الرواتب في السلاسل */
 const POLICY_CURRENCY = "SAR";
@@ -19,6 +19,7 @@ export function isAboveRange(range: { salaryMax: number | null; salaryCurrency: 
 
 function matches(policy: PolicyConditions, facts: ApprovalFacts) {
   if (policy.aboveRange && !facts.aboveRange) return false;
+  if (policy.companyId && policy.companyId !== facts.companyId) return false;
   if (policy.departmentId && policy.departmentId !== facts.departmentId) return false;
   // عرض بعملة أخرى لا يُقارن بحد بالريال، فيأخذ المسار الأشد بدل أن يفلت منه
   if (policy.minSalary != null && facts.currency === POLICY_CURRENCY && (facts.salary ?? 0) < policy.minSalary) return false;
@@ -26,7 +27,10 @@ function matches(policy: PolicyConditions, facts: ApprovalFacts) {
   return true;
 }
 
-/** أول سلسلة تنطبق شروطها: سلاسل تجاوز النطاق، ثم حسب الأولوية (الأصغر أولًا)، أو لا شيء فيبقى الاعتماد المعتاد من مدير التوظيف */
+/** القسم ثم الشركة ثم المجموعة */
+const breadth = (p: PolicyConditions) => (p.departmentId ? 0 : p.companyId ? 1 : 2);
+
+/** أول سلسلة تنطبق شروطها: سلاسل تجاوز النطاق، ثم الأكثر تحديدًا، ثم حسب الأولوية (الأصغر أولًا)، أو لا شيء فيبقى الاعتماد المعتاد من مدير التوظيف */
 export function selectPolicy<T extends PolicyConditions>(policies: T[], facts: ApprovalFacts): T | null {
-  return [...policies].sort((a, b) => Number(b.aboveRange) - Number(a.aboveRange) || a.priority - b.priority || a.createdAt.getTime() - b.createdAt.getTime()).find((p) => matches(p, facts)) ?? null;
+  return [...policies].sort((a, b) => Number(b.aboveRange) - Number(a.aboveRange) || breadth(a) - breadth(b) || a.priority - b.priority || a.createdAt.getTime() - b.createdAt.getTime()).find((p) => matches(p, facts)) ?? null;
 }

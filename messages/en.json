@@ -1085,7 +1085,9 @@
     "mandatory": "Mandatory",
     "addRequirement": "Add item",
     "removeRequirement": "Remove item {name}",
-    "requirementsHint": "A candidate cannot move past this stage until its mandatory items are accepted. Ask only for what you need, and leave ID copies to the last stage before the offer."
+    "requirementsHint": "A candidate cannot move past this stage until its mandatory items are accepted. Ask only for what you need, and leave ID copies to the last stage before the offer.",
+    "groupTemplate": "This pipeline belongs to the whole group. You can use it for the company, but it is edited in the group settings.",
+    "defaultFor": "Default pipeline for: {names}. It cannot be deleted until another one is chosen."
   },
   "Reports": {
     "title": "Reports",
@@ -1214,7 +1216,7 @@
       }
     },
     "custom": {
-      "title": "Company rules",
+      "title": "Custom rules",
       "intro": "Build your own rules from an event, conditions and an action. No rule can reject a candidate, send an offer or record a hire.",
       "empty": "No company rules yet.",
       "new": "New rule",
@@ -1338,7 +1340,7 @@
     "delegateUntil": "Until",
     "saveDelegate": "Save delegation",
     "policiesTitle": "Approval chains",
-    "policiesIntro": "The first chain whose conditions match applies to each job or offer. Without a match, the HR manager approves as usual. No one approves their own request: that step goes to their manager.",
+    "policiesIntro": "One matching chain applies to each job or offer, the most specific first: department, then company, then group. A department chain replaces the group chain; it does not add to it. Without a match, the HR manager approves as usual. No one approves their own request: that step goes to their manager.",
     "newPolicy": "New chain",
     "createPolicy": "Create chain",
     "save": "Save",
@@ -1353,7 +1355,7 @@
       "OFFER": "Job offers"
     },
     "priority": "Priority",
-    "priorityHint": "Lower numbers are checked first.",
+    "priorityHint": "Among equally specific chains, lower numbers are checked first.",
     "priorityN": "Priority {n}",
     "anyDepartment": "All departments",
     "minSalary": "When salary reaches (SAR)",
@@ -1385,19 +1387,23 @@
       "approverInactive": "An approver's account is inactive. Choose someone else.",
       "policyChanged": "A colleague changed this chain. Refresh, then edit again.",
       "rangeChanged": "The job salary range changed and this offer is now above it. Reject it so the recruiter can save it again with a reason.",
-      "requirementsMissing": "The candidate's mandatory items are no longer complete, so the offer can't be sent now. Complete or waive them, then approve."
+      "requirementsMissing": "The candidate's mandatory items are no longer complete, so the offer can't be sent now. Complete or waive them, then approve.",
+      "approverOutside": "An approver's scope does not cover everything this chain applies to. Choose someone from the same company or with group scope."
     },
     "aboveRange": "Only for offers above the job salary range. Checked before other chains",
     "salaryRange": "Job salary range",
-    "rangeReason": "Reason for going above the range"
+    "rangeReason": "Reason for going above the range",
+    "company": "Company",
+    "anyCompany": "All companies",
+    "archivedCompany": "Archived company"
   },
   "Availability": {
     "title": "My interview hours",
     "subtitle": "Candidates choose from times when every interviewer is free. All times are in the company time zone ({tz}).",
     "myHours": "My weekly hours",
     "useCompany": "Use the company hours",
-    "companyHours": "Default company hours",
-    "companyHint": "Applies to every staff member who has not set their own hours.",
+    "companyHours": "Default working hours",
+    "companyHint": "Applies to every staff member who has not set their own hours. Offer deadlines count these days.",
     "busy": "Busy times and leave",
     "busyHint": "Candidates are never offered these times. Only you see the reason; colleagues only see that you are busy.",
     "busyFrom": "From ({tz})",
@@ -1422,7 +1428,17 @@
     },
     "errors": {
       "hoursInvalid": "The end must be after the start on every selected day.",
-      "busyInvalid": "Choose an end after the start and in the future, for at most one year."
-    }
+      "busyInvalid": "Choose an end after the start and in the future, for at most one year.",
+      "hoursEmpty": "Select at least one working day, or use the group hours."
+    },
+    "useGroup": "Use the group hours"
+  },
+  "SettingsScope": {
+    "label": "Settings scope",
+    "group": "Group",
+    "companyHint": "Settings for {name}. Anything you leave unchanged follows the group settings, including later changes.",
+    "own": "Company setting",
+    "inherited": "From the group",
+    "inherit": "Use the group setting"
   }
 }

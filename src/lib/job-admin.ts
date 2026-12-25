@@ -58,14 +58,15 @@ export async function getJobForEdit(user: CurrentUser, id: string) {
   return { values, applicationCount: job._count.applications };
 }
 
-/** قوالب المراحل لنموذج الوظيفة، والافتراضي أولًا */
-export async function stageTemplateOptions(locale: string) {
+/** قوالب المراحل لنموذج الوظيفة: قوالب المجموعة والشركات ضمن نطاق الموظف. وافتراضي المجموعة أولًا، وdefaultFor الشركات التي اختارت القالب */
+export async function stageTemplateOptions(user: Pick<CurrentUser, "companyId">, locale: string) {
   const rows = await db.stageTemplate.findMany({
+    where: user.companyId ? { OR: [{ companyId: null }, { companyId: user.companyId }] } : {},
     orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }],
-    include: { stages: { orderBy: { order: "asc" } } },
+    include: { stages: { orderBy: { order: "asc" } }, defaultFor: { where: user.companyId ? { id: user.companyId } : {}, select: { id: true } } },
   });
   const name = (r: { nameAr: string; nameEn: string }) => (locale === "ar" ? r.nameAr : r.nameEn);
-  return rows.map((r) => ({ id: r.id, name: name(r), stages: r.stages.map(name) }));
+  return rows.map((r) => ({ id: r.id, name: name(r), companyId: r.companyId, defaultFor: r.defaultFor.map((c) => c.id), stages: r.stages.map(name) }));
 }
 
 /**

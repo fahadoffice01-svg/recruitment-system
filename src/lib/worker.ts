@@ -15,7 +15,7 @@ import type { Prisma } from "@/generated/prisma/client";
 
 const LINK_LABEL = { ar: "فتح النظام", en: "Open" } as const;
 
-/** إرسال رسالة واحدة: القالب من قاعدة البيانات إن عُدّل، وإلا القالب الافتراضي */
+/** إرسال رسالة واحدة: قالب شركة الرسالة، ثم قالب المجموعة إن عُدّل، وإلا القالب الافتراضي */
 export async function sendEmailJob(job: EmailJob) {
   const user = await db.user.findUnique({ where: { id: job.userId }, select: { email: true, name: true, locale: true, isActive: true } });
   // المستخدم حُذف أو عُطّل بعد إضافة الرسالة
@@ -27,7 +27,9 @@ export async function sendEmailJob(job: EmailJob) {
   }
   const locale = user.locale;
   const defaults = EMAIL_EVENTS[job.event];
-  const custom = isCustomizable(job.event) ? await db.emailTemplate.findUnique({ where: { event: job.event } }) : null;
+  const { event, companyId } = job;
+  const own = isCustomizable(event) && companyId ? await db.companyEmailTemplate.findUnique({ where: { companyId_event: { companyId, event } } }) : null;
+  const custom = own ?? (isCustomizable(event) ? await db.emailTemplate.findUnique({ where: { event } }) : null);
   const template = {
     subject: (locale === "ar" ? custom?.subjectAr : custom?.subjectEn) || (locale === "ar" ? defaults.subjectAr : defaults.subjectEn),
     body: (locale === "ar" ? custom?.bodyAr : custom?.bodyEn) || (locale === "ar" ? defaults.bodyAr : defaults.bodyEn),

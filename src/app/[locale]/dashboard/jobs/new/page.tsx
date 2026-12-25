@@ -14,7 +14,7 @@ export default async function NewJobPage() {
     getTranslations("Jobs"),
     companyOptions(user, locale),
     departmentOptions(user, locale),
-    stageTemplateOptions(locale),
+    stageTemplateOptions(user, locale),
     // موظف المجموعة يختار الشركة في النموذج، فتُصفّى القائمة هناك
     staffOptions(user.companyId ? { companyId: user.companyId } : {}),
   ]);

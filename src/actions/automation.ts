@@ -3,13 +3,14 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { hasLocale } from "next-intl";
 import { db } from "@/lib/db";
-import { requireGroup, requireScoped } from "@/lib/scope-guard";
+import { requireGroup, requireScoped, requireSettings } from "@/lib/scope-guard";
 import { logActivity } from "@/lib/activity";
 import { executeRun, runAutomations } from "@/lib/automation";
 import { AUTOMATION_RULES, isRuleKey, isValidParam } from "@/lib/automation-rules";
 import { JOBS_TAG } from "@/lib/jobs";
 import { JOB_APPROVERS, JOB_EDITORS } from "@/lib/roles";
 import { routing } from "@/i18n/routing";
+import type { Prisma } from "@/generated/prisma/client";
 import type { AutomationMode } from "@/generated/prisma/enums";
 
 export type AutomationState = { error?: string; ok?: boolean; done?: number } | undefined;
@@ -24,9 +25,12 @@ function refresh() {
   revalidatePath("/[locale]/dashboard", "layout");
 }
 
-/** حفظ وضع قاعدة وإعداداتها */
+/** المعلّق سُجل بالإعداد السابق، فيُعاد تسجيله بالجديد في الدورة التالية. تعديل المجموعة لا يمس شركة لها إعداد يخصها */
+const dropPending = (key: string, job: Prisma.JobWhereInput) => db.automationRun.deleteMany({ where: { ruleKey: key, status: { in: ["SUGGESTED", "SCHEDULED"] }, job } });
+
+/** حفظ وضع قاعدة وإعداداتها، للمجموعة أو لشركة */
 export async function saveRuleAction(_prev: AutomationState, formData: FormData): Promise<AutomationState> {
-  const user = await requireGroup(localeFrom(formData), JOB_APPROVERS);
+  const { user, companyId } = await requireSettings(localeFrom(formData), JOB_APPROVERS, formData);
   const key = String(formData.get("key") ?? "");
   if (!isRuleKey(key)) return { error: "invalid" };
   const rule = AUTOMATION_RULES[key];
@@ -39,14 +43,25 @@ export async function saveRuleAction(_prev: AutomationState, formData: FormData)
     if (!isValidParam(limits, value)) return { error: "invalid" };
     params[name] = value;
   }
-  await db.$transaction([
-    db.automationRule.upsert({ where: { key }, update: { mode, params }, create: { key, mode, params } }),
-    // المعلّق سُجل بالإعداد السابق، فيُعاد تسجيله بالجديد في الدورة التالية
-    db.automationRun.deleteMany({ where: { ruleKey: key, status: { in: ["SUGGESTED", "SCHEDULED"] } } }),
-  ]);
-  await logActivity({ actorId: user.id, action: "automation.rule_saved", entityType: "AutomationRule", entityId: key, metadata: { mode, ...params } });
+  await db.$transaction(
+    companyId
+      ? [db.companyAutomationRule.upsert({ where: { companyId_key: { companyId, key } }, update: { mode, params }, create: { companyId, key, mode, params } }), dropPending(key, { companyId })]
+      : [db.automationRule.upsert({ where: { key }, update: { mode, params }, create: { key, mode, params } }), dropPending(key, { company: { automationRules: { none: { key } } } })],
+  );
+  await logActivity({ actorId: user.id, action: "automation.rule_saved", entityType: "AutomationRule", entityId: key, metadata: { companyId, mode, ...params } });
   refresh();
   return { ok: true };
+}
+
+/** حذف إعداد الشركة لقاعدة، فترجع إلى إعداد المجموعة */
+export async function inheritRuleAction(formData: FormData) {
+  const { user, companyId } = await requireSettings(localeFrom(formData), JOB_APPROVERS, formData);
+  const key = String(formData.get("key") ?? "");
+  if (!companyId) return;
+  const [removed] = await db.$transaction([db.companyAutomationRule.deleteMany({ where: { companyId, key } }), dropPending(key, { companyId })]);
+  if (!removed.count) return;
+  await logActivity({ actorId: user.id, action: "automation.rule_inherited", entityType: "AutomationRule", entityId: key, metadata: { companyId } });
+  refresh();
 }
 
 /** إيقاف كل الأتمتة أو استئنافها */
