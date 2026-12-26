@@ -5,12 +5,11 @@ import { secondaryButtonClass } from "@/components/ui";
 import { Section } from "@/components/ui-extra";
 import { departmentOptions } from "@/lib/job-admin";
 import { settingsPage } from "@/lib/scope-guard";
-import { JOB_APPROVERS } from "@/lib/roles";
 import { Link } from "@/i18n/navigation";
 
 export default async function NewCustomRulePage({ searchParams }: PageProps<"/[locale]/dashboard/settings/automation/custom/new">) {
   const locale = await rootLocale();
-  const { companyId, companies } = await settingsPage(locale, JOB_APPROVERS, searchParams);
+  const { companyId, companies } = await settingsPage(locale, ["settings.manage"], searchParams);
   const company = companies.find((c) => c.id === companyId);
   const [t, departments] = await Promise.all([getTranslations("Automation"), departmentOptions({ companyId }, locale, { withCompany: true })]);
   return (

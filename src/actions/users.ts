@@ -21,6 +21,15 @@ function localeFrom(formData: FormData) {
 const requireAdmin = (formData: FormData) =>
   requireRole(localeFrom(formData), ["ADMIN"]);
 
+/** دور حذفه مدير آخر بعد فتح الصفحة لا يُسند، ولو حُذف في لحظة الحفظ فمنعته قاعدة البيانات */
+const ifRoleGone = (error: { code?: string }) => {
+  if (error.code === "P2003") return null;
+  throw error;
+};
+const roleExists = async (id: string | null) => !id || (await db.customRole.count({ where: { id } })) === 1;
+
+type RoleChange = { error?: "roleGone" } | undefined;
+
 /** نطاق الموظف من النموذج: فارغ للمجموعة كلها، وundefined إن لم تصلح القيمة */
 async function scopeFor(role: Role, companyId: string): Promise<string | null | undefined> {
   if (!companyId) return null;
@@ -44,28 +53,29 @@ export async function createStaffAction(
     const field = parsed.error.issues[0]?.path[0];
     return { error: field === "password" ? "weakPassword" : "invalidInput" };
   }
-  const { name, email, password, role } = parsed.data;
+  const { name, email, password } = parsed.data;
+  const { role, customRoleId } = parsed.data.role;
+  if (!(await roleExists(customRoleId))) return { error: "invalidInput" };
   const companyId = await scopeFor(role, parsed.data.companyId);
   if (companyId === undefined) return { error: "invalidInput" };
 
   const exists = await db.user.findUnique({ where: { email }, select: { id: true } });
   if (exists) return { error: "emailTaken" };
 
-  const user = await db.user.create({
-    data: { name, email, role, companyId, passwordHash: await hashPassword(password) },
-  });
+  const user = await db.user.create({ data: { name, email, role, customRoleId, companyId, passwordHash: await hashPassword(password) } }).catch(ifRoleGone);
+  if (!user) return { error: "invalidInput" };
   await logActivity({
     actorId: admin.id,
     action: "user.created",
     entityType: "User",
     entityId: user.id,
-    metadata: { role, companyId },
+    metadata: { role, customRoleId, companyId },
   });
   revalidatePath("/[locale]/dashboard/users", "page");
   return { ok: true };
 }
 
-export async function updateRoleAction(formData: FormData) {
+export async function updateRoleAction(_prev: RoleChange, formData: FormData): Promise<RoleChange> {
   const admin = await requireAdmin(formData);
   const parsed = updateRoleSchema.safeParse({
     userId: formData.get("userId"),
@@ -76,23 +86,26 @@ export async function updateRoleAction(formData: FormData) {
 
   const target = await db.user.findUnique({
     where: { id: parsed.data.userId },
-    select: { role: true, companyId: true },
+    select: { role: true, customRoleId: true, companyId: true },
   });
   if (!target || target.role === "CANDIDATE") return;
+  const { role, customRoleId } = parsed.data.role;
+  revalidatePath("/[locale]/dashboard/users", "page");
+  if (!(await roleExists(customRoleId))) return { error: "roleGone" };
 
-  await db.user.update({
+  const updated = await db.user.update({
     where: { id: parsed.data.userId },
     // مدير النظام نطاقه المجموعة دائمًا
-    data: { role: parsed.data.role, ...(parsed.data.role === "ADMIN" && target.companyId ? { companyId: null, delegateId: null, delegateUntil: null } : {}) },
-  });
+    data: { role, customRoleId, ...(role === "ADMIN" && target.companyId ? { companyId: null, delegateId: null, delegateUntil: null } : {}) },
+  }).catch(ifRoleGone);
+  if (!updated) return { error: "roleGone" };
   await logActivity({
     actorId: admin.id,
     action: "user.role_changed",
     entityType: "User",
     entityId: parsed.data.userId,
-    metadata: { from: target.role, to: parsed.data.role },
+    metadata: { from: target.customRoleId ?? target.role, to: customRoleId ?? role },
   });
-  revalidatePath("/[locale]/dashboard/users", "page");
 }
 
 export async function toggleActiveAction(formData: FormData) {

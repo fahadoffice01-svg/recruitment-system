@@ -5,14 +5,14 @@ import { CompanyTabs } from "@/components/company-tabs";
 import { companyOptions } from "@/lib/companies";
 import { requireRole } from "@/lib/dal";
 import { PERIODS, getReport, type Period } from "@/lib/reports";
-import { JOB_APPROVERS } from "@/lib/roles";
+import { can } from "@/lib/roles";
 import { Link } from "@/i18n/navigation";
 import { Section } from "@/components/ui-extra";
 
 /** لوحة التقارير لمدير التوظيف ومدير النظام */
 export default async function ReportsPage({ searchParams }: PageProps<"/[locale]/dashboard/reports">) {
   const locale = await rootLocale();
-  const user = await requireRole(locale, JOB_APPROVERS);
+  const user = await requireRole(locale, ["reports.view"]);
   await connection();
   const { period: raw, company: rawCompany } = await searchParams;
   const period: Period = typeof raw === "string" && raw in PERIODS ? (raw as Period) : "90";
@@ -95,7 +95,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/[locale]
           <Section title={t("byJob")}>
             <CountsTable
               label={t("job")}
-              rows={report.jobs.map((j) => ({ ...j, name: <Link href={`/dashboard/jobs/${j.id}/pipeline`} className="hover:underline">{ar ? j.titleAr : j.titleEn}</Link> }))}
+              rows={report.jobs.map((j) => ({ ...j, name: can(user, "candidates.manage") ? <Link href={`/dashboard/jobs/${j.id}/pipeline`} className="hover:underline">{ar ? j.titleAr : j.titleEn}</Link> : ar ? j.titleAr : j.titleEn }))}
             />
           </Section>
           {report.sectors.length ? (

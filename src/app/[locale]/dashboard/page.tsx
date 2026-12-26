@@ -26,7 +26,7 @@ export default async function DashboardPage() {
     <div className="mx-auto max-w-5xl space-y-8 px-6 py-12">
       <div>
         <h1 className="text-3xl font-bold">{t("welcome", { name: user.name ?? user.email })}</h1>
-        <p className="mt-2 text-slate-600 dark:text-slate-400">{t("roleLabel", { role: tRoles(user.role) })}</p>
+        <p className="mt-2 text-slate-600 dark:text-slate-400">{t("roleLabel", { role: user.customRole ? (ar ? user.customRole.nameAr : user.customRole.nameEn) : tRoles(user.role) })}</p>
       </div>
       {queues.length === 0 ? (
         <p className="rounded-xl border border-dashed border-slate-300 p-6 text-slate-600 dark:border-slate-700 dark:text-slate-400">{t("allClear")}</p>

@@ -7,7 +7,6 @@ import { db } from "@/lib/db";
 import { requireSettings } from "@/lib/scope-guard";
 import { logActivity } from "@/lib/activity";
 import { isCustomizable, isEmailEvent } from "@/lib/email-templates";
-import { JOB_APPROVERS } from "@/lib/roles";
 import { inTransaction } from "@/lib/transaction";
 import { stageTemplateSchema } from "@/lib/validation";
 import { routing } from "@/i18n/routing";
@@ -28,7 +27,7 @@ const templateSchema = z.object({
 
 /** حفظ تعديل قالب بريد: لمدير التوظيف ومدير النظام */
 export async function saveEmailTemplateAction(_prev: SettingsState, formData: FormData): Promise<SettingsState> {
-  const { user, companyId } = await requireSettings(localeFrom(formData), JOB_APPROVERS, formData);
+  const { user, companyId } = await requireSettings(localeFrom(formData), ["settings.manage"], formData);
   const event = String(formData.get("event") ?? "");
   if (!isEmailEvent(event) || !isCustomizable(event)) return { error: "invalidEvent" };
   const parsed = templateSchema.safeParse(Object.fromEntries(["subjectAr", "subjectEn", "bodyAr", "bodyEn"].map((k) => [k, formData.get(k) ?? ""])));
@@ -42,7 +41,7 @@ export async function saveEmailTemplateAction(_prev: SettingsState, formData: Fo
 
 /** حذف التعديل: الشركة ترجع إلى قالب المجموعة، والمجموعة إلى القالب الأصلي */
 export async function resetEmailTemplateAction(formData: FormData) {
-  const { user, companyId } = await requireSettings(localeFrom(formData), JOB_APPROVERS, formData);
+  const { user, companyId } = await requireSettings(localeFrom(formData), ["settings.manage"], formData);
   const event = String(formData.get("event") ?? "");
   if (!isEmailEvent(event)) return;
   if (companyId) await db.companyEmailTemplate.deleteMany({ where: { companyId, event } });
@@ -63,7 +62,7 @@ function parseStages(raw: FormDataEntryValue | null): unknown {
 
 /** إنشاء قالب مراحل أو تعديله. الوظائف القائمة تحتفظ بنسختها من المراحل */
 export async function saveStageTemplateAction(_prev: SettingsState, formData: FormData): Promise<SettingsState> {
-  const { user, companyId } = await requireSettings(localeFrom(formData), JOB_APPROVERS, formData);
+  const { user, companyId } = await requireSettings(localeFrom(formData), ["settings.manage"], formData);
   const parsed = stageTemplateSchema.safeParse({
     nameAr: formData.get("nameAr"),
     nameEn: formData.get("nameEn"),
@@ -98,7 +97,7 @@ export async function saveStageTemplateAction(_prev: SettingsState, formData: Fo
 
 /** القالب الذي يُختار تلقائيًا للوظائف الجديدة. للشركة: من قوالبها أو قوالب المجموعة، وبلا قالب ترث اختيار المجموعة */
 export async function setDefaultStageTemplateAction(formData: FormData) {
-  const { user, companyId } = await requireSettings(localeFrom(formData), JOB_APPROVERS, formData);
+  const { user, companyId } = await requireSettings(localeFrom(formData), ["settings.manage"], formData);
   const id = String(formData.get("templateId") ?? "");
   const done = await inTransaction(async (tx) => {
     if (companyId) {
@@ -120,7 +119,7 @@ export async function setDefaultStageTemplateAction(formData: FormData) {
 
 /** حذف قالب ليس افتراضيًا للمجموعة ولا لشركة، دون أثر على الوظائف التي أُنشئت منه */
 export async function deleteStageTemplateAction(formData: FormData) {
-  const { user, companyId } = await requireSettings(localeFrom(formData), JOB_APPROVERS, formData);
+  const { user, companyId } = await requireSettings(localeFrom(formData), ["settings.manage"], formData);
   const id = String(formData.get("templateId") ?? "");
   const deleted = await db.stageTemplate.deleteMany({ where: { id, companyId, isDefault: false, defaultFor: { none: {} } } });
   if (deleted.count !== 1) return;

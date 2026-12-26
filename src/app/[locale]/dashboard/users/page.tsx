@@ -1,6 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
-import { setCompanyAction, toggleActiveAction, updateRoleAction } from "@/actions/users";
+import { setCompanyAction, toggleActiveAction } from "@/actions/users";
 import { secondaryButtonClass, inputClass } from "@/components/ui";
 import { companyOptions } from "@/lib/companies";
 import { db } from "@/lib/db";
@@ -10,6 +10,7 @@ import { Link } from "@/i18n/navigation";
 import type { Prisma } from "@/generated/prisma/client";
 import { CreateUserForm } from "./create-user-form";
 import { ManagerForm } from "./manager-form";
+import { UserRoleForm } from "./role-form";
 
 const PAGE_SIZE = 50;
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? "";
@@ -24,7 +25,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/[locale]/d
   const where: Prisma.UserWhereInput = q
     ? { ...isStaff, OR: [{ name: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }] }
     : isStaff;
-  const [t, tRoles, tPipeline, staff, total, managers, candidateCount, companies] = await Promise.all([
+  const [t, tRoles, tPipeline, staff, total, managers, candidateCount, companies, roles] = await Promise.all([
     getTranslations("Users"),
     getTranslations("Roles"),
     getTranslations("Pipeline"),
@@ -33,13 +34,15 @@ export default async function UsersPage({ searchParams }: PageProps<"/[locale]/d
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
-      select: { id: true, name: true, email: true, role: true, isActive: true, companyId: true, company: { select: { nameAr: true, nameEn: true } }, manager: { select: { email: true } } },
+      select: { id: true, name: true, email: true, role: true, customRoleId: true, isActive: true, companyId: true, company: { select: { nameAr: true, nameEn: true } }, manager: { select: { email: true } } },
     }),
     db.user.count({ where }),
     db.user.findMany({ where: { ...isStaff, isActive: true }, orderBy: { name: "asc" }, select: { email: true, name: true } }),
     db.user.count({ where: { role: "CANDIDATE" } }),
     companyOptions(admin, locale),
+    db.customRole.findMany({ orderBy: { createdAt: "asc" }, select: { id: true, nameAr: true, nameEn: true } }),
   ]);
+  const customRoles = roles.map((r) => ({ id: r.id, name: locale === "ar" ? r.nameAr : r.nameEn }));
   // موظف شركة أُرشفت يبقى نقله متاحًا ولو بقيت شركة واحدة
   const scoped = companies.length > 1 || staff.some((u) => u.companyId);
   const pages = Math.max(Math.ceil(total / PAGE_SIZE), 1);
@@ -53,7 +56,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/[locale]/d
         <p className="mt-1 text-sm text-slate-500">{t("candidates", { count: candidateCount })}</p>
       </div>
 
-      <CreateUserForm companies={companies} />
+      <CreateUserForm companies={companies} customRoles={customRoles} />
 
       <form className="flex gap-2" role="search">
         <input type="search" name="q" defaultValue={q} placeholder={t("search")} aria-label={t("search")} className={`${inputClass} max-w-sm`} />
@@ -92,16 +95,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/[locale]/d
                     {isSelf ? (
                       tRoles(user.role)
                     ) : (
-                      <form action={updateRoleAction} className="flex items-center gap-2">
-                        <input type="hidden" name="locale" value={locale} />
-                        <input type="hidden" name="userId" value={user.id} />
-                        <select name="role" defaultValue={user.role} className={`${inputClass} !w-44`}>
-                          {STAFF_ROLES.map((role) => (
-                            <option key={role} value={role}>{tRoles(role)}</option>
-                          ))}
-                        </select>
-                        <button type="submit" className={secondaryButtonClass}>{t("save")}</button>
-                      </form>
+                      <UserRoleForm userId={user.id} current={user.customRoleId ?? user.role} customRoles={customRoles} />
                     )}
                   </td>
                   {scoped ? (

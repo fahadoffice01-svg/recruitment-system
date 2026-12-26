@@ -4,7 +4,6 @@ import { deleteStageTemplateAction, setDefaultStageTemplateAction } from "@/acti
 import { db } from "@/lib/db";
 import { settingsPage } from "@/lib/scope-guard";
 import { parseRequirements } from "@/lib/requirement-rules";
-import { JOB_APPROVERS } from "@/lib/roles";
 import { Section } from "@/components/ui-extra";
 import { ConfirmButton } from "@/components/confirm-button";
 import { InheritButton, ScopeBadge, SettingsScope } from "@/components/settings/scope";
@@ -13,7 +12,7 @@ import { StageTemplateForm } from "@/components/settings/stage-template-form";
 /** قوالب مراحل التوظيف: مسار لكل نوع وظيفة. الشركة تستخدم قوالب المجموعة وتضيف قوالبها */
 export default async function StageTemplatesPage({ searchParams }: PageProps<"/[locale]/dashboard/settings/stages">) {
   const locale = await rootLocale();
-  const { companyId, companies, tabs } = await settingsPage(locale, JOB_APPROVERS, searchParams);
+  const { companyId, companies, tabs } = await settingsPage(locale, ["settings.manage"], searchParams);
   const [t, company, templates] = await Promise.all([
     getTranslations("Settings"),
     companyId ? db.company.findUnique({ where: { id: companyId }, select: { stageTemplateId: true } }) : null,

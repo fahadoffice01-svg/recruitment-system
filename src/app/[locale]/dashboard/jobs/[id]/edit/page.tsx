@@ -4,13 +4,12 @@ import { locale as rootLocale } from "next/root-params";
 import { companyOptions } from "@/lib/companies";
 import { requireRole } from "@/lib/dal";
 import { APP_TIMEZONE } from "@/lib/pipeline";
-import { JOB_EDITORS } from "@/lib/roles";
 import { departmentOptions, getJobForEdit, staffOptions, stageTemplateOptions } from "@/lib/job-admin";
 import { JobForm } from "@/components/jobs/job-form";
 
 export default async function EditJobPage({ params }: PageProps<"/[locale]/dashboard/jobs/[id]/edit">) {
   const locale = await rootLocale();
-  const user = await requireRole(locale, JOB_EDITORS);
+  const user = await requireRole(locale, ["jobs.edit"]);
   const { id } = await params;
   const [t, job, companies, templates] = await Promise.all([
     getTranslations("Jobs"),

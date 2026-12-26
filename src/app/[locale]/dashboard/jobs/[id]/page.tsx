@@ -8,7 +8,7 @@ import { companyOptions } from "@/lib/companies";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { jobScope } from "@/lib/scope";
-import { JOB_EDITORS, canApproveJobs } from "@/lib/roles";
+import { JOB_VIEWERS, can } from "@/lib/roles";
 import { findPolicy, jobFacts } from "@/lib/approvals";
 import { ApprovalProgress, latestApproval } from "@/components/approval-progress";
 import { isHiringDone, remainingWhere } from "@/lib/jobs";
@@ -19,7 +19,7 @@ import { Section, StatusBadge } from "@/components/ui-extra";
 
 export default async function JobDetailPage({ params }: PageProps<"/[locale]/dashboard/jobs/[id]">) {
   const locale = await rootLocale();
-  const user = await requireRole(locale, JOB_EDITORS);
+  const user = await requireRole(locale, JOB_VIEWERS);
   const { id } = await params;
   await connection();
   const [t, tEnums, tRules, format, companies, job] = await Promise.all([
@@ -50,7 +50,9 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
   const waitsForDate = !!job.publishAt && job.publishAt > new Date();
 
   const ar = locale === "ar";
-  const approver = canApproveJobs(user.role);
+  const approver = can(user, "jobs.approve");
+  const editor = can(user, "jobs.edit");
+  const recruits = can(user, "candidates.manage");
   const approval = job.approvals[0];
   const chainPending = job.status === "PENDING_APPROVAL" && approval?.status === "PENDING";
   const policy = job.status === "DRAFT" || (job.status === "PENDING_APPROVAL" && !chainPending) ? await findPolicy("JOB", jobFacts(job)) : null;
@@ -58,14 +60,14 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
   const actions: { transition: string; label: string; primary?: boolean }[] = [];
   if (job.status === "DRAFT" && !managerMissing) {
     if (approver && !policy) actions.push({ transition: "approve", label: t(waitsForDate ? "approveScheduled" : "approve"), primary: true });
-    else actions.push({ transition: "submit", label: t("submit"), primary: true });
+    else if (editor) actions.push({ transition: "submit", label: t("submit"), primary: true });
   }
   if (job.status === "PENDING_APPROVAL" && approver) {
     if (!chainPending && !policy) actions.push({ transition: "approve", label: t(waitsForDate ? "approveScheduled" : "approve"), primary: true });
     if (!chainPending) actions.push({ transition: "reject", label: t("reject") });
   }
-  if (job.status === "PENDING_APPROVAL" && policy && !managerMissing) actions.push({ transition: "submit", label: t("submit"), primary: true });
-  if (chainPending && approval.submitterIds.includes(user.id)) actions.push({ transition: "withdraw", label: t("withdraw") });
+  if (job.status === "PENDING_APPROVAL" && editor && policy && !managerMissing) actions.push({ transition: "submit", label: t("submit"), primary: true });
+  if (chainPending && editor && approval.submitterIds.includes(user.id)) actions.push({ transition: "withdraw", label: t("withdraw") });
   if (job.status === "SCHEDULED" && approver) {
     actions.push({ transition: "publishNow", label: t("publishNow"), primary: true });
     actions.push({ transition: "unschedule", label: t("reject") });
@@ -111,8 +113,8 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
           </p>
         </div>
         <div className="flex gap-2">
-          <Link href={`/dashboard/jobs/${job.id}/pipeline`} className={buttonClass}>{t("pipeline")}</Link>
-          <Link href={`/dashboard/jobs/${job.id}/edit`} className={secondaryButtonClass}>{t("edit")}</Link>
+          {recruits ? <Link href={`/dashboard/jobs/${job.id}/pipeline`} className={buttonClass}>{t("pipeline")}</Link> : null}
+          {editor ? <Link href={`/dashboard/jobs/${job.id}/edit`} className={secondaryButtonClass}>{t("edit")}</Link> : null}
         </div>
       </div>
 
@@ -161,7 +163,7 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
         </Section>
       ))}
 
-      {remaining > 0 ? (
+      {recruits && remaining > 0 ? (
         <Section title={t("wrapUpTitle")}>
           <p className="text-sm">{t("wrapUp", { count: remaining })}</p>
           <form action={rejectRemainingAction}>

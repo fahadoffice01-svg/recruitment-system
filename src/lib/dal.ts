@@ -5,13 +5,16 @@ import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { redirect } from "@/i18n/navigation";
 import type { Role } from "@/generated/prisma/enums";
-import { homePathFor } from "./roles";
+import { allows, homePathFor, permissionsOf, type Access, type Permission } from "./roles";
 
 export type CurrentUser = {
   id: string;
   name: string | null;
   email: string;
   role: Role;
+  /** اسم الدور الذي أنشأته الشركة، إن كان دوره منها */
+  customRole: { nameAr: string; nameEn: string } | null;
+  permissions: readonly Permission[];
   /** شركة الموظف، وفارغ يعني المجموعة كلها. يُقيَّد بها من src/lib/scope.ts */
   companyId: string | null;
 };
@@ -29,23 +32,23 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 
   const user = await db.user.findUnique({
     where: { id },
-    select: { id: true, name: true, email: true, role: true, companyId: true, isActive: true, passwordChangedAt: true },
+    select: { id: true, name: true, email: true, role: true, customRole: { select: { nameAr: true, nameEn: true, permissions: true } }, companyId: true, isActive: true, passwordChangedAt: true },
   });
   if (!user || !user.isActive) return null;
   // تغيير كلمة المرور ينهي كل الجلسات السابقة
   if (user.passwordChangedAt && (session.user.loginAt ?? 0) < user.passwordChangedAt.getTime()) return null;
 
-  return { id: user.id, name: user.name, email: user.email, role: user.role, companyId: user.companyId };
+  return { id: user.id, name: user.name, email: user.email, role: user.role, customRole: user.customRole, permissions: permissionsOf(user), companyId: user.companyId };
 });
 
-/** يطلب دخولًا بأحد الأدوار المسموحة، وإلا يحوّل المستخدم */
+/** يطلب دخولًا بأحد الأدوار أو الصلاحيات المسموحة، وإلا يحوّل المستخدم */
 export async function requireRole(
   locale: string,
-  roles: readonly Role[],
+  access: Access,
 ): Promise<CurrentUser> {
   const user = await getCurrentUser();
   if (!user) return redirect({ href: "/login", locale });
-  if (!roles.includes(user.role)) {
+  if (!allows(user, access)) {
     return redirect({ href: homePathFor(user.role), locale });
   }
   return user;

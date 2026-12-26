@@ -39,7 +39,7 @@ test("jobs publish on schedule, close when filled or expired, and wrap up in one
   await rec.fill("input[name=publishAt]", "");
   await rec.click('button:has-text("حفظ")');
   await rec.waitForURL(new RegExp(`/jobs/${jobId}$`));
-  await expect(rec.getByText("بانتظار اعتماد مدير التوظيف.")).toBeVisible();
+  await expect(rec.getByText("بانتظار من يعتمد الوظائف.")).toBeVisible();
   await admin.goto(`${jobUrl}/edit`);
   await admin.fill("input[name=publishAt]", `${day(5)}T09:00`);
   await admin.click('button:has-text("حفظ")');

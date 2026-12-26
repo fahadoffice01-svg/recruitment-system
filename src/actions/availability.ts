@@ -6,7 +6,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { requireSettings } from "@/lib/scope-guard";
 import { logActivity } from "@/lib/activity";
-import { JOB_APPROVERS, STAFF_ROLES } from "@/lib/roles";
+import { STAFF_ROLES } from "@/lib/roles";
 import { timeToMinute } from "@/lib/slots";
 import { zonedLocalToUtc } from "@/lib/zoned-time";
 import { routing } from "@/i18n/routing";
@@ -26,7 +26,7 @@ const refresh = () => {
 /** أوقات الموظف الأسبوعية، أو أوقات العمل الافتراضية للمجموعة أو لشركة. شركة بلا أيام ترث أوقات المجموعة */
 export async function saveHoursAction(_prev: AvailabilityState, formData: FormData): Promise<AvailabilityState> {
   const company = formData.get("scope") === "company";
-  const { user, companyId } = company ? await requireSettings(localeFrom(formData), JOB_APPROVERS, formData) : { user: await requireRole(localeFrom(formData), STAFF_ROLES), companyId: null };
+  const { user, companyId } = company ? await requireSettings(localeFrom(formData), ["settings.manage"], formData) : { user: await requireRole(localeFrom(formData), STAFF_ROLES), companyId: null };
   const userId = company ? null : user.id;
   const custom = (company && !companyId) || formData.get("useCompany") !== "on";
 

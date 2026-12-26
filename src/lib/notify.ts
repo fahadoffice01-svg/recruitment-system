@@ -2,10 +2,12 @@ import "server-only";
 import { db } from "@/lib/db";
 import { APP_TIMEZONE } from "@/lib/pipeline";
 import { enqueueEmails, type EmailJob } from "@/lib/queue";
+import { JOB_VIEWERS, allows, holdersOf, permissionsOf, type Access, type Permission } from "@/lib/roles";
 import { covers, staffOf } from "@/lib/scope";
 import { awaitingCandidate } from "@/lib/requirement-rules";
 import type { EmailEvent } from "@/lib/email-templates";
-import type { InterviewType } from "@/generated/prisma/enums";
+import type { Prisma } from "@/generated/prisma/client";
+import type { InterviewType, Role } from "@/generated/prisma/enums";
 
 type Loc = "ar" | "en";
 type Recipient = { id: string; locale: Loc };
@@ -28,8 +30,9 @@ export function formatWhen(date: Date, locale: Loc) {
 
 const title = (job: { titleAr: string; titleEn: string }, locale: Loc) => (locale === "ar" ? job.titleAr : job.titleEn);
 
-const colleague = { select: { id: true, locale: true, isActive: true, companyId: true } } as const;
+const colleague = { select: { id: true, locale: true, isActive: true, companyId: true, role: true, customRole: { select: { permissions: true } } } } as const;
 type Colleague = Recipient & { isActive: boolean; companyId: string | null };
+type Author = Colleague & { role: Role; customRole: { permissions: string[] } | null };
 
 /** زميل ما زال نشطًا ويعمل على وظائف الشركة. من نُقل إلى شركة أخرى لا تصله أخبار مرشحيها */
 const reachable = (user: Colleague | null | undefined, companyId: string): user is Colleague => !!user?.isActive && covers(user, companyId);
@@ -37,12 +40,19 @@ const reachable = (user: Colleague | null | undefined, companyId: string): user 
 /** كل رسالة عن وظيفة تحمل شركتها، فيظهر اسمها في الرسالة */
 const send = (job: { companyId: string }, jobs: EmailJob[], options?: { delaySeconds?: number }) => enqueueEmails(jobs.map((j) => ({ ...j, companyId: job.companyId })), options);
 
-/** فريق التوظيف المعني بوظيفة: منشئها ومدراء التوظيف النشطون في شركتها أو في المجموعة */
-async function hiringTeam(jobId: string): Promise<Recipient[]> {
+/** من أنشأ وظيفة أو أرسل دعوة، ما دام يعمل على وظائف الشركة وله إحدى الصلاحيات. من تغيّر دوره لا تصله أسماء المرشحين */
+const stillWorksOn = (user: Author | null | undefined, companyId: string, access: Access): user is Author =>
+  reachable(user, companyId) && allows({ role: user.role, permissions: permissionsOf(user) }, access);
+
+/** المعنيون بمرشحي وظيفة أو بالوظيفة نفسها: منشئها، ومن يعتمد في شركتها أو في المجموعة. وإن لم يوجد أحد فكل من يعمل على المرشحين */
+async function hiringTeam(jobId: string, about: "candidates" | "job" = "candidates"): Promise<Recipient[]> {
   const job = await db.job.findUnique({ where: { id: jobId }, select: { companyId: true, createdBy: colleague } });
   if (!job) return [];
-  const all: Recipient[] = await db.user.findMany({ where: { role: "HR_MANAGER", isActive: true, ...staffOf(job.companyId) }, select: { id: true, locale: true } });
-  if (reachable(job.createdBy, job.companyId)) all.push(job.createdBy);
+  const holders = (permission: Permission): Promise<Recipient[]> =>
+    db.user.findMany({ where: { isActive: true, AND: [holdersOf(permission), staffOf(job.companyId)] }, select: { id: true, locale: true } });
+  const all = await holders(about === "job" ? "jobs.approve" : "offers.approve");
+  if (stillWorksOn(job.createdBy, job.companyId, about === "job" ? JOB_VIEWERS : ["candidates.manage"])) all.push(job.createdBy);
+  if (!all.length) all.push(...(await holders("candidates.manage")));
   return [...new Map(all.map((u) => [u.id, u])).values()];
 }
 
@@ -266,7 +276,7 @@ export async function notifyInvite(inviteId: string, event: "interview.invite" |
   const c = app.profile.user;
   const name = c.name ?? c.email;
   if (event === "interview.invite_expired") {
-    const to = reachable(invite.createdBy, app.job.companyId) ? [invite.createdBy] : await hiringTeam(app.jobId);
+    const to = stillWorksOn(invite.createdBy, app.job.companyId, ["candidates.manage"]) ? [invite.createdBy] : await hiringTeam(app.jobId);
     await send(app.job, jobsFor(event, to, (l) => ({ candidate: name, job: title(app.job, l), link: `${appUrl()}/${l}/dashboard/applications/${app.id}` })));
     return;
   }
@@ -321,7 +331,7 @@ export async function notifyJobClosed(jobId: string, reason: "filled" | "expired
       where: { id: jobId },
       select: { titleAr: true, titleEn: true, companyId: true, _count: { select: { applications: { where: { status: "ACTIVE" } } } } },
     }),
-    hiringTeam(jobId),
+    hiringTeam(jobId, "job"),
   ]);
   if (!job) return;
   await send(
@@ -339,7 +349,7 @@ export async function notifyJobClosed(jobId: string, reason: "filled" | "expired
 export async function notifyLowApplications(jobId: string) {
   const [job, team] = await Promise.all([
     db.job.findUnique({ where: { id: jobId }, select: { titleAr: true, titleEn: true, companyId: true, closesAt: true, _count: { select: { applications: true } } } }),
-    hiringTeam(jobId),
+    hiringTeam(jobId, "job"),
   ]);
   if (!job?.closesAt) return;
   const closesAt = job.closesAt;
@@ -349,7 +359,7 @@ export async function notifyLowApplications(jobId: string) {
       job: title(job, l),
       count: String(job._count.applications),
       date: new Intl.DateTimeFormat(l === "ar" ? "ar-SA-u-ca-gregory-nu-latn" : "en-GB", { dateStyle: "long", timeZone: APP_TIMEZONE }).format(closesAt),
-      link: `${appUrl()}/${l}/dashboard/jobs/${jobId}/edit`,
+      link: `${appUrl()}/${l}/dashboard/jobs/${jobId}`,
     })),
   );
 }
@@ -369,13 +379,13 @@ export async function notifyRuleMatched(rule: { nameAr: string; nameEn: string }
   );
 }
 
-/** تنبيه من يعتمد: مدراء التوظيف النشطون في شركة الوظيفة أو المجموعة، أو مدراء النظام إن لم يوجد مدير توظيف. بلا ذكر الراتب */
+/** تنبيه من يعتمد: من لهم صلاحية الاعتماد من النشطين في شركة الوظيفة أو المجموعة، أو مدراء النظام إن لم يوجد غيرهم. بلا ذكر الراتب */
 export async function notifyApprovalNeeded(kind: "job" | "offer", id: string, requestedBy: string) {
-  const active = (role: "HR_MANAGER" | "ADMIN", companyId: string) =>
-    db.user.findMany({ where: { role, isActive: true, id: { not: requestedBy }, ...staffOf(companyId) }, select: { id: true, locale: true } });
+  const active = (who: Prisma.UserWhereInput, companyId: string) =>
+    db.user.findMany({ where: { isActive: true, id: { not: requestedBy }, AND: [who, staffOf(companyId)] }, select: { id: true, locale: true } });
   const approversOf = async (companyId: string) => {
-    const managers = await active("HR_MANAGER", companyId);
-    return managers.length ? managers : active("ADMIN", companyId);
+    const managers = await active(holdersOf(kind === "job" ? "jobs.approve" : "offers.approve"), companyId);
+    return managers.length ? managers : active({ role: "ADMIN" }, companyId);
   };
 
   if (kind === "job") {
@@ -428,7 +438,7 @@ export async function notifyApprovalStep(requestId: string, event: StepEvent) {
     event === "escalated"
       ? step.escalatedTo ? [step.escalatedTo] : []
       : step.type === "HR_MANAGER" && !step.approver
-        ? await db.user.findMany({ where: { role: "HR_MANAGER", ...staffOf(job.companyId) }, ...person })
+        ? await db.user.findMany({ where: { AND: [holdersOf(request.jobId ? "jobs.approve" : "offers.approve"), staffOf(job.companyId)] }, ...person })
         : step.approver ? [step.approver] : [];
   const reach = (list: typeof owners) => {
     const all = list.filter((u) => reachable(u, job.companyId) && !request.submitterIds.includes(u.id)).flatMap((u) => [u, ...(u.delegate?.isActive && u.delegateUntil && u.delegateUntil > now ? [u.delegate] : [])]);
@@ -468,7 +478,7 @@ export async function notifyApprovalDecided(requestId: string, approved: boolean
   const app = request.applicationId ? await loadApplication(request.applicationId) : null;
   const job = app?.job ?? request.job;
   if (!job) return;
-  const submitters = await db.user.findMany({ where: { id: { in: request.submitterIds }, isActive: true, ...staffOf(job.companyId) }, select: { id: true, locale: true } });
+  const submitters = (await db.user.findMany({ where: { id: { in: request.submitterIds } }, ...colleague })).filter((u) => stillWorksOn(u, job.companyId, app ? ["candidates.manage"] : JOB_VIEWERS));
   const candidate = app ? (app.profile.user.name ?? app.profile.user.email) : "";
   await send(
     job,
@@ -523,7 +533,7 @@ export async function notifyReviewDecided(reviewId: string) {
   });
   if (!review) return;
   // من أرسل المرشح، أو فريق التوظيف إن غادر
-  const to = reachable(review.requestedBy, review.application.job.companyId) ? [review.requestedBy] : await hiringTeam(review.application.jobId);
+  const to = stillWorksOn(review.requestedBy, review.application.job.companyId, ["candidates.manage"]) ? [review.requestedBy] : await hiringTeam(review.application.jobId);
   const app = await loadApplication(review.applicationId);
   if (!app) return;
   const c = app.profile.user;

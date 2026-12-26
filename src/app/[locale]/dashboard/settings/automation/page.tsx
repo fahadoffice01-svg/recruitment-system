@@ -8,7 +8,7 @@ import { ruleFor } from "@/lib/company-settings";
 import { db } from "@/lib/db";
 import { jobScope } from "@/lib/scope";
 import { settingsPage } from "@/lib/scope-guard";
-import { JOB_APPROVERS } from "@/lib/roles";
+import { JOB_VIEWERS, allows, can } from "@/lib/roles";
 import { InheritButton, ScopeBadge, SettingsScope } from "@/components/settings/scope";
 import { CustomRules } from "@/components/settings/custom-rules";
 import { Link } from "@/i18n/navigation";
@@ -19,7 +19,7 @@ import { RuleForm, RunNowForm } from "@/components/settings/automation-forms";
 /** الأتمتة للمجموعة أو لشركة: القواعد وأوضاعها، والإيقاف العام، وسجل ما نُفّذ */
 export default async function AutomationPage({ searchParams }: PageProps<"/[locale]/dashboard/settings/automation">) {
   const locale = await rootLocale();
-  const { companyId, companies, tabs } = await settingsPage(locale, JOB_APPROVERS, searchParams);
+  const { user, companyId, companies, tabs } = await settingsPage(locale, ["settings.manage"], searchParams);
   const jobs = jobScope({ companyId });
   await connection();
   const [t, format, paused, rules, runs] = await Promise.all([
@@ -84,8 +84,8 @@ export default async function AutomationPage({ searchParams }: PageProps<"/[loca
             {runs.map((run) => (
               <li key={run.id} data-run={run.ruleKey} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
                 <span>
-                  <Link href={`/dashboard/jobs/${run.jobId}`} className="font-medium hover:underline">{locale === "ar" ? run.job.titleAr : run.job.titleEn}</Link>
-                  {run.application ? (
+                  {allows(user, JOB_VIEWERS) ? <Link href={`/dashboard/jobs/${run.jobId}`} className="font-medium hover:underline">{locale === "ar" ? run.job.titleAr : run.job.titleEn}</Link> : <span className="font-medium">{locale === "ar" ? run.job.titleAr : run.job.titleEn}</span>}
+                  {run.application && can(user, "candidates.manage") ? (
                     <>
                       {" · "}
                       <Link href={`/dashboard/applications/${run.applicationId}`} className="hover:underline">{run.application.profile.user.name ?? run.application.profile.user.email}</Link>

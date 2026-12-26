@@ -7,7 +7,6 @@ import { rulesReaching } from "@/lib/company-settings";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { jobScope } from "@/lib/scope";
-import { JOB_EDITORS } from "@/lib/roles";
 import { Link } from "@/i18n/navigation";
 
 const PER_RULE = 50;
@@ -15,7 +14,7 @@ const PER_RULE = 50;
 /** اقتراحات قواعد الشركة مجمّعة حسب القاعدة، ليقررها فريق التوظيف دفعة واحدة */
 export default async function SuggestionsPage() {
   const locale = await rootLocale();
-  const user = await requireRole(locale, JOB_EDITORS);
+  const user = await requireRole(locale, ["candidates.manage"]);
   await connection();
   const pending = { status: "SUGGESTED" as const, job: jobScope(user) };
   const [t, active] = await Promise.all([

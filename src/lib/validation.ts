@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { isValidAnswer } from "@/lib/screening";
 import { MAX_REQUIREMENTS, requirementSchema } from "@/lib/requirement-rules";
-import { STAFF_ROLES } from "./roles";
+import { PERMISSIONS, STAFF_ROLES, normalizePermissions } from "./roles";
 
 export const emailSchema = z.email().trim().toLowerCase().max(254);
 
@@ -20,17 +20,29 @@ export const registerSchema = z.object({
   consent: z.literal("on"),
 });
 
+/** دور جاهز، أو معرّف دور أنشأته الشركة. الدور المخصص يحفظ مع INTERVIEWER الذي لا يمنح شيئًا */
+const roleChoice = z.string().min(1).max(50).transform((value) => {
+  const role = STAFF_ROLES.find((r) => r === value);
+  return role ? { role, customRoleId: null } : { role: "INTERVIEWER" as const, customRoleId: value };
+});
+
+export const customRoleSchema = z.object({
+  nameAr: z.string().trim().min(2).max(100),
+  nameEn: z.string().trim().min(2).max(100),
+  permissions: z.array(z.string()).transform(normalizePermissions).pipe(z.array(z.enum(PERMISSIONS)).min(1)),
+});
+
 export const createStaffSchema = z.object({
   name: z.string().trim().min(2).max(100),
   email: emailSchema,
   password: passwordSchema,
-  role: z.enum(STAFF_ROLES),
+  role: roleChoice,
   companyId: z.string().max(50).default(""),
 });
 
 export const updateRoleSchema = z.object({
   userId: z.string().min(1),
-  role: z.enum(STAFF_ROLES),
+  role: roleChoice,
 });
 
 // ───────────── الوظائف ─────────────

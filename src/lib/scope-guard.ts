@@ -5,7 +5,7 @@ import { requireRole, type CurrentUser } from "@/lib/dal";
 import { companyOptions } from "@/lib/companies";
 import { redirect } from "@/i18n/navigation";
 import { covers } from "@/lib/scope";
-import type { Role } from "@/generated/prisma/enums";
+import type { Access } from "@/lib/roles";
 
 /** حقول النماذج التي تشير إلى سجل يتبع شركة. حقل جديد من هذا النوع يُضاف هنا، ويذكّر به اختبار scope.test.ts */
 const RECORDS: { fields: string[]; count: (ids: string[], outside: { not: string }) => Promise<number> }[] = [
@@ -30,15 +30,15 @@ export async function formInScope(user: Pick<CurrentUser, "companyId">, formData
 }
 
 /** إجراء لفريق التوظيف على سجلات شركته فقط، ولو عُدّل النموذج يدويًا */
-export async function requireScoped(locale: string, roles: readonly Role[], formData: FormData): Promise<CurrentUser> {
-  const user = await requireRole(locale, roles);
+export async function requireScoped(locale: string, access: Access, formData: FormData): Promise<CurrentUser> {
+  const user = await requireRole(locale, access);
   if (!(await formInScope(user, formData))) return redirect({ href: "/dashboard", locale });
   return user;
 }
 
 /** حفظ إعداد: يعيد الشركة التي يخصها، أو null للمجموعة. موظف الشركة يعدّل إعداد شركته وحدها */
-export async function requireSettings(locale: string, roles: readonly Role[], formData: FormData): Promise<{ user: CurrentUser; companyId: string | null }> {
-  const user = await requireRole(locale, roles);
+export async function requireSettings(locale: string, access: Access, formData: FormData): Promise<{ user: CurrentUser; companyId: string | null }> {
+  const user = await requireRole(locale, access);
   const chosen = String(formData.get("companyId") ?? "") || user.companyId;
   if (!chosen) return { user, companyId: null };
   if (!covers(user, chosen) || !(await db.company.count({ where: { id: chosen } }))) return redirect({ href: "/dashboard", locale });
@@ -53,8 +53,8 @@ async function hasOverrides() {
 }
 
 /** صفحة إعدادات: لموظف الشركة شركته، ولمن نطاقه المجموعة ما اختاره في الرابط أو المجموعة نفسها */
-export async function settingsPage(locale: string, roles: readonly Role[], searchParams: Promise<Record<string, string | string[] | undefined>>) {
-  const user = await requireRole(locale, roles);
+export async function settingsPage(locale: string, access: Access, searchParams: Promise<Record<string, string | string[] | undefined>>) {
+  const user = await requireRole(locale, access);
   const companies = await companyOptions(user, locale);
   const { company } = await searchParams;
   const companyId = user.companyId ?? companies.find((c) => c.id === company)?.id ?? null;
@@ -64,8 +64,8 @@ export async function settingsPage(locale: string, roles: readonly Role[], searc
 }
 
 /** إجراء يمس كل الشركات معًا، كإيقاف الأتمتة كلها: لمن نطاقه المجموعة */
-export async function requireGroup(locale: string, roles: readonly Role[]): Promise<CurrentUser> {
-  const user = await requireRole(locale, roles);
+export async function requireGroup(locale: string, access: Access): Promise<CurrentUser> {
+  const user = await requireRole(locale, access);
   if (user.companyId) return redirect({ href: "/dashboard", locale });
   return user;
 }

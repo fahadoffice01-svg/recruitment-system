@@ -7,14 +7,14 @@ import { businessDaysBetween, isStuck } from "@/lib/sla";
 import { missingMandatory } from "@/lib/requirement-rules";
 import { requireRole } from "@/lib/dal";
 import { jobScope } from "@/lib/scope";
-import { JOB_EDITORS, canApproveJobs } from "@/lib/roles";
+import { can } from "@/lib/roles";
 import { Link } from "@/i18n/navigation";
 import { secondaryButtonClass } from "@/components/ui";
 import { KanbanBoard, type KanbanCard } from "@/components/pipeline/kanban-board";
 
 export default async function PipelinePage({ params }: PageProps<"/[locale]/dashboard/jobs/[id]/pipeline">) {
   const locale = await rootLocale();
-  const user = await requireRole(locale, JOB_EDITORS);
+  const user = await requireRole(locale, ["candidates.manage"]);
   const { id } = await params;
   const [t, job] = await Promise.all([
     getTranslations("Pipeline"),
@@ -63,7 +63,7 @@ export default async function PipelinePage({ params }: PageProps<"/[locale]/dash
     stageId: a.stageId ?? job.stages[0]?.id ?? "",
     name: a.profile.user.name ?? a.profile.user.email,
     hired: a.status === "HIRED",
-    hireBlock: !canApproveJobs(user.role) ? "hireNeedsManager" : a.offer?.status !== "SENT" ? "hireNeedsOffer" : null,
+    hireBlock: !can(user, "offers.approve") ? "hireNeedsManager" : a.offer?.status !== "SENT" ? "hireNeedsOffer" : null,
     rating: a.rating,
     score: a.score,
     duplicate: duplicates.has(a.profileId),

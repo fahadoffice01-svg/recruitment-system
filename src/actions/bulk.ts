@@ -9,7 +9,6 @@ import { REJECTION_REASONS } from "@/lib/pipeline";
 import { requestReviews } from "@/lib/manager-review";
 import { moveApplications } from "@/lib/move-applications";
 import { rejectApplication } from "@/lib/reject";
-import { JOB_EDITORS } from "@/lib/roles";
 import { routing } from "@/i18n/routing";
 
 export type BulkState = { error?: string; done?: number; skipped?: number } | undefined;
@@ -19,7 +18,7 @@ const MAX = 50;
 /** إجراء واحد على عدة طلبات: رفض أو نقل مرحلة أو إرسال إلى المدير المباشر أو وسم. يتخطى الطلبات غير النشطة ويعيد عددها */
 export async function bulkAction(_prev: BulkState, formData: FormData): Promise<BulkState> {
   const raw = String(formData.get("locale") ?? "");
-  const user = await requireScoped(hasLocale(routing.locales, raw) ? raw : routing.defaultLocale, JOB_EDITORS, formData);
+  const user = await requireScoped(hasLocale(routing.locales, raw) ? raw : routing.defaultLocale, ["candidates.manage"], formData);
   const ids = [...new Set(formData.getAll("ids").map(String))].filter(Boolean);
   if (ids.length === 0) return { error: "bulkEmpty" };
   if (ids.length > MAX) return { error: "bulkTooMany" };

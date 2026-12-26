@@ -4,7 +4,6 @@ import { resetEmailTemplateAction } from "@/actions/settings";
 import { db } from "@/lib/db";
 import { settingsPage } from "@/lib/scope-guard";
 import { EMAIL_EVENTS, isCustomizable, type EmailEvent } from "@/lib/email-templates";
-import { JOB_APPROVERS } from "@/lib/roles";
 import { secondaryButtonClass } from "@/components/ui";
 import { InheritButton, ScopeBadge, SettingsScope } from "@/components/settings/scope";
 import { TemplateForm } from "@/components/settings/template-form";
@@ -12,7 +11,7 @@ import { TemplateForm } from "@/components/settings/template-form";
 /** قوالب البريد: تعديل نص كل رسالة بالعربية والإنجليزية، للمجموعة أو لشركة */
 export default async function EmailTemplatesPage({ searchParams }: PageProps<"/[locale]/dashboard/settings/emails">) {
   const locale = await rootLocale();
-  const { companyId, companies, tabs } = await settingsPage(locale, JOB_APPROVERS, searchParams);
+  const { companyId, companies, tabs } = await settingsPage(locale, ["settings.manage"], searchParams);
   const [t, custom, own] = await Promise.all([
     getTranslations("Settings"),
     db.emailTemplate.findMany(),

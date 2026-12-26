@@ -8,9 +8,14 @@ import { notifyApprovalDecided, notifyApprovalStep, notifyOffer } from "@/lib/no
 import { offerExpiry } from "@/lib/offers";
 import { isOfferBlocked } from "@/lib/requirements";
 import { covers } from "@/lib/scope";
+import { can, holdersOf, permissionsOf, type Permission } from "@/lib/roles";
 import { inTransaction } from "@/lib/transaction";
 import type { Prisma } from "@/generated/prisma/client";
-import type { ApprovalKind, ApproverType } from "@/generated/prisma/enums";
+import type { ApprovalKind, ApproverType, Role } from "@/generated/prisma/enums";
+
+const KINDS = ["JOB", "OFFER"] as const satisfies readonly ApprovalKind[];
+/** الصلاحية التي تخوّل البت في خطوة مدير التوظيف */
+const APPROVES = { JOB: "jobs.approve", OFFER: "offers.approve" } as const satisfies Record<ApprovalKind, Permission>;
 
 type Tx = Prisma.TransactionClient;
 type Subject = { kind: "JOB"; jobId: string } | { kind: "OFFER"; applicationId: string };
@@ -103,23 +108,32 @@ export async function startApproval(
 export async function decidableSteps(user: CurrentUser, scope: "mine" | "all" = "all"): Promise<Prisma.ApprovalStepWhereInput> {
   const now = new Date();
   const isAdmin = user.role === "ADMIN";
-  const [delegators, otherAdmins, hrManagers] = await Promise.all([
-    db.user.findMany({ where: { delegateId: user.id, delegateUntil: { gt: now }, isActive: true }, select: { id: true, role: true, companyId: true } }),
+  const [delegators, otherAdmins, managers] = await Promise.all([
+    db.user.findMany({ where: { delegateId: user.id, delegateUntil: { gt: now }, isActive: true }, select: { id: true, role: true, customRole: { select: { permissions: true } }, companyId: true } }),
     isAdmin ? db.user.count({ where: { role: "ADMIN", isActive: true, id: { not: user.id } } }) : 1,
-    isAdmin ? db.user.findMany({ where: { role: "HR_MANAGER", isActive: true }, distinct: ["companyId"], select: { companyId: true } }) : [],
+    Promise.all(
+      KINDS.map(async (kind) => ({
+        kind,
+        companies: isAdmin ? await db.user.findMany({ where: { ...holdersOf(APPROVES[kind]), isActive: true }, distinct: ["companyId"], select: { companyId: true } }) : [],
+      })),
+    ),
   ]);
   const ofCompanies = (job: Prisma.JobWhereInput): Prisma.ApprovalRequestWhereInput => ({ OR: [{ job }, { application: { job } }] });
-  // وظائف لا مدير توظيف نشطًا لشركتها ولا للمجموعة
-  const unmanaged: Prisma.ApprovalStepWhereInput[] = hrManagers.some((m) => !m.companyId) ? [] : [{ request: ofCompanies({ companyId: { notIn: hrManagers.flatMap((m) => m.companyId ?? []) } }) }];
+  // وظائف لا أحد نشطًا يعتمد هذا النوع لشركتها ولا للمجموعة
+  const unmanaged: Prisma.ApprovalStepWhereInput[] = managers.flatMap(({ kind, companies }) =>
+    companies.some((m) => !m.companyId) ? [] : [{ request: { kind, ...ofCompanies({ companyId: { notIn: companies.flatMap((m) => m.companyId ?? []) } }) } }],
+  );
+  // خطوة مدير التوظيف لمن له صلاحية اعتماد نوعها. مدير النظام يراها ضمن الكل لا ضمن ما ينتظره
+  const kindsOf = (owner: { role: Role; permissions: readonly Permission[] }) => (owner.role === "ADMIN" ? [] : KINDS.filter((kind) => can(owner, APPROVES[kind])));
   const direct: Prisma.ApprovalStepWhereInput[] = [
-    ...[user, ...delegators].map((owner) => ({
+    ...[user, ...delegators.map((d) => ({ ...d, permissions: permissionsOf(d) }))].map((owner) => ({
       AND: [
         // لا ينيب أحد غيره لاعتماد طلب قدّمه بنفسه
         ...(owner.id === user.id ? [] : [{ request: { NOT: { submitterIds: { has: owner.id } } } }]),
         // معتمد نُقل إلى شركة أخرى لا يرى طلبات شركته السابقة، وتصل خطوته إلى مدراء النظام
         ...(owner.companyId ? [{ request: ofCompanies({ companyId: owner.companyId }) }] : []),
       ],
-      OR: [{ approverId: owner.id }, { escalatedToId: owner.id }, ...(owner.role === "HR_MANAGER" ? [{ type: "HR_MANAGER" as const }] : [])],
+      OR: [{ approverId: owner.id }, { escalatedToId: owner.id }, { type: "HR_MANAGER" as const, request: { kind: { in: kindsOf(owner) } } }],
     })),
     // ما صُعّد ولا مدير لصاحبه يصل إلى مدراء النظام
     ...(isAdmin ? [{ escalatedAt: { not: null }, escalatedToId: null }] : []),

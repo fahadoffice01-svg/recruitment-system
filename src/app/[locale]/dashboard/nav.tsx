@@ -2,7 +2,7 @@ import { getTranslations } from "next-intl/server";
 import { Link } from "@/i18n/navigation";
 import { getCurrentUser } from "@/lib/dal";
 import { db } from "@/lib/db";
-import { canApproveJobs, canEditJobs } from "@/lib/roles";
+import { JOB_VIEWERS, allows, can } from "@/lib/roles";
 
 /** روابط لوحة التحكم حسب الدور */
 export async function DashboardNav() {
@@ -12,20 +12,16 @@ export async function DashboardNav() {
   const items: { href: string; label: string }[] = [
     { href: "/dashboard", label: t("overview") },
   ];
-  if (canEditJobs(user.role)) {
-    items.push({ href: "/dashboard/jobs", label: t("jobs") });
-    items.push({ href: "/dashboard/candidates", label: t("candidates") });
-  }
+  if (allows(user, JOB_VIEWERS)) items.push({ href: "/dashboard/jobs", label: t("jobs") });
+  if (can(user, "candidates.manage")) items.push({ href: "/dashboard/candidates", label: t("candidates") });
   items.push({ href: "/dashboard/interviews", label: t("interviews") });
   items.push({ href: "/dashboard/availability", label: t("availability") });
   // لمن هو مدير مباشر لوظيفة
   if (await db.job.findFirst({ where: { hiringManagerId: user.id }, select: { id: true } })) items.push({ href: "/dashboard/reviews", label: t("reviews") });
   items.push({ href: "/dashboard/approvals", label: t("approvals") });
-  if (canApproveJobs(user.role)) {
-    items.push({ href: "/dashboard/reports", label: t("reports") });
+  if (can(user, "reports.view")) items.push({ href: "/dashboard/reports", label: t("reports") });
+  if (can(user, "settings.manage")) {
     items.push({ href: "/dashboard/departments", label: t("departments") });
-  }
-  if (canApproveJobs(user.role)) {
     items.push({ href: "/dashboard/settings/stages", label: t("stages") });
     items.push({ href: "/dashboard/settings/automation", label: t("automation") });
     items.push({ href: "/dashboard/settings/emails", label: t("emails") });
@@ -34,6 +30,7 @@ export async function DashboardNav() {
     items.push({ href: "/dashboard/settings/approvals", label: t("approvalPolicies") });
     items.push({ href: "/dashboard/companies", label: t("companies") });
     items.push({ href: "/dashboard/users", label: t("users") });
+    items.push({ href: "/dashboard/roles", label: t("roles") });
   }
 
   return (

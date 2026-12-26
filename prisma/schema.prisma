@@ -26,19 +26,22 @@ enum Locale {
 }
 
 model User {
-  id                String    @id @default(cuid())
-  email             String    @unique
+  id                String      @id @default(cuid())
+  email             String      @unique
   emailVerified     DateTime?
   name              String?
   image             String?
   passwordHash      String?
   // الجلسات الأقدم من آخر تغيير لكلمة المرور تُرفض
   passwordChangedAt DateTime?
-  role              Role      @default(CANDIDATE)
-  locale            Locale    @default(ar)
-  isActive          Boolean   @default(true)
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  role              Role        @default(CANDIDATE)
+  locale            Locale      @default(ar)
+  // دور أنشأته الشركة: صلاحياته منه وحده، وrole يبقى INTERVIEWER فلا يمنح شيئًا (قيد في قاعدة البيانات)
+  customRoleId      String?
+  customRole        CustomRole? @relation(fields: [customRoleId], references: [id], onDelete: Restrict)
+  isActive          Boolean     @default(true)
+  createdAt         DateTime    @default(now())
+  updatedAt         DateTime    @updatedAt
 
   accounts         Account[]
   sessions         Session[]
@@ -143,6 +146,17 @@ enum WorkplaceType {
   ONSITE
   HYBRID
   REMOTE
+}
+
+// دور ينشئه مدير النظام من قائمة الصلاحيات الثابتة في src/lib/roles.ts
+model CustomRole {
+  id          String   @id @default(cuid())
+  nameAr      String
+  nameEn      String
+  permissions String[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  users       User[]
 }
 
 // شركة داخل المجموعة. لا تُحذف بل تُؤرشف، فيبقى سجل وظائفها وطلباتها
