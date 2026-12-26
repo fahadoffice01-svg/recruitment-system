@@ -8,7 +8,6 @@ import { logActivity } from "@/lib/activity";
 import { executeRun, runAutomations } from "@/lib/automation";
 import { AUTOMATION_RULES, isRuleKey, isValidParam } from "@/lib/automation-rules";
 import { JOBS_TAG } from "@/lib/jobs";
-import { JOB_APPROVERS, JOB_EDITORS } from "@/lib/roles";
 import { routing } from "@/i18n/routing";
 import type { Prisma } from "@/generated/prisma/client";
 import type { AutomationMode } from "@/generated/prisma/enums";
@@ -30,7 +29,7 @@ const dropPending = (key: string, job: Prisma.JobWhereInput) => db.automationRun
 
 /** حفظ وضع قاعدة وإعداداتها، للمجموعة أو لشركة */
 export async function saveRuleAction(_prev: AutomationState, formData: FormData): Promise<AutomationState> {
-  const { user, companyId } = await requireSettings(localeFrom(formData), JOB_APPROVERS, formData);
+  const { user, companyId } = await requireSettings(localeFrom(formData), ["settings.manage"], formData);
   const key = String(formData.get("key") ?? "");
   if (!isRuleKey(key)) return { error: "invalid" };
   const rule = AUTOMATION_RULES[key];
@@ -55,7 +54,7 @@ export async function saveRuleAction(_prev: AutomationState, formData: FormData)
 
 /** حذف إعداد الشركة لقاعدة، فترجع إلى إعداد المجموعة */
 export async function inheritRuleAction(formData: FormData) {
-  const { user, companyId } = await requireSettings(localeFrom(formData), JOB_APPROVERS, formData);
+  const { user, companyId } = await requireSettings(localeFrom(formData), ["settings.manage"], formData);
   const key = String(formData.get("key") ?? "");
   if (!companyId) return;
   const [removed] = await db.$transaction([db.companyAutomationRule.deleteMany({ where: { companyId, key } }), dropPending(key, { companyId })]);
@@ -66,7 +65,7 @@ export async function inheritRuleAction(formData: FormData) {
 
 /** إيقاف كل الأتمتة أو استئنافها */
 export async function setAutomationPausedAction(formData: FormData) {
-  const user = await requireGroup(localeFrom(formData), JOB_APPROVERS);
+  const user = await requireGroup(localeFrom(formData), ["settings.manage"]);
   const paused = formData.get("paused") === "true";
   await db.automationControl.upsert({ where: { id: 1 }, update: { paused }, create: { id: 1, paused } });
   await logActivity({ actorId: user.id, action: paused ? "automation.paused" : "automation.resumed", entityType: "System", entityId: "automation" });
@@ -75,7 +74,7 @@ export async function setAutomationPausedAction(formData: FormData) {
 
 /** فحص فوري بدل انتظار الدورة التالية */
 export async function runNowAction(_prev: AutomationState, formData: FormData): Promise<AutomationState> {
-  await requireGroup(localeFrom(formData), JOB_APPROVERS);
+  await requireGroup(localeFrom(formData), ["settings.manage"]);
   const { paused, done } = await runAutomations();
   refresh();
   return paused ? { error: "paused" } : { ok: true, done };
@@ -83,7 +82,7 @@ export async function runNowAction(_prev: AutomationState, formData: FormData): 
 
 /** قرار الموظف في إجراء مقترح أو مجدول: تنفيذه الآن أو إيقافه */
 export async function decideAutomationAction(formData: FormData) {
-  const user = await requireScoped(localeFrom(formData), JOB_APPROVERS, formData);
+  const user = await requireScoped(localeFrom(formData), ["jobs.approve"], formData);
   const id = String(formData.get("runId") ?? "");
   // قرارات المرشحين لها إجراؤها أدناه
   const run = await db.automationRun.findFirst({ where: { id, applicationId: null }, select: { id: true } });
@@ -94,7 +93,7 @@ export async function decideAutomationAction(formData: FormData) {
 
 /** دعوة جاهزة بعد قبول المدير المباشر: يقررها أي عضو في فريق التوظيف */
 export async function decideInviteAction(_prev: AutomationState, formData: FormData): Promise<AutomationState> {
-  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
+  const user = await requireScoped(localeFrom(formData), ["candidates.manage"], formData);
   const id = String(formData.get("runId") ?? "");
   const run = await db.automationRun.findFirst({ where: { id, ruleKey: "invite_accepted" }, select: { id: true } });
   if (!run) return { error: "inviteNotSent" };

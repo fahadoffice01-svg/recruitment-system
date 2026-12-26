@@ -19,7 +19,7 @@ import { rejectApplication } from "@/lib/reject";
 import { REQUIREMENT_DECISIONS, decideRequirement, hasMissingBefore, isOfferBlocked } from "@/lib/requirements";
 import { isFeedbackLocked } from "@/lib/scorecard";
 import { inTransaction } from "@/lib/transaction";
-import { JOB_APPROVERS, JOB_EDITORS, STAFF_ROLES, canApproveJobs } from "@/lib/roles";
+import { OFFER_VIEWERS, STAFF_ROLES, can } from "@/lib/roles";
 import type { Prisma } from "@/generated/prisma/client";
 import { routing } from "@/i18n/routing";
 
@@ -54,7 +54,7 @@ async function activeApplication(id: string) {
 
 /** نقل مرشح إلى مرحلة أخرى في الوظيفة نفسها */
 export async function moveStageAction(formData: FormData): Promise<PipelineState> {
-  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
+  const user = await requireScoped(localeFrom(formData), ["candidates.manage"], formData);
   const app = await activeApplication(str(formData, "applicationId"));
   if (!app || app.status !== "ACTIVE") return { error: "notActive" };
 
@@ -71,7 +71,7 @@ export async function moveStageAction(formData: FormData): Promise<PipelineState
   }
 
   // التعيين يحدث عادةً بقبول المتقدم للعرض. اليدوي لعرض مُعتمد ومُرسل قُبل خارج النظام، ولمدير التوظيف فقط
-  if (!canApproveJobs(user.role)) return { error: "hireNeedsManager" };
+  if (!can(user, "offers.approve")) return { error: "hireNeedsManager" };
   const hired = await inTransaction(async (tx) => {
     const active = await tx.application.updateMany({
       where: { id: app.id, status: "ACTIVE" },
@@ -102,7 +102,7 @@ const rejectSchema = z.object({
 
 /** رفض مرشح من أي مرحلة مع ذكر السبب */
 export async function rejectAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
-  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
+  const user = await requireScoped(localeFrom(formData), ["candidates.manage"], formData);
   const app = await activeApplication(str(formData, "applicationId"));
   if (!app || app.status !== "ACTIVE") return { error: "notActive" };
   const parsed = rejectSchema.safeParse({ reason: str(formData, "reason"), note: str(formData, "note") || undefined });
@@ -114,7 +114,7 @@ export async function rejectAction(_prev: PipelineState, formData: FormData): Pr
 
 /** إعادة طلب مرفوض إلى المسار (لتصحيح رفض بالخطأ) */
 export async function reopenApplicationAction(formData: FormData) {
-  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
+  const user = await requireScoped(localeFrom(formData), ["candidates.manage"], formData);
   const app = await activeApplication(str(formData, "applicationId"));
   if (!app || app.status !== "REJECTED") return;
   await db.application.update({ where: { id: app.id }, data: { status: "ACTIVE", rejectionReason: null, closedAt: null, stageEnteredAt: new Date() } });
@@ -123,7 +123,7 @@ export async function reopenApplicationAction(formData: FormData) {
 }
 
 export async function rateAction(formData: FormData) {
-  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
+  const user = await requireScoped(localeFrom(formData), ["candidates.manage"], formData);
   const rating = Number(formData.get("rating"));
   if (!Number.isInteger(rating) || rating < 1 || rating > 5) return;
   const app = await activeApplication(str(formData, "applicationId"));
@@ -134,7 +134,7 @@ export async function rateAction(formData: FormData) {
 }
 
 export async function addNoteAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
-  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
+  const user = await requireScoped(localeFrom(formData), ["candidates.manage"], formData);
   const body = str(formData, "body");
   if (body.length < 1 || body.length > 2000) return { error: "noteLength" };
   const app = await activeApplication(str(formData, "applicationId"));
@@ -145,7 +145,7 @@ export async function addNoteAction(_prev: PipelineState, formData: FormData): P
 }
 
 export async function deleteNoteAction(formData: FormData) {
-  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
+  const user = await requireScoped(localeFrom(formData), ["candidates.manage"], formData);
   const note = await db.note.findUnique({ where: { id: str(formData, "noteId") } });
   // كل موظف يحذف ملاحظاته فقط
   if (!note || note.authorId !== user.id) return;
@@ -154,7 +154,7 @@ export async function deleteNoteAction(formData: FormData) {
 }
 
 export async function addTagAction(formData: FormData) {
-  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
+  const user = await requireScoped(localeFrom(formData), ["candidates.manage"], formData);
   const name = str(formData, "tag").replace(/\s+/g, " ").slice(0, 40);
   const app = await activeApplication(str(formData, "applicationId"));
   if (!app || name.length < 1) return;
@@ -169,7 +169,7 @@ export async function addTagAction(formData: FormData) {
 }
 
 export async function removeTagAction(formData: FormData) {
-  await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
+  await requireScoped(localeFrom(formData), ["candidates.manage"], formData);
   const applicationId = str(formData, "applicationId");
   await db.tagOnApplication.deleteMany({ where: { applicationId, tagId: str(formData, "tagId") } });
   refresh(applicationId);
@@ -177,7 +177,7 @@ export async function removeTagAction(formData: FormData) {
 
 /** قبول بند أو طلب بديل له أو استثناؤه أو التراجع عن القرار */
 export async function decideRequirementAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
-  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
+  const user = await requireScoped(localeFrom(formData), ["candidates.manage"], formData);
   const decision = REQUIREMENT_DECISIONS.find((d) => d === formData.get("decision"));
   if (!decision) return { error: "requirementChanged" };
   const applicationId = str(formData, "applicationId");
@@ -231,7 +231,7 @@ export async function scheduleInterviewAction(
   _prev: PipelineState,
   formData: FormData,
 ): Promise<PipelineState> {
-  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
+  const user = await requireScoped(localeFrom(formData), ["candidates.manage"], formData);
   const app = await activeApplication(str(formData, "applicationId"));
   if (!app || app.status !== "ACTIVE") return { error: "notActive" };
 
@@ -300,7 +300,7 @@ const inviteSchema = z
 
 /** دعوة المرشح ليختار موعد مقابلته بنفسه */
 export async function inviteAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
-  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
+  const user = await requireScoped(localeFrom(formData), ["candidates.manage"], formData);
   const parsed = inviteSchema.safeParse({
     type: str(formData, "inviteType"),
     durationMinutes: str(formData, "inviteDuration"),
@@ -325,7 +325,7 @@ export async function inviteAction(_prev: PipelineState, formData: FormData): Pr
 }
 
 export async function cancelInviteAction(formData: FormData) {
-  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
+  const user = await requireScoped(localeFrom(formData), ["candidates.manage"], formData);
   const applicationId = str(formData, "applicationId");
   const { count } = await closeInvites(db, applicationId);
   if (count) await logActivity({ actorId: user.id, action: "interview.invite_cancelled", entityType: "Application", entityId: applicationId });
@@ -334,7 +334,7 @@ export async function cancelInviteAction(formData: FormData) {
 
 /** تعديل مقابلة قائمة: الموعد أو المكان أو المقيّمون، مع إبلاغ من يعنيه التغيير فقط */
 export async function updateInterviewAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
-  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
+  const user = await requireScoped(localeFrom(formData), ["candidates.manage"], formData);
   const interview = await db.interview.findUnique({
     where: { id: str(formData, "interviewId") },
     include: { interviewers: { select: { userId: true } }, application: { select: { status: true, profileId: true, job: { select: { companyId: true } } } } },
@@ -417,7 +417,7 @@ const INTERVIEW_TRANSITIONS = {
 } as const;
 
 export async function interviewStatusAction(formData: FormData) {
-  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
+  const user = await requireScoped(localeFrom(formData), ["candidates.manage"], formData);
   const transition = str(formData, "transition") as keyof typeof INTERVIEW_TRANSITIONS;
   const status = INTERVIEW_TRANSITIONS[transition];
   const interview = await db.interview.findUnique({ where: { id: str(formData, "interviewId") } });
@@ -538,7 +538,7 @@ const offerSchema = z.object({
 
 /** فريق التوظيف يجهّز العرض كمسودة، ويمكن تعديله ما دام مسودة */
 export async function saveOfferAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
-  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
+  const user = await requireScoped(localeFrom(formData), ["offers.manage"], formData);
   const parsed = offerSchema.safeParse({
     salary: str(formData, "salary"),
     currency: str(formData, "currency"),
@@ -600,14 +600,14 @@ export async function saveOfferAction(_prev: PipelineState, formData: FormData):
   await logActivity({ actorId: user.id, action: "offer.saved", entityType: "Application", entityId: id });
   if (requestId) await notifyApprovalStep(requestId, "requested");
   // مرة واحدة عند تجهيز العرض، لا مع كل تعديل على المسودة
-  else if (isNew && !canApproveJobs(user.role)) await notifyApprovalNeeded("offer", id, user.id);
+  else if (isNew && !can(user, "offers.approve")) await notifyApprovalNeeded("offer", id, user.id);
   refresh(id);
   return { ok: true };
 }
 
 /** اعتماد العرض وإرساله للمتقدم: لمدير التوظيف ومدير النظام فقط */
 export async function sendOfferAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
-  const user = await requireScoped(localeFrom(formData), JOB_APPROVERS, formData);
+  const user = await requireScoped(localeFrom(formData), ["offers.approve"], formData);
   const id = str(formData, "applicationId");
   const seen = version(formData);
   if (!seen) return { error: "offerChanged" };
@@ -637,7 +637,7 @@ export async function sendOfferAction(_prev: PipelineState, formData: FormData):
 
 /** تمديد مهلة عرض أُرسل، بالشروط نفسها */
 export async function extendOfferAction(_prev: PipelineState, formData: FormData): Promise<PipelineState> {
-  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
+  const user = await requireScoped(localeFrom(formData), OFFER_VIEWERS, formData);
   const id = str(formData, "applicationId");
   const extended = await extendOffer(user.id, id);
   refresh(id);

@@ -15,7 +15,7 @@ import { rejectApplication } from "@/lib/reject";
 import { DEPARTMENTS_TAG, JOBS_TAG, isHiringDone, makeSlug, remainingWhere } from "@/lib/jobs";
 import { parseRequirements } from "@/lib/requirement-rules";
 import { inTransaction } from "@/lib/transaction";
-import { JOB_APPROVERS, JOB_EDITORS, STAFF_ROLES, canApproveJobs } from "@/lib/roles";
+import { OFFER_VIEWERS, STAFF_ROLES, allows, can } from "@/lib/roles";
 import { departmentSchema, jobSchema } from "@/lib/validation";
 import { redirect } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
@@ -48,7 +48,7 @@ export async function saveJobAction(
   formData: FormData,
 ): Promise<JobFormState> {
   const locale = localeFrom(formData);
-  const user = await requireScoped(locale, JOB_EDITORS, formData);
+  const user = await requireScoped(locale, ["jobs.edit"], formData);
   const jobId = String(formData.get("jobId") ?? "") || null;
 
   const parsed = jobSchema.safeParse({
@@ -175,6 +175,13 @@ export async function saveJobAction(
         error = "companyLocked";
         return false;
       }
+      // المدير المباشر يرى من يُرسل إليه من المرشحين وقد يعتمد عروضهم. من لا يملك ذلك لا يمنحه لنفسه دون اعتماد الوظيفة
+      const reviewed = before.status !== "DRAFT" && before.status !== "SCHEDULED";
+      const trusted = can(user, "jobs.approve") || (can(user, "candidates.manage") && allows(user, OFFER_VIEWERS));
+      if (reviewed && !trusted && data.hiringManagerId === user.id && before.hiringManagerId !== user.id) {
+        error = "managerSelf";
+        return false;
+      }
       const companyChanged = before.companyId !== companyId;
       if (companyChanged && (await companyArchived(tx, companyId))) {
         error = "companyLocked";
@@ -194,7 +201,7 @@ export async function saveJobAction(
       }
       const live = before.status === "PUBLISHED" || before.status === "CLOSED";
       // الوظيفة المنشورة تظهر باسم شركتها، فلا يغيّرها من لا يملك النشر
-      if (live && companyChanged && !canApproveJobs(user.role)) {
+      if (live && companyChanged && !can(user, "jobs.approve")) {
         error = "approvedTermsLocked";
         return false;
       }
@@ -207,7 +214,7 @@ export async function saveJobAction(
       }
       // المجدولة معتمدة ولم تُنشر، فتعديل من لا يملك الاعتماد يعيدها إلى المدير، وتغيير ما اعتُمد يعيد السلسلة من أولها
       const waiting = before.status === "PENDING_APPROVAL" || before.status === "SCHEDULED";
-      backToApproval = before.status === "SCHEDULED" && !canApproveJobs(user.role);
+      backToApproval = before.status === "SCHEDULED" && !can(user, "jobs.approve");
       if (waiting && (backToApproval || termsChanged)) {
         const started = await startApproval(tx, { kind: "JOB", jobId }, next, data.hiringManagerId, user.id);
         if ("error" in started) {
@@ -318,12 +325,12 @@ const TRANSITIONS: Record<
 
 export async function changeJobStatusAction(formData: FormData) {
   const locale = localeFrom(formData);
-  const user = await requireScoped(locale, JOB_EDITORS, formData);
+  const user = await requireScoped(locale, ["jobs.edit", "jobs.approve"], formData);
   const jobId = String(formData.get("jobId") ?? "");
   const transition = String(formData.get("transition") ?? "") as Transition;
   const rule = TRANSITIONS[transition];
   if (!rule || !jobId) return;
-  if (rule.approverOnly && !canApproveJobs(user.role)) return;
+  if (!can(user, rule.approverOnly ? "jobs.approve" : "jobs.edit")) return;
 
   const subject = { kind: "JOB", jobId } as const;
   let to: JobStatus = rule.to;
@@ -378,7 +385,7 @@ export async function changeJobStatusAction(formData: FormData) {
 
 /** بعد اكتمال التعيين وإغلاق التقديم: اعتذار لبقية المرشحين دفعة واحدة، عدا من لديه عرض */
 export async function rejectRemainingAction(formData: FormData) {
-  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
+  const user = await requireScoped(localeFrom(formData), ["candidates.manage"], formData);
   const jobId = String(formData.get("jobId") ?? "");
   const job = await db.job.findUnique({
     where: { id: jobId },
@@ -400,7 +407,7 @@ export async function saveDepartmentAction(
   formData: FormData,
 ): Promise<JobFormState & { ok?: boolean }> {
   const locale = localeFrom(formData);
-  const user = await requireScoped(locale, JOB_APPROVERS, formData);
+  const user = await requireScoped(locale, ["settings.manage"], formData);
   const parsed = departmentSchema.safeParse({
     nameAr: formData.get("nameAr"),
     nameEn: formData.get("nameEn"),

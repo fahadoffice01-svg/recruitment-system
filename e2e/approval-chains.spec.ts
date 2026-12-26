@@ -35,7 +35,7 @@ test("approval chains route jobs and offers through every approver, with delegat
   await admin.goto("/ar/dashboard/departments");
   await admin.fill("input[name=nameAr]", `قسم ${id}`);
   await admin.fill("input[name=nameEn]", `Dept ${id}`);
-  await admin.locator("form", { has: admin.locator("input[name=nameAr]") }).locator("button[type=submit]").click();
+  await admin.click('button:has-text("إضافة قسم")');
   await expect(admin.getByText(`قسم ${id}`).first()).toBeVisible();
 
   const createPolicy = async (kind: string, approvers: string[]) => {

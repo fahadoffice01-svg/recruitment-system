@@ -78,7 +78,7 @@ describe("requireSettings", () => {
 describe("every hiring-team entry point is scoped", () => {
   const read = (path: string) => readFileSync(path, "utf8");
   const files = (dir: string, name: RegExp) => (readdirSync(dir, { recursive: true }) as string[]).filter((f) => name.test(f)).map((f) => `${dir}/${f}`);
-  const editorsOnly = /requireRole\((?:[^()]|\([^()]*\))*\bJOB_(?:EDITORS|APPROVERS)/;
+  const editorsOnly = /requireRole\((?:[^()]|\([^()]*\))*(?:JOB_VIEWERS|OFFER_VIEWERS|"(?:jobs|candidates|offers|settings|reports)\.)/;
 
   it("actions check the records in the form", () => {
     for (const file of files("src/actions", /\.ts$/)) expect(read(file), file).not.toMatch(editorsOnly);
@@ -104,6 +104,6 @@ describe("every hiring-team entry point is scoped", () => {
     for (const file of pages) expect(read(file), file).toMatch(/settingsPage\(|requireRole\(locale, \["ADMIN"\]\)/);
   });
   it("downloads never rely on the role alone", () => {
-    for (const file of files("src/app/api", /route\.ts$/)) expect(read(file), file).not.toContain("canEditJobs");
+    for (const file of files("src/app/api", /route\.ts$/)) expect(read(file), file).not.toMatch(/\bcan\(|\ballows\(|permissions/);
   });
 });

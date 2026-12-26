@@ -4,7 +4,7 @@ import { companyOptions } from "@/lib/companies";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { jobScope } from "@/lib/scope";
-import { JOB_EDITORS } from "@/lib/roles";
+import { JOB_VIEWERS, can } from "@/lib/roles";
 import { Link } from "@/i18n/navigation";
 import { buttonClass } from "@/components/ui";
 import { StatusBadge } from "@/components/ui-extra";
@@ -14,7 +14,7 @@ const STATUSES: JobStatus[] = ["DRAFT", "PENDING_APPROVAL", "SCHEDULED", "PUBLIS
 
 export default async function JobsPage({ searchParams }: PageProps<"/[locale]/dashboard/jobs">) {
   const locale = await rootLocale();
-  const user = await requireRole(locale, JOB_EDITORS);
+  const user = await requireRole(locale, JOB_VIEWERS);
   const { status } = await searchParams;
   const active = STATUSES.find((s) => s === status);
 
@@ -53,7 +53,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/[locale]/da
     <div className="mx-auto max-w-5xl space-y-6 px-6 py-12">
       <div className="flex items-center justify-between gap-4">
         <h1 className="text-3xl font-bold">{t("title")}</h1>
-        <Link href="/dashboard/jobs/new" className={buttonClass}>{t("newJob")}</Link>
+        {can(user, "jobs.edit") ? <Link href="/dashboard/jobs/new" className={buttonClass}>{t("newJob")}</Link> : null}
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -92,7 +92,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/[locale]/da
                     <StatusBadge status={job.status} label={tEnums(`JobStatus.${job.status}`)} />
                   </td>
                   <td className="px-4 py-3">
-                    <Link href={`/dashboard/jobs/${job.id}/pipeline`} className="underline">{job._count.applications}</Link>
+                    {can(user, "candidates.manage") ? <Link href={`/dashboard/jobs/${job.id}/pipeline`} className="underline">{job._count.applications}</Link> : job._count.applications}
                   </td>
                   <td className="px-4 py-3">{format.dateTime(job.updatedAt, { dateStyle: "medium" })}</td>
                 </tr>

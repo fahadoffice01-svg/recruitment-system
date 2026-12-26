@@ -7,7 +7,7 @@ import { notifyDocumentRejected } from "@/lib/notify";
 import { detectDocumentType } from "@/lib/requirement-rules";
 import { answerableOffer } from "@/lib/offers";
 import { MAX_RESUME_BYTES, safeFileName } from "@/lib/resume";
-import { canApproveJobs } from "@/lib/roles";
+import { can } from "@/lib/roles";
 import { deleteObjects, putObject } from "@/lib/storage";
 import { inTransaction } from "@/lib/transaction";
 import type { Prisma } from "@/generated/prisma/client";
@@ -93,7 +93,7 @@ export type RequirementError = "requirementChanged" | "requirementReason" | "wai
 
 /** قرار فريق التوظيف في بند. seen نسخة السجل التي رآها، فلا يُقبل ملف استُبدل بعد فتح الصفحة */
 export async function decideRequirement(user: CurrentUser, applicationId: string, requirementId: string, decision: RequirementDecision, reason: string, seen: string): Promise<{ error?: RequirementError }> {
-  if (decision === "waive" && !canApproveJobs(user.role)) return { error: "waiveNeedsManager" };
+  if (decision === "waive" && !can(user, "offers.approve")) return { error: "waiveNeedsManager" };
   if ((decision === "reject" || decision === "waive") && (reason.length < 3 || reason.length > 500)) return { error: "requirementReason" };
   const comment = decision === "reject" || decision === "waive" ? reason : null;
   let name = "";

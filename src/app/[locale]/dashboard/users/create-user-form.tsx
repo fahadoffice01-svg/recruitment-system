@@ -3,13 +3,12 @@
 import { useActionState, useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { createStaffAction } from "@/actions/users";
-import { STAFF_ROLES } from "@/lib/roles";
+import { RoleOptions } from "@/components/role-options";
 import { Field, FormError, buttonClass, inputClass } from "@/components/ui";
 
-export function CreateUserForm({ companies }: { companies: { id: string; name: string }[] }) {
+export function CreateUserForm({ companies, customRoles }: { companies: { id: string; name: string }[]; customRoles: { id: string; name: string }[] }) {
   const t = useTranslations("Users");
   const tAuth = useTranslations("Auth");
-  const tRoles = useTranslations("Roles");
   const locale = useLocale();
   const formRef = useRef<HTMLFormElement>(null);
   const [state, action, pending] = useActionState(createStaffAction, undefined);
@@ -47,11 +46,7 @@ export function CreateUserForm({ companies }: { companies: { id: string; name: s
         <label className="block space-y-1.5">
           <span className="text-sm font-medium">{t("role")}</span>
           <select name="role" className={inputClass} value={role} onChange={(e) => setRole(e.target.value)}>
-            {STAFF_ROLES.map((role) => (
-              <option key={role} value={role}>
-                {tRoles(role)}
-              </option>
-            ))}
+            <RoleOptions customRoles={customRoles} />
           </select>
         </label>
         {companies.length > 1 && role !== "ADMIN" ? (

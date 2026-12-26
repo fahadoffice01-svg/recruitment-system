@@ -3,7 +3,6 @@ import { locale as rootLocale } from "next/root-params";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { applicationScope, jobScope } from "@/lib/scope";
-import { JOB_EDITORS } from "@/lib/roles";
 import { Link } from "@/i18n/navigation";
 import { buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
 import { BulkForm } from "@/components/pipeline/bulk-form";
@@ -21,7 +20,7 @@ const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?
 /** البحث في المرشحين: بالاسم أو البريد أو نص السيرة، مع فلترة بالوظيفة والحالة والوسم والتقييم */
 export default async function CandidatesPage({ searchParams }: PageProps<"/[locale]/dashboard/candidates">) {
   const locale = await rootLocale();
-  const user = await requireRole(locale, JOB_EDITORS);
+  const user = await requireRole(locale, ["candidates.manage"]);
   const sp = await searchParams;
   const q = one(sp.q).slice(0, 100);
   const job = one(sp.job);

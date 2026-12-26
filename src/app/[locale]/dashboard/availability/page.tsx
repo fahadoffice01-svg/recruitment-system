@@ -8,7 +8,7 @@ import { loadHours, type Hours } from "@/lib/company-settings";
 import { db } from "@/lib/db";
 import { settingsPage } from "@/lib/scope-guard";
 import { ScopeBadge, SettingsScope } from "@/components/settings/scope";
-import { STAFF_ROLES, canApproveJobs } from "@/lib/roles";
+import { STAFF_ROLES, can } from "@/lib/roles";
 import { minuteToTime } from "@/lib/slots";
 import { APP_TIMEZONE } from "@/lib/zoned-time";
 import { BusyForm, HoursForm } from "./forms";
@@ -59,7 +59,7 @@ export default async function AvailabilityPage({ searchParams }: PageProps<"/[lo
         ) : null}
         <BusyForm timeZone={APP_TIMEZONE} />
       </Section>
-      {canApproveJobs(user.role) ? (
+      {can(user, "settings.manage") ? (
         <Section title={t("companyHours")}>
           <p className="text-sm text-slate-600 dark:text-slate-400">{t("companyHint")}</p>
           <SettingsScope path="/dashboard/availability" tabs={tabs} companies={companies} companyId={companyId} />

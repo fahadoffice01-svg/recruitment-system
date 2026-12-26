@@ -9,7 +9,7 @@ import { parseConditions } from "@/lib/custom-rules";
 import { db } from "@/lib/db";
 import { departmentOptions } from "@/lib/job-admin";
 import { settingsPage } from "@/lib/scope-guard";
-import { JOB_APPROVERS } from "@/lib/roles";
+import { can } from "@/lib/roles";
 import { Link } from "@/i18n/navigation";
 
 const SHOWN = 20;
@@ -17,7 +17,7 @@ const SHOWN = 20;
 /** قاعدة للشركة: تعديلها، وتجربتها على الطلبات الحالية دون تنفيذ، ثم تفعيلها */
 export default async function CustomRulePage({ params, searchParams }: PageProps<"/[locale]/dashboard/settings/automation/custom/[id]">) {
   const locale = await rootLocale();
-  const { user } = await settingsPage(locale, JOB_APPROVERS, searchParams);
+  const { user } = await settingsPage(locale, ["settings.manage"], searchParams);
   const { id } = await params;
   const [t, format, rule] = await Promise.all([
     getTranslations("Automation"),
@@ -67,8 +67,8 @@ export default async function CustomRulePage({ params, searchParams }: PageProps
               return a ? (
                 <li key={m.dedupeKey} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
                   <span>
-                    <Link href={`/dashboard/applications/${a.id}`} className="font-medium hover:underline" dir="auto">{a.profile.user.name ?? a.profile.user.email}</Link>
-                    {" · "}
+                    {/* اسم المرشح لمن يعمل على المرشحين */}
+                    {can(user, "candidates.manage") ? <><Link href={`/dashboard/applications/${a.id}`} className="font-medium hover:underline" dir="auto">{a.profile.user.name ?? a.profile.user.email}</Link>{" · "}</> : null}
                     {ar ? a.job.titleAr : a.job.titleEn}
                   </span>
                   <span className="text-xs text-slate-500">

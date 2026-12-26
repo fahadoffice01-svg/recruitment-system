@@ -7,8 +7,8 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { jobScope } from "@/lib/scope";
 import { findDuplicates } from "@/lib/duplicates";
-import { JOB_EDITORS } from "@/lib/roles";
 import { MAX_SHORTLIST, proposeShortlist, shortlistStages } from "@/lib/shortlist";
+import { can } from "@/lib/roles";
 import { Link } from "@/i18n/navigation";
 
 const DEFAULT_TOP = 10;
@@ -22,7 +22,7 @@ function whole(value: string | string[] | undefined, fallback: number, min: numb
 /** القائمة المختصرة: يقترح النظام أعلى الطلبات نقاطًا، ويؤكدها الأخصائي */
 export default async function ShortlistPage({ params, searchParams }: PageProps<"/[locale]/dashboard/jobs/[id]/shortlist">) {
   const locale = await rootLocale();
-  const user = await requireRole(locale, JOB_EDITORS);
+  const user = await requireRole(locale, ["candidates.manage"]);
   const [{ id }, sp] = await Promise.all([params, searchParams]);
   const top = whole(sp.top, DEFAULT_TOP, 1, MAX_SHORTLIST);
   const min = whole(sp.min, 0, 0, 100);
@@ -80,7 +80,7 @@ export default async function ShortlistPage({ params, searchParams }: PageProps<
       {!ready ? (
         <p className="rounded-xl border border-dashed border-slate-300 p-6 text-slate-600 dark:border-slate-700 dark:text-slate-400">
           {t(weighted ? "shortlistNoStage" : "shortlistNoWeights")}{" "}
-          {weighted ? null : <Link href={`/dashboard/jobs/${job.id}/edit`} className="underline">{t("shortlistSetWeights")}</Link>}
+          {weighted || !can(user, "jobs.edit") ? null : <Link href={`/dashboard/jobs/${job.id}/edit`} className="underline">{t("shortlistSetWeights")}</Link>}
         </p>
       ) : (
         <>

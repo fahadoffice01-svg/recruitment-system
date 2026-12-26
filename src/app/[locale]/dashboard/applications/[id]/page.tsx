@@ -22,7 +22,7 @@ import { findPolicy, offerFacts } from "@/lib/approvals";
 import { isOfferExpired } from "@/lib/offers";
 import { ApprovalProgress, latestApproval } from "@/components/approval-progress";
 import { APP_TIMEZONE, REJECTION_REASONS, applicationAccess, utcToZonedLocal } from "@/lib/pipeline";
-import { STAFF_ROLES, canApproveJobs } from "@/lib/roles";
+import { OFFER_VIEWERS, STAFF_ROLES, allows, can } from "@/lib/roles";
 import { isFeedbackLocked, overallScore, summarizeScores, visibleFeedbacks, weightedAverage } from "@/lib/scorecard";
 import { Link } from "@/i18n/navigation";
 import { inputClass, secondaryButtonClass } from "@/components/ui";
@@ -47,6 +47,8 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
   const access = await applicationAccess(user, id);
   if (!access) nextRedirect(`/${locale}/dashboard`);
   const full = access === "full";
+  // راتب العرض لمن يجهّزه أو يعتمده
+  const seesOffer = full && allows(user, OFFER_VIEWERS);
 
   const [t, tEnums, tRoles, format, app] = await Promise.all([
     getTranslations("Pipeline"),
@@ -90,7 +92,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
         db.user.findMany({
           where: { isActive: true, role: { in: [...STAFF_ROLES] }, ...staffOf(app.job.companyId) },
           orderBy: { name: "asc" },
-          select: { id: true, name: true, email: true, role: true },
+          select: { id: true, name: true, email: true, role: true, customRole: { select: { nameAr: true, nameEn: true } } },
         }),
         db.activityLog.findMany({
           where: {
@@ -136,7 +138,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
   const isHiringManager = app.job.hiringManager?.id === user.id;
   const approval = app.approvals[0];
   const chainPending = approval?.status === "PENDING";
-  const draftOffer = full && app.offer?.status === "DRAFT" ? app.offer : null;
+  const draftOffer = seesOffer && app.offer?.status === "DRAFT" ? app.offer : null;
   const offerExpired = !!app.offer && isOfferExpired(app.offer);
   const chained = !!draftOffer && (chainPending || !!(await findPolicy("OFFER", offerFacts(app.job, draftOffer))));
   const hidden = (name: string, value: string) => (
@@ -337,7 +339,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                         : ([
                             ...(r.type === "CHECK" || status === "SUBMITTED" ? (["accept"] as const) : []),
                             ...(status === "SUBMITTED" ? (["reject"] as const) : []),
-                            ...(canApproveJobs(user.role) ? (["waive"] as const) : []),
+                            ...(can(user, "offers.approve") ? (["waive"] as const) : []),
                           ] as const);
                       return (
                         <li key={r.id} data-requirement={status} className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm dark:border-slate-800">
@@ -433,7 +435,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                               interviewerIds: iv.interviewers.map((x) => x.userId),
                             }}
                             // من نُقل إلى شركة أخرى يبقى مسندًا حتى يزيله الأخصائي
-                            staff={[...staff.map((s) => ({ id: s.id, name: `${who(s)} (${tRoles(s.role)})` })), ...iv.interviewers.filter((x) => !staff.some((s) => s.id === x.userId)).map((x) => ({ id: x.userId, name: who(x.user) }))]}
+                            staff={[...staff.map((s) => ({ id: s.id, name: `${who(s)} (${s.customRole ? (ar ? s.customRole.nameAr : s.customRole.nameEn) : tRoles(s.role)})` })), ...iv.interviewers.filter((x) => !staff.some((s) => s.id === x.userId)).map((x) => ({ id: x.userId, name: who(x.user) }))]}
                             minLocal={utcToZonedLocal(new Date())}
                             timeZone={APP_TIMEZONE}
                           />
@@ -525,14 +527,14 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                       locale={locale}
                       applicationId={app.id}
                       defaults={{ type: app.job.interviewType, minutes: app.job.interviewMinutes, location: app.job.interviewLocation ?? "", url: app.job.interviewUrl ?? "", interviewerId: app.job.hiringManager?.id }}
-                      staff={staff.map((s) => ({ id: s.id, name: `${who(s)} (${tRoles(s.role)})` }))} />
+                      staff={staff.map((s) => ({ id: s.id, name: `${who(s)} (${s.customRole ? (ar ? s.customRole.nameAr : s.customRole.nameEn) : tRoles(s.role)})` }))} />
                   </div>
                 </details>
                 <h3 className="text-sm font-semibold">{t("scheduleTitle")}</h3>
                 <InterviewForm
                   locale={locale}
                   applicationId={app.id}
-                  staff={staff.map((s) => ({ id: s.id, name: `${who(s)} (${tRoles(s.role)})` }))}
+                  staff={staff.map((s) => ({ id: s.id, name: `${who(s)} (${s.customRole ? (ar ? s.customRole.nameAr : s.customRole.nameEn) : tRoles(s.role)})` }))}
                   minLocal={utcToZonedLocal(new Date())}
                   timeZone={APP_TIMEZONE}
                 />
@@ -573,7 +575,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
               ) : null}
             </Section>
 
-            <Section title={t("offer")}>
+            {seesOffer ? <Section title={t("offer")}>
               {app.offer ? (
                 <div className="space-y-1 text-sm">
                   <p>
@@ -588,7 +590,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                 </div>
               ) : null}
               {isActive && app.offer?.status === "SENT" && app.offer.expiresAt ? <ExtendOfferForm locale={locale} applicationId={app.id} /> : null}
-              {isActive && (!app.offer || app.offer.status === "DRAFT" || app.offer.status === "DECLINED" || offerExpired) ? (
+              {isActive && (!app.offer || app.offer.status === "DRAFT" || app.offer.status === "DECLINED" || offerExpired) && can(user, "offers.manage") ? (
                 offerBlocked ? <p data-offer-blocked className="text-sm text-amber-800 dark:text-amber-300">{t("errors.requirementsMissing")}</p> :
                 <OfferForm
                   range={{ min: app.job.salaryMin, max: app.job.salaryMax, currency: app.job.salaryCurrency ?? "SAR" }}
@@ -601,13 +603,13 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
               {isActive && app.offer?.status === "DRAFT" ? (
                 chained ? (
                   chainPending ? null : <p className="text-sm text-slate-500">{t("offerStartChain")}</p>
-                ) : canApproveJobs(user.role) ? (
+                ) : can(user, "offers.approve") ? (
                   <SendOfferForm locale={locale} applicationId={app.id} version={app.offer.updatedAt.toISOString()} />
                 ) : (
                   <p className="text-sm text-slate-500">{t("offerNeedsApproval")}</p>
                 )
               ) : null}
-            </Section>
+            </Section> : null}
 
             <Section title={t("tags")}>
               <div className="flex flex-wrap gap-2">

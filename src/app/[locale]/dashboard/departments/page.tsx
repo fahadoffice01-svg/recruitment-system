@@ -3,12 +3,11 @@ import { locale as rootLocale } from "next/root-params";
 import { companyOptions } from "@/lib/companies";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
-import { JOB_APPROVERS } from "@/lib/roles";
 import { DepartmentForm, EditDepartmentForm } from "./department-form";
 
 export default async function DepartmentsPage() {
   const locale = await rootLocale();
-  const user = await requireRole(locale, JOB_APPROVERS);
+  const user = await requireRole(locale, ["settings.manage"]);
   const [t, companies, departments] = await Promise.all([
     getTranslations("Departments"),
     companyOptions(user, locale),

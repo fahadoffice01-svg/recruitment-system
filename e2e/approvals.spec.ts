@@ -35,7 +35,7 @@ test("approvals are emailed, interviews are edited in place and only a sent offe
     await p.locator("li[data-card]", { hasText: card }).dispatchEvent("dragstart", { dataTransfer: data });
     await target.dispatchEvent("drop", { dataTransfer: data });
   };
-  for (const [page, message] of [[rec, "يسجّله مدير التوظيف"], [mgr, "قبل اعتماد عرض"]] as const) {
+  for (const [page, message] of [[rec, "يسجّله من يعتمد العروض"], [mgr, "قبل اعتماد عرض"]] as const) {
     await page.goto(board);
     const card = page.locator("li[data-card]", { hasText: name });
     await expect(card.locator("option", { hasText: "تعيين" })).toBeDisabled();
@@ -136,7 +136,7 @@ test("approvals are emailed, interviews are edited in place and only a sent offe
   };
   await setRole("RECRUITER");
   await hire();
-  await expect(mgr.locator("p[role=alert]", { hasText: "يسجّله مدير التوظيف" })).toBeVisible();
+  await expect(mgr.locator("p[role=alert]", { hasText: "يسجّله من يعتمد العروض" })).toBeVisible();
   await setRole("HR_MANAGER");
   await mgr.goto(board);
   await hire();

@@ -7,7 +7,6 @@ import { requireScoped, requireSettings } from "@/lib/scope-guard";
 import { logActivity } from "@/lib/activity";
 import { dismissCustomRuns, executeCustomRuns } from "@/lib/custom-automation";
 import { MAX_CUSTOM_RULES, customRuleSchema } from "@/lib/custom-rules";
-import { JOB_APPROVERS, JOB_EDITORS } from "@/lib/roles";
 import { cleanSource } from "@/lib/source";
 import { inTransaction } from "@/lib/transaction";
 import { redirect } from "@/i18n/navigation";
@@ -45,7 +44,7 @@ function updateRule(id: string, companyId: string | null, version: Date, data: P
 /** إنشاء قاعدة أو تعديلها. تُحفظ متوقفة دائمًا، وتُفعَّل بعد رؤية نتيجة تجربتها */
 export async function saveCustomRuleAction(_prev: CustomRuleState, formData: FormData): Promise<CustomRuleState> {
   const locale = localeFrom(formData);
-  const { user, companyId } = await requireSettings(locale, JOB_APPROVERS, formData);
+  const { user, companyId } = await requireSettings(locale, ["settings.manage"], formData);
   const source = str(formData, "source");
   if (source && !cleanSource(source)) return { error: "ruleSource" };
   const event = str(formData, "event");
@@ -90,7 +89,7 @@ export async function saveCustomRuleAction(_prev: CustomRuleState, formData: For
 /** تفعيل القاعدة التي رأى المدير تجربتها، أو إيقافها، أو حذفها مع بقاء سجلها */
 export async function setCustomRuleAction(_prev: CustomRuleState, formData: FormData): Promise<CustomRuleState> {
   const locale = localeFrom(formData);
-  const { user, companyId } = await requireSettings(locale, JOB_APPROVERS, formData);
+  const { user, companyId } = await requireSettings(locale, ["settings.manage"], formData);
   const id = str(formData, "ruleId");
   const version = versionFrom(formData);
   const change = str(formData, "change");
@@ -110,7 +109,7 @@ export async function setCustomRuleAction(_prev: CustomRuleState, formData: Form
 
 /** قرار فريق التوظيف في اقتراحات قواعد الشركة، واحدًا أو مجموعة */
 export async function decideSuggestionsAction(_prev: SuggestionState, formData: FormData): Promise<SuggestionState> {
-  const user = await requireScoped(localeFrom(formData), JOB_EDITORS, formData);
+  const user = await requireScoped(localeFrom(formData), ["candidates.manage"], formData);
   const ids = [...new Set(formData.getAll("runIds").map(String))].filter(Boolean).slice(0, MAX_DECISIONS);
   if (!ids.length) return { error: "suggestionsEmpty" };
   const execute = formData.get("decision") === "execute";
