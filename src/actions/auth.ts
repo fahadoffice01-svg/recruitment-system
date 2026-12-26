@@ -16,6 +16,8 @@ import { after } from "next/server";
 import { allowHit, clearFailures } from "@/lib/rate-limit";
 import { enqueueEmails } from "@/lib/queue";
 import { consumeResetToken } from "@/lib/password-reset";
+import { ssoConfig } from "@/lib/sso";
+import { passwordAllowed, SSO_PROVIDER } from "@/lib/sso-config";
 
 export type FormState = { error?: string; redirectTo?: string; ok?: boolean } | undefined;
 
@@ -47,7 +49,9 @@ async function signInAndRoute(
       const code =
         "code" in error && error.code === "too_many_attempts"
           ? "tooManyAttempts"
-          : "invalidCredentials";
+          : "code" in error && error.code === "sso_required"
+            ? "ssoRequired"
+            : "invalidCredentials";
       return { error: code };
     }
     throw error;
@@ -74,6 +78,19 @@ export async function loginAction(
   });
   if (!parsed.success) return { error: "invalidCredentials" };
   return signInAndRoute(parsed.data.email, parsed.data.password, locale, safeNext(formData));
+}
+
+/** دخول الموظف بحساب الشركة: ينتقل المتصفح إلى جهة الهوية ثم يعود إلى لوحة التحكم */
+export async function ssoLoginAction(_prev: FormState, formData: FormData): Promise<FormState> {
+  if (!ssoConfig) return { error: "ssoFailed" };
+  const redirectTo = getPathname({ href: "/dashboard", locale: localeFrom(formData) });
+  try {
+    const url: string = await signIn(SSO_PROVIDER, { redirect: false, redirectTo });
+    return { redirectTo: url };
+  } catch (error) {
+    console.error("[sso] could not start", error);
+    return { error: "ssoFailed" };
+  }
 }
 
 export async function registerAction(
@@ -135,8 +152,9 @@ export async function requestPasswordResetAction(_prev: FormState, formData: For
 
   // بعد إرسال الرد، حتى لا يكشف زمن الاستجابة إن كان البريد مسجلًا
   after(async () => {
-    const user = await db.user.findUnique({ where: { email }, select: { id: true, isActive: true } });
-    if (!user?.isActive) return;
+    const user = await db.user.findUnique({ where: { email }, select: { id: true, email: true, role: true, isActive: true } });
+    // من يلزمه الدخول الموحد لا تفيده كلمة مرور جديدة
+    if (!user?.isActive || !passwordAllowed(user, process.env)) return;
     await enqueueEmails([{ event: "auth.password_reset", userId: user.id, vars: {} }]);
     await logActivity({ actorId: null, action: "auth.password_reset_requested", entityType: "User", entityId: user.id });
   });

@@ -9,6 +9,8 @@ import { hashPassword } from "@/lib/password";
 import { createStaffSchema, updateRoleSchema } from "@/lib/validation";
 import { STAFF_ROLES } from "@/lib/roles";
 import { logActivity } from "@/lib/activity";
+import { ssoConfig } from "@/lib/sso";
+import { SSO_PROVIDER } from "@/lib/sso-config";
 import { routing } from "@/i18n/routing";
 import type { FormState } from "./auth";
 
@@ -54,6 +56,7 @@ export async function createStaffAction(
     return { error: field === "password" ? "weakPassword" : "invalidInput" };
   }
   const { name, email, password } = parsed.data;
+  if (!password && !ssoConfig) return { error: "weakPassword" };
   const { role, customRoleId } = parsed.data.role;
   if (!(await roleExists(customRoleId))) return { error: "invalidInput" };
   const companyId = await scopeFor(role, parsed.data.companyId);
@@ -62,7 +65,7 @@ export async function createStaffAction(
   const exists = await db.user.findUnique({ where: { email }, select: { id: true } });
   if (exists) return { error: "emailTaken" };
 
-  const user = await db.user.create({ data: { name, email, role, customRoleId, companyId, passwordHash: await hashPassword(password) } }).catch(ifRoleGone);
+  const user = await db.user.create({ data: { name, email, role, customRoleId, companyId, passwordHash: password ? await hashPassword(password) : null } }).catch(ifRoleGone);
   if (!user) return { error: "invalidInput" };
   await logActivity({
     actorId: admin.id,
@@ -129,6 +132,15 @@ export async function toggleActiveAction(formData: FormData) {
     entityType: "User",
     entityId: userId,
   });
+  revalidatePath("/[locale]/dashboard/users", "page");
+}
+
+/** فك ربط الدخول الموحد: تنتهي جلساته، ويُربط الحساب من جديد عند أول دخول مؤكد بالبريد نفسه */
+export async function unlinkSsoAction(formData: FormData) {
+  const admin = await requireAdmin(formData);
+  const userId = String(formData.get("userId") ?? "");
+  const removed = await db.account.deleteMany({ where: { userId, provider: SSO_PROVIDER } });
+  if (removed.count) await logActivity({ actorId: admin.id, action: "user.sso_unlinked", entityType: "User", entityId: userId });
   revalidatePath("/[locale]/dashboard/users", "page");
 }
 

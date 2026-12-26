@@ -1,6 +1,15 @@
 import { Suspense } from "react";
+import { io } from "next/cache";
 import { getTranslations } from "next-intl/server";
-import { LoginForm } from "@/components/auth-forms";
+import { LoginForm, SsoLogin } from "@/components/auth-forms";
+import { ssoConfig } from "@/lib/sso";
+import { ssoRequired } from "@/lib/sso-config";
+
+/** إعداد الدخول الموحد يُقرأ عند الطلب لا عند البناء، فالصورة نفسها تعمل لكل شركة */
+async function StaffSso() {
+  await io();
+  return ssoConfig ? <SsoLogin required={ssoRequired(process.env)} /> : null;
+}
 
 export default async function LoginPage() {
   const t = await getTranslations("Auth");
@@ -11,6 +20,7 @@ export default async function LoginPage() {
       <div className="mt-8">
         <Suspense fallback={null}>
           <LoginForm />
+          <StaffSso />
         </Suspense>
       </div>
     </div>

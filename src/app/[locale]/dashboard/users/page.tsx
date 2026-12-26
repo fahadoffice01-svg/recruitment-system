@@ -1,11 +1,14 @@
 import { getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
-import { setCompanyAction, toggleActiveAction } from "@/actions/users";
+import { setCompanyAction, toggleActiveAction, unlinkSsoAction } from "@/actions/users";
+import { ConfirmButton } from "@/components/confirm-button";
 import { secondaryButtonClass, inputClass } from "@/components/ui";
 import { companyOptions } from "@/lib/companies";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { STAFF_ROLES } from "@/lib/roles";
+import { ssoConfig } from "@/lib/sso";
+import { SSO_PROVIDER } from "@/lib/sso-config";
 import { Link } from "@/i18n/navigation";
 import type { Prisma } from "@/generated/prisma/client";
 import { CreateUserForm } from "./create-user-form";
@@ -34,7 +37,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/[locale]/d
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
-      select: { id: true, name: true, email: true, role: true, customRoleId: true, isActive: true, companyId: true, company: { select: { nameAr: true, nameEn: true } }, manager: { select: { email: true } } },
+      select: { id: true, name: true, email: true, role: true, customRoleId: true, isActive: true, companyId: true, company: { select: { nameAr: true, nameEn: true } }, manager: { select: { email: true } }, accounts: { where: { provider: SSO_PROVIDER }, select: { provider: true } } },
     }),
     db.user.count({ where }),
     db.user.findMany({ where: { ...isStaff, isActive: true }, orderBy: { name: "asc" }, select: { email: true, name: true } }),
@@ -56,7 +59,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/[locale]/d
         <p className="mt-1 text-sm text-slate-500">{t("candidates", { count: candidateCount })}</p>
       </div>
 
-      <CreateUserForm companies={companies} customRoles={customRoles} />
+      <CreateUserForm companies={companies} customRoles={customRoles} sso={!!ssoConfig} />
 
       <form className="flex gap-2" role="search">
         <input type="search" name="q" defaultValue={q} placeholder={t("search")} aria-label={t("search")} className={`${inputClass} max-w-sm`} />
@@ -127,8 +130,16 @@ export default async function UsersPage({ searchParams }: PageProps<"/[locale]/d
                     <span className={user.isActive ? "text-green-700 dark:text-green-400" : "text-slate-500"}>
                       {user.isActive ? t("active") : t("inactive")}
                     </span>
+                    {user.accounts.length ? <span className="block text-xs text-slate-500">{t("ssoLinked")}</span> : null}
                   </td>
-                  <td className="px-4 py-3">
+                  <td className="space-y-2 px-4 py-3">
+                    {user.accounts.length ? (
+                      <form action={unlinkSsoAction}>
+                        <input type="hidden" name="locale" value={locale} />
+                        <input type="hidden" name="userId" value={user.id} />
+                        <ConfirmButton message={t("ssoUnlinkConfirm")}>{t("ssoUnlink")}</ConfirmButton>
+                      </form>
+                    ) : null}
                     {isSelf ? null : (
                       <form action={toggleActiveAction}>
                         <input type="hidden" name="locale" value={locale} />

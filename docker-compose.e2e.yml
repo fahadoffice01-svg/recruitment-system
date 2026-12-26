@@ -1,0 +1,30 @@
+# للاختبارات الآلية فقط:
+#   docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --build
+# يضيف جهة هوية تجريبية، ونسخة ثانية من التطبيق على المنفذ 3001 يُلزم فيها الدخول الموحد.
+
+services:
+  idp:
+    image: node:22-alpine
+    command: ["node", "/mock-idp.mjs"]
+    volumes:
+      - ./e2e/fixtures/mock-idp.mjs:/mock-idp.mjs:ro
+    ports:
+      - "127.0.0.1:9400:9400"
+
+  app:
+    environment: &sso
+      OIDC_ISSUER: http://idp:9400
+      OIDC_CLIENT_ID: ats-e2e
+      OIDC_CLIENT_SECRET: e2e-only-secret
+
+  app-sso:
+    extends:
+      file: docker-compose.yml
+      service: app
+    environment:
+      <<: *sso
+      APP_URL: http://localhost:3001
+      SSO_REQUIRED: "true"
+      WORKER_ENABLED: "false"
+    ports: !override
+      - "3001:3000"

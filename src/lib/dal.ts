@@ -5,6 +5,7 @@ import { auth } from "@/auth";
 import { db } from "@/lib/db";
 import { redirect } from "@/i18n/navigation";
 import type { Role } from "@/generated/prisma/enums";
+import { passwordAllowed, SSO_PROVIDER } from "./sso-config";
 import { allows, homePathFor, permissionsOf, type Access, type Permission } from "./roles";
 
 export type CurrentUser = {
@@ -32,11 +33,14 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
 
   const user = await db.user.findUnique({
     where: { id },
-    select: { id: true, name: true, email: true, role: true, customRole: { select: { nameAr: true, nameEn: true, permissions: true } }, companyId: true, isActive: true, passwordChangedAt: true },
+    select: { id: true, name: true, email: true, role: true, customRole: { select: { nameAr: true, nameEn: true, permissions: true } }, companyId: true, isActive: true, passwordChangedAt: true, accounts: { where: { provider: SSO_PROVIDER }, select: { providerAccountId: true } } },
   });
   if (!user || !user.isActive) return null;
   // تغيير كلمة المرور ينهي كل الجلسات السابقة
   if (user.passwordChangedAt && (session.user.loginAt ?? 0) < user.passwordChangedAt.getTime()) return null;
+  // فك الربط ينهي جلسات الدخول الموحد، وإلزام الدخول الموحد ينهي جلسات كلمة المرور
+  const { sso } = session.user;
+  if (sso ? !user.accounts.some((a) => a.providerAccountId === sso) : !passwordAllowed(user, process.env)) return null;
 
   return { id: user.id, name: user.name, email: user.email, role: user.role, customRole: user.customRole, permissions: permissionsOf(user), companyId: user.companyId };
 });

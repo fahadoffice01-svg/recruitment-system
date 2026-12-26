@@ -17,6 +17,10 @@ export default defineConfig({
     locale: "ar",
     trace: "retain-on-failure",
     ...devices["Desktop Chrome"],
-    launchOptions: process.env.PW_CHROME ? { executablePath: process.env.PW_CHROME } : {},
+    launchOptions: {
+      ...(process.env.PW_CHROME ? { executablePath: process.env.PW_CHROME } : {}),
+      // جهة الهوية التجريبية بالاسم نفسه داخل Docker وفي المتصفح
+      args: ["--host-resolver-rules=MAP idp 127.0.0.1"],
+    },
   },
 });

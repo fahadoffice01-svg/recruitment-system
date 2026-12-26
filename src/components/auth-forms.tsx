@@ -3,14 +3,39 @@
 import { useActionState, useEffect } from "react";
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { loginAction, registerAction, requestPasswordResetAction, resetPasswordAction } from "@/actions/auth";
+import { loginAction, registerAction, requestPasswordResetAction, resetPasswordAction, ssoLoginAction } from "@/actions/auth";
 import { Link } from "@/i18n/navigation";
-import { Field, FormError, buttonClass } from "./ui";
+import { Field, FormError, buttonClass, secondaryButtonClass } from "./ui";
 
 function useFullRedirect(href: string | undefined) {
   useEffect(() => {
     if (href) window.location.assign(href);
   }, [href]);
+}
+
+const SSO_ERRORS = ["ssoNoAccount", "ssoUnverified", "ssoConflict"];
+
+/** دخول فريق العمل بحساب الشركة، تحت نموذج المتقدمين لأنهم أكثر الزوار. تظهر فيه رسالة العودة إن رُفض الدخول */
+export function SsoLogin({ required }: { required: boolean }) {
+  const t = useTranslations("Auth");
+  const locale = useLocale();
+  const [state, action, pending] = useActionState(ssoLoginAction, undefined);
+  const returned = useSearchParams().get("error");
+  const error = state ? state.error : returned ? (SSO_ERRORS.includes(returned) ? returned : "ssoFailed") : undefined;
+  useFullRedirect(state?.redirectTo);
+
+  return (
+    <div className="mt-8 space-y-4 border-t border-slate-200 pt-8 dark:border-slate-800">
+      <FormError message={error ? t(`errors.${error}`) : undefined} />
+      <form action={action}>
+        <input type="hidden" name="locale" value={locale} />
+        <button type="submit" disabled={pending || !!state?.redirectTo} className={`${secondaryButtonClass} w-full`}>
+          {pending ? t("pending") : t("ssoButton")}
+        </button>
+      </form>
+      {required ? <p className="text-center text-sm text-slate-600 dark:text-slate-400">{t("ssoRequiredHint")}</p> : null}
+    </div>
+  );
 }
 
 export function LoginForm() {
