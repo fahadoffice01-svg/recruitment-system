@@ -6,7 +6,7 @@ import { verifyPassword } from "@/lib/password";
 import { enqueueEmails } from "@/lib/queue";
 import { clearFailures, isLocked, recordFailure } from "@/lib/rate-limit";
 import { resolveSsoUser, ssoConfig } from "@/lib/sso";
-import { identityKey, passwordAllowed, SSO_PROVIDER, ssoRequired } from "@/lib/sso-config";
+import { identityKey, passwordAllowed, SESSION_MAX_AGE_SECONDS, SSO_PROVIDER, ssoRequired } from "@/lib/sso-config";
 import { loginSchema } from "@/lib/validation";
 
 class TooManyAttempts extends CredentialsSignin {
@@ -32,7 +32,7 @@ async function alertEmergencyLogin(email: string) {
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   // جلسات JWT في كوكي مشفّر؛ الدور والحالة يُعاد التحقق منهما من قاعدة البيانات في كل طلب
-  session: { strategy: "jwt", maxAge: 8 * 60 * 60 },
+  session: { strategy: "jwt", maxAge: SESSION_MAX_AGE_SECONDS },
   trustHost: true,
   // بلا لغة: next-intl يضيف لغة الزائر
   pages: { signIn: "/login", error: "/login" },
@@ -86,11 +86,11 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   callbacks: {
     async signIn({ user, account, profile }) {
       if (account?.provider !== SSO_PROVIDER) return true;
-      const loginAt = Date.now();
-      const result = await resolveSsoUser(profile ?? {});
+      const result = await resolveSsoUser(profile ?? {}, account.access_token);
       if ("error" in result) return `/login?error=${result.error}`;
       // Auth.js يمرر الكائن نفسه إلى jwt أدناه: نستبدل هوية جهة الدخول بحساب النظام
-      Object.assign(user, result.user, { loginAt });
+      // وقت الدخول بعد الربط، فالجلسة الأقدم من الربط مرفوضة
+      Object.assign(user, result.user, { loginAt: Date.now() });
       await logLogin(result.user.id, "sso");
       return true;
     },

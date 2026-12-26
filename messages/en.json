@@ -56,7 +56,7 @@
       "tooManyResets": "Too many attempts. Try again in an hour.",
       "passwordMismatch": "The passwords don't match.",
       "resetInvalid": "This link is invalid or has expired.",
-      "ssoRequired": "Staff sign in with their company account. Use the button at the bottom of the page.",
+      "ssoRequired": "Staff sign in with their company account at the bottom of the page, not with a password.",
       "ssoFailed": "Company sign-in did not work. Try again, and tell your administrator if it keeps happening.",
       "ssoNoAccount": "There is no active staff account with this email. Ask your administrator to add you.",
       "ssoUnverified": "The sign-in service did not confirm your email, so your account was not linked. Tell your administrator.",
@@ -75,7 +75,8 @@
     "resetDone": "Your password has been changed. You can sign in now.",
     "requestNewLink": "Request a new link",
     "ssoButton": "Staff sign-in with company account",
-    "ssoRequiredHint": "The password form above is for applicants only."
+    "ssoRequiredHint": "The password form above is for applicants only.",
+    "ssoMisconfigured": "Company sign-in for staff is not set up correctly. Tell your administrator."
   },
   "Roles": {
     "ADMIN": "Admin",

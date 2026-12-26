@@ -4,6 +4,9 @@
  */
 export const SSO_PROVIDER = "sso";
 
+/** أقصى عمر للجلسة منذ الدخول. Auth.js يجدد الملف مع الاستخدام، فيُفحص العمر من وقت الدخول نفسه */
+export const SESSION_MAX_AGE_SECONDS = 8 * 60 * 60;
+
 type Env = Record<string, string | undefined>;
 
 export type SsoConfig = { issuer: string; clientId: string; clientSecret: string };
@@ -56,8 +59,24 @@ export const trustsEmail = (env: Env) => env.OIDC_TRUST_EMAIL === "true";
 export const ssoRequired = (env: Env) => env.SSO_REQUIRED === "true";
 
 /** حساب الطوارئ: مدير نظام واحد يدخل بكلمة مرور إن تعطلت جهة الهوية */
+export const emergencyEmail = (env: Env) => text(env.SSO_EMERGENCY_EMAIL) || text(env.ADMIN_EMAIL);
+
 export const isEmergencyAccount = (user: { email: string; role: string }, env: Env) =>
-  user.role === "ADMIN" && !!env.SSO_EMERGENCY_EMAIL && text(env.SSO_EMERGENCY_EMAIL) === user.email.toLowerCase();
+  user.role === "ADMIN" && !!emergencyEmail(env) && emergencyEmail(env) === user.email.toLowerCase();
+
+type SessionUser = { email: string; role: string; passwordChangedAt: Date | null; accounts: { providerAccountId: string; createdAt: Date }[] };
+
+/** هل ما زالت الجلسة صالحة لحساب نشط؟ */
+export function sessionValid(session: { loginAt: number; sso?: string }, user: SessionUser, env: Env, now = Date.now()): boolean {
+  const { loginAt, sso } = session;
+  if (now - loginAt > SESSION_MAX_AGE_SECONDS * 1000) return false;
+  // تغيير كلمة المرور ينهي كل الجلسات السابقة
+  if (user.passwordChangedAt && loginAt < user.passwordChangedAt.getTime()) return false;
+  // إلزام الدخول الموحد ينهي جلسات كلمة المرور
+  if (!sso) return passwordAllowed(user, env);
+  // فك الربط ينهي جلسات الدخول الموحد، ولا تعود لو رُبط الحساب بالهوية نفسها لاحقًا
+  return user.accounts.some((a) => a.providerAccountId === sso && loginAt >= a.createdAt.getTime());
+}
 
 /** عند إلزام الدخول الموحد لا يدخل الموظف بكلمة مرور. المتقدم لا يتأثر */
 export const passwordAllowed = (user: { email: string; role: string }, env: Env) =>

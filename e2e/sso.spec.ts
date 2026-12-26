@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, createUser, login, newPage, stamp, waitForMail } from "./helpers";
+import { ADMIN, createUser, login, MAILPIT, newPage, stamp } from "./helpers";
 
 /** نسخة ثانية من النظام يُلزم فيها الدخول الموحد (docker-compose.e2e.yml) */
 const STRICT = process.env.E2E_SSO_URL || "http://localhost:3001";
@@ -55,11 +55,27 @@ test("a confirmed identity links once to the staff account, and unlinking ends i
   await staff.goto("/en/dashboard");
   await expect(staff).toHaveURL(/\/login/);
 
+  // ربط الهوية نفسها من جديد لا يعيد الجلسات التي أُنهيت
+  await sso(again, `u-${id}`, email);
+  await expect(again).toHaveURL(/\/ar\/dashboard$/);
+  await staff.goto("/en/dashboard");
+  await expect(staff).toHaveURL(/\/login/);
+
   // حساب معطّل لا يدخل بهوية صحيحة
   await row.getByRole("button", { name: "تعطيل" }).click();
   await expect(row.getByRole("button", { name: "تفعيل" })).toBeVisible();
   await sso(staff, `u-${id}`, email);
   await refused(staff, "لا يوجد حساب موظف نشط");
+});
+
+test("an email sent only through userinfo links the account", async ({ browser }) => {
+  const id = stamp();
+  const admin = await newPage(browser);
+  await login(admin, ADMIN.email, ADMIN.password);
+  const email = await addStaff(admin, id);
+  const staff = await newPage(browser);
+  await sso(staff, `userinfo-${id}`, email);
+  await expect(staff).toHaveURL(/\/ar\/dashboard$/);
 });
 
 test("strangers, applicants and cancelled sign-ins get no access", async ({ browser }) => {
@@ -114,11 +130,16 @@ test("when SSO is required only applicants and the emergency admin use passwords
   await sso(page, `strict-${id}`, email, { base: STRICT });
   await expect(page).toHaveURL(`${STRICT}/ar/dashboard`);
 
+  const alerts = async () => {
+    const results = await Promise.all(['subject:"الطوارئ"', 'subject:"Emergency account"'].map((s) => page.request.get(`${MAILPIT}/api/v1/search?query=${encodeURIComponent(`to:"${ADMIN.email}" ${s}`)}`)));
+    return (await Promise.all(results.map((r) => r.json()))).reduce((sum, body) => sum + body.messages_count, 0);
+  };
+  const before = await alerts();
   const emergency = await newPage(browser);
   await emergency.goto(`${STRICT}/ar/login`);
   await emergency.fill("input[name=email]", ADMIN.email);
   await emergency.fill("input[name=password]", ADMIN.password);
   await emergency.press("input[name=password]", "Enter");
   await expect(emergency).toHaveURL(`${STRICT}/ar/dashboard`);
-  await waitForMail(emergency, ADMIN.email, /دخول بحساب الطوارئ|Emergency account/);
+  await expect.poll(alerts, { timeout: 30_000 }).toBe(before + 1);
 });

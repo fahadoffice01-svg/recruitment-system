@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isEmergencyAccount, linkableEmail, passwordAllowed, readSsoConfig } from "@/lib/sso-config";
+import { isEmergencyAccount, linkableEmail, passwordAllowed, readSsoConfig, sessionValid } from "@/lib/sso-config";
 
 const full = { OIDC_ISSUER: "https://id.example.com", OIDC_CLIENT_ID: "a", OIDC_CLIENT_SECRET: "b", APP_URL: "https://jobs.example.com" };
 
@@ -54,5 +54,25 @@ describe("password sign-in when SSO is required", () => {
   it("needs an administrator role and a configured email", () => {
     expect(isEmergencyAccount({ email: "admin@example.com", role: "RECRUITER" }, env)).toBe(false);
     expect(isEmergencyAccount({ email: "", role: "ADMIN" }, {})).toBe(false);
+    expect(isEmergencyAccount({ email: "first@example.com", role: "ADMIN" }, { ADMIN_EMAIL: "first@example.com", SSO_EMERGENCY_EMAIL: "" })).toBe(true);
+  });
+});
+
+describe("sessionValid", () => {
+  const hour = 3600_000;
+  const now = 1_800_000_000_000;
+  const user = { email: "hr@example.com", role: "HR_MANAGER", passwordChangedAt: null, accounts: [{ providerAccountId: "i|1", createdAt: new Date(now - 2 * hour) }] };
+  it("ends eight hours after sign-in, however often the cookie is renewed", () => {
+    expect(sessionValid({ loginAt: now - 7 * hour }, user, {}, now)).toBe(true);
+    expect(sessionValid({ loginAt: now - 8 * hour - 1 }, user, {}, now)).toBe(false);
+  });
+  it("ends when the password changes or SSO becomes required", () => {
+    expect(sessionValid({ loginAt: now - 2 * hour }, { ...user, passwordChangedAt: new Date(now - hour) }, {}, now)).toBe(false);
+    expect(sessionValid({ loginAt: now }, user, { SSO_REQUIRED: "true" }, now)).toBe(false);
+    expect(sessionValid({ loginAt: now, sso: "i|1" }, user, { SSO_REQUIRED: "true" }, now)).toBe(true);
+  });
+  it("ends when the identity is unlinked, even if it is linked again", () => {
+    expect(sessionValid({ loginAt: now - hour, sso: "i|1" }, { ...user, accounts: [] }, {}, now)).toBe(false);
+    expect(sessionValid({ loginAt: now - 3 * hour, sso: "i|1" }, user, {}, now)).toBe(false);
   });
 });

@@ -7,6 +7,7 @@ const ISSUER = process.env.ISSUER || "http://idp:9400";
 const CLIENT = { id: "ats-e2e", secret: "e2e-only-secret" };
 const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
 const codes = new Map();
+const tokens = new Map();
 
 const b64 = (value) => Buffer.from(typeof value === "string" ? value : JSON.stringify(value)).toString("base64url");
 function jwt(claims) {
@@ -67,7 +68,18 @@ createServer(async (req, res) => {
     const claims = { iss: ISSUER, aud: CLIENT.id, sub: grant.as_sub, email: grant.as_email, nonce: grant.nonce, iat: now, exp: now + 300 };
     // مثل Entra ID: البريد غير المؤكد يصل بلا email_verified
     if (grant.as_verified) claims.email_verified = true;
-    return json(200, { access_token: randomBytes(16).toString("hex"), token_type: "Bearer", expires_in: 300, id_token: jwt(claims) });
+    const accessToken = randomBytes(16).toString("hex");
+    tokens.set(accessToken, { sub: claims.sub, email: claims.email, email_verified: claims.email_verified });
+    // جهات تلتزم بالمعيار حرفيًا ترسل البريد في userinfo فقط
+    if (grant.as_sub.startsWith("userinfo-")) {
+      delete claims.email;
+      delete claims.email_verified;
+    }
+    return json(200, { access_token: accessToken, token_type: "Bearer", expires_in: 300, id_token: jwt(claims) });
+  }
+  if (url.pathname === "/userinfo") {
+    const info = tokens.get((req.headers.authorization ?? "").replace("Bearer ", ""));
+    return info ? json(200, info) : json(401, { error: "invalid_token" });
   }
   return json(404, { error: "not_found" });
 }).listen(9400, () => console.log(`mock idp on ${ISSUER}`));
