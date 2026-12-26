@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { API_SCOPES, KEY_DAYS, normalizeScopes } from "@/lib/api-scopes";
 import { isValidAnswer } from "@/lib/screening";
 import { MAX_REQUIREMENTS, requirementSchema } from "@/lib/requirement-rules";
 import { PERMISSIONS, STAFF_ROLES, normalizePermissions } from "./roles";
@@ -24,6 +25,13 @@ export const registerSchema = z.object({
 const roleChoice = z.string().min(1).max(50).transform((value) => {
   const role = STAFF_ROLES.find((r) => r === value);
   return role ? { role, customRoleId: null } : { role: "INTERVIEWER" as const, customRoleId: value };
+});
+
+export const apiKeySchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  scopes: z.array(z.string()).transform(normalizeScopes).pipe(z.array(z.enum(API_SCOPES)).min(1)),
+  days: z.coerce.number().refine((d) => (KEY_DAYS as readonly number[]).includes(d)),
+  companyId: z.string().max(50).default(""),
 });
 
 export const customRoleSchema = z.object({

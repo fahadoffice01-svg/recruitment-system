@@ -84,6 +84,7 @@ model User {
   approvalEscalated    ApprovalStep[]           @relation("StepEscalatedTo")
   approvalDecisions    ApprovalStep[]           @relation("StepDecidedBy")
   requirementDecisions ApplicationRequirement[]
+  apiKeys              ApiKey[]
 }
 
 model Account {
@@ -185,6 +186,7 @@ model Company {
   stageTemplates   StageTemplate[]         @relation("CompanyTemplates")
   customRules      CustomRule[]
   approvalPolicies ApprovalPolicy[]
+  apiKeys          ApiKey[]
 }
 
 model Department {
@@ -258,6 +260,7 @@ model Job {
 
   @@index([status, publishedAt])
   @@index([companyId])
+  @@index([updatedAt, id])
 }
 
 enum StageKind {
@@ -489,6 +492,7 @@ model Application {
 
   @@unique([jobId, profileId])
   @@index([jobId, status, score])
+  @@index([updatedAt, id])
   @@index([status, stageEnteredAt])
 }
 
@@ -1043,4 +1047,55 @@ model CompanyEmailTemplate {
   company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@id([companyId, event])
+}
+
+// ───────────── واجهة الربط (API) ─────────────
+
+// مفتاح نظام آخر للقراءة. لا يُحذف بل يُوقف، فيبقى سجل ما قرأه
+model ApiKey {
+  id          String    @id @default(cuid())
+  name        String
+  // أول المفتاح للتمييز في الشاشة، وبصمته للتحقق. المفتاح نفسه لا يُحفظ
+  prefix      String
+  hash        String    @unique
+  scopes      String[]
+  expiresAt   DateTime
+  revokedAt   DateTime?
+  lastUsedAt  DateTime?
+  // وقت تنبيه المدراء بقرب الانتهاء
+  warnedAt    DateTime?
+  createdAt   DateTime  @default(now())
+  // فارغ يعني كل الشركات
+  companyId   String?
+  company     Company?  @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  createdById String?
+  createdBy   User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  accesses ApiAccess[]
+}
+
+// كل طلب بمفتاح صحيح: ماذا قُرئ وكم سجلًا، بلا محتوى
+model ApiAccess {
+  id        String   @id @default(cuid())
+  keyId     String
+  resource  String
+  recordId  String?
+  status    Int
+  records   Int
+  ip        String?
+  createdAt DateTime @default(now())
+
+  key ApiKey @relation(fields: [keyId], references: [id], onDelete: Cascade)
+
+  @@index([keyId, createdAt])
+  @@index([createdAt])
+}
+
+// معرّف طلب حُذف نهائيًا بلا أي بيانات عن صاحبه. يكتبه مشغّل (trigger) في قاعدة البيانات مع كل حذف مهما كان مصدره
+model DeletedApplication {
+  id        String   @id
+  companyId String
+  deletedAt DateTime
+
+  @@index([deletedAt, id])
 }

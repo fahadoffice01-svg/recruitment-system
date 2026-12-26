@@ -213,7 +213,7 @@ ADMIN_PASSWORD=<كلمة مرور المدير> npm run test:e2e
 
 ## التشغيل على خادم الشركة
 
-التفاصيل في [دليل التشغيل](docs/DEPLOYMENT.md)، وملخص المراجعة الأمنية في [docs/SECURITY.md](docs/SECURITY.md).
+التفاصيل في [دليل التشغيل](docs/DEPLOYMENT.md)، وربط الأنظمة الأخرى في [دليل واجهة الربط](docs/API.md)، وملخص المراجعة الأمنية في [docs/SECURITY.md](docs/SECURITY.md).
 
 ## الخصوصية
 

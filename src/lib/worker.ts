@@ -7,6 +7,7 @@ import { processInvites } from "@/lib/interviews";
 import { interviewIcs } from "@/lib/interview-ics";
 import { loadLogo } from "@/lib/logo";
 import { getTransporter, mailFrom } from "@/lib/mailer";
+import { maintainApi } from "@/lib/api-maintenance";
 import { appUrl, notifyInterview } from "@/lib/notify";
 import { runAutomations } from "@/lib/automation";
 import { AUTOMATION_QUEUE, EMAIL_QUEUE, REMINDER_QUEUE, RETENTION_QUEUE, getBoss, type EmailJob } from "@/lib/queue";
@@ -147,6 +148,7 @@ export async function startWorker() {
   });
   await boss.work(RETENTION_QUEUE, async () => {
     await applyRetention();
+    await maintainApi();
   });
   await boss.work(AUTOMATION_QUEUE, async () => {
     await runAutomations();

@@ -103,7 +103,8 @@
       "reviews": "My candidates",
       "availability": "My hours",
       "companies": "Companies",
-      "roles": "Roles"
+      "roles": "Roles",
+      "integrations": "Integrations"
     },
     "welcome": "Welcome, {name}",
     "roleLabel": "Your role: {role}",
@@ -1528,6 +1529,64 @@
       "invalid": "Enter the Arabic and English names and choose at least one permission.",
       "roleChanged": "The role has changed. Refresh the page and try again.",
       "inUse": "The role is assigned to someone or was already deleted. Refresh the page."
+    }
+  },
+  "Integrations": {
+    "title": "Connect other systems",
+    "intro": "One key for each system that reads recruitment data, such as your HR system. Read only, and each key opens just what you choose.",
+    "address": "API address:",
+    "new": "New key",
+    "name": "Key name",
+    "nameHint": "The system that will use it",
+    "expiry": "Valid for",
+    "days": "{count, plural, one {# day} other {# days}}",
+    "company": "Company",
+    "allCompanies": "All companies",
+    "chooseScopes": "What it can read",
+    "create": "Create key",
+    "copyNow": "Copy the key now and save it in the other system. It will not be shown again.",
+    "copy": "Copy",
+    "copied": "Copied",
+    "scopes": {
+      "jobs_read": {
+        "title": "Jobs",
+        "hint": "Jobs in every status with their text. Only the advertised salary."
+      },
+      "applications_read": {
+        "title": "Applications without names",
+        "hint": "Each application's status, stage, dates and source, with no name or contact details."
+      },
+      "hires_read": {
+        "title": "Hired people",
+        "hint": "Personal data: name, email, phone, city and start date of people you hired."
+      },
+      "hires_salary": {
+        "title": "Salaries of hired people",
+        "hint": "The accepted offer's salary, along with the hired person."
+      }
+    },
+    "states": {
+      "active": "Active",
+      "expired": "Expired",
+      "revoked": "Revoked"
+    },
+    "expires": "Expires {date}",
+    "lastUsed": "Last used {date}",
+    "neverUsed": "Never used",
+    "createdBy": "Created by {name}",
+    "revoke": "Revoke",
+    "revokeConfirm": "The system using “{name}” stops reading immediately, and the key cannot be turned back on. Continue?",
+    "recent": "Recent requests",
+    "columns": {
+      "time": "Time",
+      "resource": "Resource",
+      "status": "Response",
+      "records": "Records",
+      "ip": "IP address"
+    },
+    "errors": {
+      "invalid": "Enter a name and choose what the key can read.",
+      "companyGone": "This company is no longer available. Refresh the page."
     }
   }
 }
