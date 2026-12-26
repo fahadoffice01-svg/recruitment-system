@@ -72,7 +72,7 @@ test("API keys open exactly what they were given and leave a trace", async ({ br
   expect(await (await get(request, `hires?updated_since=${start}&limit=100`, hr)).text()).not.toContain(other);
   expect((await get(request, "jobs", hr)).status()).toBe(403);
 
-  // صفحة بعد صفحة دون تكرار أو نقص، والمؤشر الأخير يعود فارغًا ثم يلتقط التغيير
+  // صفحة بعد صفحة دون تكرار أو نقص
   const seen: string[] = [];
   let cursor = "";
   for (let more = true; more; ) {
@@ -83,6 +83,17 @@ test("API keys open exactly what they were given and leave a trace", async ({ br
   }
   expect(new Set(seen).size).toBe(seen.length);
   expect(seen).toEqual(expect.arrayContaining([hired, other]));
+  // المؤشر الأخير يلتقط ما تغير بعده وحده، ويتقدم ولو لم يتغير شيء
+  await sql(`update "Application" set "updatedAt" = (now() at time zone 'UTC') where id = $1`, [other]);
+  const next = async () => (await get(request, `applications?limit=100&cursor=${cursor}`, stats)).json();
+  expect((await next()).data.map((a: { id: string }) => a.id)).not.toContain(other);
+  await expect.poll(async () => (await next()).data.map((a: { id: string }) => a.id), { timeout: 60_000 }).toContain(other);
+  const quiet = await (await get(request, `deletions?updated_since=${start}&limit=100`, stats)).json();
+  expect(new Date(Buffer.from(quiet.next_cursor, "base64url").toString().split("|")[0]).getTime()).toBeGreaterThan(Date.now() - 120_000);
+
+  // مدخلات غير صالحة: رد مفهوم وأثر في السجل
+  expect((await get(request, "jobs/%00", stats)).status()).toBe(404);
+  expect((await get(request, "jobs?updated_since=0000-01-01T00:00:00Z", stats)).status()).toBe(400);
 
   // حذف الحساب يصل إلى النظام المتصل بالمعرّف وحده
   await leaving.goto("/ar/account/profile");
@@ -110,6 +121,12 @@ test("API keys open exactly what they were given and leave a trace", async ({ br
   await card.getByRole("button", { name: "إيقاف" }).click();
   await expect(card.getByText("موقوف")).toBeVisible();
   expect((await get(request, `hires/${hired}`, hr)).status()).toBe(401);
+  // تجاوز الحد يُرفض، ويُسجل مرة واحدة
+  const burst = await Promise.all(Array.from({ length: 130 }, () => get(request, "jobs/none", payroll)));
+  expect(burst.map((r) => r.status())).toContain(403);
+  expect(burst.filter((r) => r.status() === 429).length).toBeGreaterThan(5);
+  const [{ count }] = await sql(`select count(*)::int as count from "ApiAccess" a join "ApiKey" k on k.id = a."keyId" where k.name = $1 and a.status = 429`, [`Payroll ${id}`]);
+  expect(count).toBe(1);
   await sql(`update "ApiKey" set "expiresAt" = now() - interval '1 day' where name = $1`, [`Stats ${id}`]);
   expect((await get(request, "jobs", stats)).status()).toBe(401);
 });

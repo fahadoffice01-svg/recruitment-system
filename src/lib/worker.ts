@@ -147,8 +147,12 @@ export async function startWorker() {
     await processInvites();
   });
   await boss.work(RETENTION_QUEUE, async () => {
-    await applyRetention();
-    await maintainApi();
+    // تعطل تخزين الملفات لا يوقف تنبيه المفاتيح وحذف سجلاتها
+    try {
+      await applyRetention();
+    } finally {
+      await maintainApi();
+    }
   });
   await boss.work(AUTOMATION_QUEUE, async () => {
     await runAutomations();

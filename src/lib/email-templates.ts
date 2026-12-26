@@ -299,9 +299,10 @@ export type EmailEvent = keyof typeof EMAIL_EVENTS;
 /**
  * رسالة إعادة التعيين تحمل رابطًا سريًا، فلا يعدّلها أحد من لوحة التحكم:
  * نص معدّل قد يرسل الرابط إلى موقع آخر ويتيح الاستيلاء على حساب المدير.
- * وتنبيه حساب الطوارئ ثابت أيضًا حتى لا يُخفى.
+ * وتنبيهات مدير النظام ثابتة أيضًا حتى لا تُخفى.
  */
-export const isCustomizable = (event: EmailEvent) => event !== "auth.password_reset" && event !== "auth.emergency_login";
+const FIXED_EVENTS: readonly EmailEvent[] = ["auth.password_reset", "auth.emergency_login", "api.key_expiring"];
+export const isCustomizable = (event: EmailEvent) => !FIXED_EVENTS.includes(event);
 
 export function isEmailEvent(value: string): value is EmailEvent {
   return Object.hasOwn(EMAIL_EVENTS, value);

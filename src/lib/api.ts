@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import type { ApiKey, Prisma } from "@/generated/prisma/client";
-import { bearerKey, encodeCursor, hashApiKey, parseListQuery, type ListQuery } from "@/lib/api-keys";
+import { bearerKey, encodeCursor, endOfList, hashApiKey, isRecordId, parseListQuery, type ListQuery } from "@/lib/api-keys";
 import type { ApiScope } from "@/lib/api-scopes";
 import { appUrl } from "@/lib/notify";
 import { allowHit } from "@/lib/rate-limit";
@@ -174,16 +174,22 @@ export async function serveApi(request: Request, name: string, id?: string): Pro
   if (!key || key.revokedAt || key.expiresAt <= now) {
     return fail(401, "invalid_key", "The API key is missing, unknown, expired or revoked", { "WWW-Authenticate": "Bearer" });
   }
-  if (!allowHit(`api:${key.id}`, PER_MINUTE, 60_000)) return fail(429, "rate_limited", `Limit is ${PER_MINUTE} requests per minute`, { "Retry-After": "60" });
-
-  const { response, records } = await answer(request, key, name, id, now);
+  const limited = !allowHit(`api:${key.id}`, PER_MINUTE, 60_000);
+  const { response, records } = limited
+    ? { response: fail(429, "rate_limited", `Limit is ${PER_MINUTE} requests per minute`, { "Retry-After": "60" }), records: 0 }
+    : await answer(request, key, name, id, now).catch((error) => {
+        console.error("[api]", error);
+        return { response: fail(500, "server_error", "Something went wrong. Try again later"), records: 0 };
+      });
+  // تجاوز الحد يُسجل مرة في الدقيقة، فلا يُغرق السجل
+  if (limited && !allowHit(`api-limited:${key.id}`, 1, 60_000)) return response;
   // فشل التسجيل يُفشل الطلب: لا تخرج بيانات بلا أثر
   await db.$transaction([
     db.apiAccess.create({
       data: {
         keyId: key.id,
         resource: Object.hasOwn(RESOURCES, name) ? name : "unknown",
-        recordId: id?.slice(0, 64),
+        recordId: id && isRecordId(id) ? id : null,
         status: response.status,
         records,
         ip: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim().slice(0, 64) || null,
@@ -202,7 +208,7 @@ async function answer(request: Request, key: ApiKey, name: string, id: string | 
   const headers = { "Cache-Control": "no-store" };
 
   if (id !== undefined) {
-    const row = await resource.one!(key, id);
+    const row = isRecordId(id) ? await resource.one!(key, id) : null;
     // سجل شركة أخرى كأنه غير موجود
     return row ? { response: Response.json({ data: row.body }, { headers }), records: 1 } : refuse(404, "not_found", "No such record");
   }
@@ -212,12 +218,13 @@ async function answer(request: Request, key: ApiKey, name: string, id: string | 
   if (name === "deletions" && query.after && query.after.at.getTime() < now.getTime() - DELETION_DAYS * DAY) {
     return refuse(410, "cursor_expired", `Deletions are kept for ${DELETION_DAYS} days. Run a full sync, then start again without a cursor`);
   }
-  const rows = await resource.list(key, { after: query.after, until: new Date(now.getTime() - SETTLE_MS), take: query.limit + 1 });
+  const until = new Date(now.getTime() - SETTLE_MS);
+  const rows = await resource.list(key, { after: query.after, until, take: query.limit + 1 });
   const page = rows.slice(0, query.limit);
-  const last = page.at(-1) ?? query.after;
+  const more = rows.length > page.length;
   return {
     // المؤشر يبقى صالحًا بعد آخر صفحة، فيُحفظ للمزامنة التالية
-    response: Response.json({ data: page.map((r) => r.body), has_more: rows.length > page.length, next_cursor: last ? encodeCursor(last) : null }, { headers }),
+    response: Response.json({ data: page.map((r) => r.body), has_more: more, next_cursor: encodeCursor(more ? page.at(-1)! : endOfList(query.after, until)) }, { headers }),
     records: page.length,
   };
 }

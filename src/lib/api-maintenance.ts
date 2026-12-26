@@ -23,6 +23,8 @@ export async function maintainApi(now = new Date()) {
     const claimed = await db.apiKey.updateMany({ where: { id: key.id, warnedAt: null }, data: { warnedAt: now } });
     if (claimed.count !== 1) continue;
     const date = key.expiresAt.toLocaleDateString("en-GB", { timeZone: process.env.APP_TIMEZONE || "Asia/Riyadh", dateStyle: "medium" });
-    await enqueueEmails(admins.map((a) => ({ event: "api.key_expiring", userId: a.id, vars: { key: key.name, date, link: `${appUrl()}/${a.locale}/dashboard/integrations` } })));
+    const queued = await enqueueEmails(admins.map((a) => ({ event: "api.key_expiring", userId: a.id, vars: { key: key.name, date, link: `${appUrl()}/${a.locale}/dashboard/integrations` } })));
+    // يُعاد التنبيه غدًا
+    if (!queued) await db.apiKey.updateMany({ where: { id: key.id }, data: { warnedAt: null } });
   }
 }

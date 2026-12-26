@@ -47,10 +47,10 @@ export function getBoss(): Promise<PgBoss> {
 
 /**
  * إضافة رسائل إلى طابور البريد. فشل الطابور لا يُفشل العملية الأصلية
- * (مثل التقديم أو الجدولة)، ويُسجل الخطأ فقط.
+ * (مثل التقديم أو الجدولة)، ويُسجل الخطأ فقط ويعود false.
  */
-export async function enqueueEmails(jobs: EmailJob[], options: { delaySeconds?: number } = {}) {
-  if (jobs.length === 0 || process.env.EMAIL_DISABLED === "true") return;
+export async function enqueueEmails(jobs: EmailJob[], options: { delaySeconds?: number } = {}): Promise<boolean> {
+  if (jobs.length === 0 || process.env.EMAIL_DISABLED === "true") return true;
   try {
     const boss = await getBoss();
     await boss.insert(
@@ -65,7 +65,9 @@ export async function enqueueEmails(jobs: EmailJob[], options: { delaySeconds?: 
         ...(options.delaySeconds ? { startAfter: new Date(Date.now() + options.delaySeconds * 1000) } : {}),
       })),
     );
+    return true;
   } catch (error) {
     console.error("[queue] enqueue failed", error);
+    return false;
   }
 }
