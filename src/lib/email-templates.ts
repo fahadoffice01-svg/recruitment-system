@@ -20,6 +20,14 @@ export const EMAIL_EVENTS = {
     bodyAr: "دخل حساب الطوارئ {{email}} إلى النظام بكلمة مرور في {{time}}.\n\nإن لم يكن ذلك متوقعًا فغيّروا كلمة مروره فورًا وراجعوا سجل النشاط.",
     bodyEn: "The emergency account {{email}} signed in with a password on {{time}}.\n\nIf this was not expected, change its password now and check the activity log.",
   },
+  "api.key_expiring": {
+    audience: "staff",
+    vars: ["key", "date", "link"],
+    subjectAr: "مفتاح الربط «{{key}}» ينتهي قريبًا",
+    subjectEn: "API key “{{key}}” expires soon",
+    bodyAr: "ينتهي مفتاح الربط «{{key}}» في {{date}}، ثم يتوقف النظام المتصل به عن قراءة البيانات.\n\nأنشئ مفتاحًا جديدًا وضعه في النظام الآخر، ثم أوقف القديم.",
+    bodyEn: "The API key “{{key}}” expires on {{date}}. After that, the connected system can no longer read data.\n\nCreate a new key, put it in the other system, then revoke the old one.",
+  },
   "application.received": {
     audience: "candidate",
     vars: ["name", "job", "link"],
@@ -291,9 +299,10 @@ export type EmailEvent = keyof typeof EMAIL_EVENTS;
 /**
  * رسالة إعادة التعيين تحمل رابطًا سريًا، فلا يعدّلها أحد من لوحة التحكم:
  * نص معدّل قد يرسل الرابط إلى موقع آخر ويتيح الاستيلاء على حساب المدير.
- * وتنبيه حساب الطوارئ ثابت أيضًا حتى لا يُخفى.
+ * وتنبيهات مدير النظام ثابتة أيضًا حتى لا تُخفى.
  */
-export const isCustomizable = (event: EmailEvent) => event !== "auth.password_reset" && event !== "auth.emergency_login";
+const FIXED_EVENTS: readonly EmailEvent[] = ["auth.password_reset", "auth.emergency_login", "api.key_expiring"];
+export const isCustomizable = (event: EmailEvent) => !FIXED_EVENTS.includes(event);
 
 export function isEmailEvent(value: string): value is EmailEvent {
   return Object.hasOwn(EMAIL_EVENTS, value);

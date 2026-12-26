@@ -31,6 +31,7 @@ export async function DashboardNav() {
     items.push({ href: "/dashboard/companies", label: t("companies") });
     items.push({ href: "/dashboard/users", label: t("users") });
     items.push({ href: "/dashboard/roles", label: t("roles") });
+    items.push({ href: "/dashboard/integrations", label: t("integrations") });
   }
 
   return (
