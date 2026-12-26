@@ -62,12 +62,13 @@ jobs:
           sed -i "s|^AUTH_SECRET=.*|AUTH_SECRET=$(openssl rand -base64 32)|" .env
       - name: Start the stack
         run: |
-          docker compose up -d --build
+          docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --build
           for i in $(seq 1 60); do
             curl -fs http://localhost:3000/api/health && break
             sleep 5
           done
           curl -fs http://localhost:3000/api/health
+          curl -fs --retry 20 --retry-delay 3 --retry-all-errors http://localhost:3001/api/health
       - run: npm ci
       - name: Install browser
         run: npx playwright install --with-deps chromium
@@ -78,7 +79,7 @@ jobs:
           ADMIN_PASSWORD: change-me-admin
       - name: App logs
         if: failure()
-        run: docker compose logs app migrate
+        run: docker compose -f docker-compose.yml -f docker-compose.e2e.yml logs app app-sso idp migrate
       - uses: actions/upload-artifact@v4
         if: failure()
         with:

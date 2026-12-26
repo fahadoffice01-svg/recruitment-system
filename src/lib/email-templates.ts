@@ -12,6 +12,14 @@ export const EMAIL_EVENTS = {
     bodyAr: "مرحبًا {{name}}،\n\nوصلنا طلب لإعادة تعيين كلمة مرور حسابك. افتح الرابط أدناه خلال ساعة واحدة لاختيار كلمة مرور جديدة.\n\nإن لم تطلب ذلك فتجاهل هذه الرسالة، ولن يتغير شيء في حسابك.",
     bodyEn: "Hello {{name}},\n\nWe received a request to reset your account password. Open the link below within one hour to choose a new one.\n\nIf you didn't ask for this, ignore this email and nothing will change.",
   },
+  "auth.emergency_login": {
+    audience: "staff",
+    vars: ["email", "time"],
+    subjectAr: "دخول بحساب الطوارئ",
+    subjectEn: "Emergency account sign-in",
+    bodyAr: "دخل حساب الطوارئ {{email}} إلى النظام بكلمة مرور في {{time}}.\n\nإن لم يكن ذلك متوقعًا فغيّروا كلمة مروره فورًا وراجعوا سجل النشاط.",
+    bodyEn: "The emergency account {{email}} signed in with a password on {{time}}.\n\nIf this was not expected, change its password now and check the activity log.",
+  },
   "application.received": {
     audience: "candidate",
     vars: ["name", "job", "link"],
@@ -283,8 +291,9 @@ export type EmailEvent = keyof typeof EMAIL_EVENTS;
 /**
  * رسالة إعادة التعيين تحمل رابطًا سريًا، فلا يعدّلها أحد من لوحة التحكم:
  * نص معدّل قد يرسل الرابط إلى موقع آخر ويتيح الاستيلاء على حساب المدير.
+ * وتنبيه حساب الطوارئ ثابت أيضًا حتى لا يُخفى.
  */
-export const isCustomizable = (event: EmailEvent) => event !== "auth.password_reset";
+export const isCustomizable = (event: EmailEvent) => event !== "auth.password_reset" && event !== "auth.emergency_login";
 
 export function isEmailEvent(value: string): value is EmailEvent {
   return Object.hasOwn(EMAIL_EVENTS, value);

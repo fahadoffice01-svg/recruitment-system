@@ -104,6 +104,8 @@ model Account {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@id([provider, providerAccountId])
+  // هوية واحدة لكل موظف من جهة الدخول الموحد
+  @@unique([userId, provider])
 }
 
 model Session {

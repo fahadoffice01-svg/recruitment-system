@@ -35,7 +35,8 @@ export const customRoleSchema = z.object({
 export const createStaffSchema = z.object({
   name: z.string().trim().min(2).max(100),
   email: emailSchema,
-  password: passwordSchema,
+  // فارغة لمن يدخل بالدخول الموحد فقط، ويتحقق الإجراء من أن ذلك متاح
+  password: passwordSchema.or(z.literal("")),
   role: roleChoice,
   companyId: z.string().max(50).default(""),
 });

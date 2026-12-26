@@ -6,7 +6,7 @@ import { createStaffAction } from "@/actions/users";
 import { RoleOptions } from "@/components/role-options";
 import { Field, FormError, buttonClass, inputClass } from "@/components/ui";
 
-export function CreateUserForm({ companies, customRoles }: { companies: { id: string; name: string }[]; customRoles: { id: string; name: string }[] }) {
+export function CreateUserForm({ companies, customRoles, sso }: { companies: { id: string; name: string }[]; customRoles: { id: string; name: string }[]; sso: boolean }) {
   const t = useTranslations("Users");
   const tAuth = useTranslations("Auth");
   const locale = useLocale();
@@ -37,10 +37,10 @@ export function CreateUserForm({ companies, customRoles }: { companies: { id: st
           name="password"
           type="password"
           autoComplete="new-password"
-          required
+          required={!sso}
           minLength={10}
           maxLength={128}
-          hint={tAuth("passwordHint")}
+          hint={sso ? t("passwordOptional") : tAuth("passwordHint")}
           dir="ltr"
         />
         <label className="block space-y-1.5">
