@@ -13,6 +13,12 @@ export async function companyOptions(user: Pick<CurrentUser, "companyId">, local
   return rows.map((c) => ({ id: c.id, name: locale === "ar" ? c.nameAr : c.nameEn }));
 }
 
+/** قفل الشركة حتى نهاية المعاملة: الأرشفة تنتظر، فلا تُنشر وظيفة لشركة تُؤرشف الآن */
+export async function companyArchived(tx: Prisma.TransactionClient, companyId: string) {
+  const [company] = await tx.$queryRaw<{ archivedAt: Date | null }[]>`SELECT "archivedAt" FROM "Company" WHERE "id" = ${companyId} FOR SHARE`;
+  return !!company?.archivedAt;
+}
+
 /** الشركة التي يُنشأ فيها قسم أو وظيفة: شركة الموظف، أو ما اختاره، أو الوحيدة إن لم يوجد غيرها */
 export async function companyFor(user: Pick<CurrentUser, "companyId">, chosen: string | null | undefined, tx: Prisma.TransactionClient = db): Promise<string | null> {
   if (user.companyId && chosen && chosen !== user.companyId) return null;

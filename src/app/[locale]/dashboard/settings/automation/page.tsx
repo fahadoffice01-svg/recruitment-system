@@ -6,7 +6,7 @@ import { findMatches, isAutomationPaused } from "@/lib/automation";
 import { AUTOMATION_RULES, RULE_KEYS } from "@/lib/automation-rules";
 import { ruleFor } from "@/lib/company-settings";
 import { db } from "@/lib/db";
-import { jobScope } from "@/lib/scope";
+import { companyJobs } from "@/lib/scope";
 import { settingsPage } from "@/lib/scope-guard";
 import { JOB_VIEWERS, allows, can } from "@/lib/roles";
 import { InheritButton, ScopeBadge, SettingsScope } from "@/components/settings/scope";
@@ -20,7 +20,7 @@ import { RuleForm, RunNowForm } from "@/components/settings/automation-forms";
 export default async function AutomationPage({ searchParams }: PageProps<"/[locale]/dashboard/settings/automation">) {
   const locale = await rootLocale();
   const { user, companyId, companies, tabs } = await settingsPage(locale, ["settings.manage"], searchParams);
-  const jobs = jobScope({ companyId });
+  const jobs = companyJobs({ companyId });
   await connection();
   const [t, format, paused, rules, runs] = await Promise.all([
     getTranslations("Automation"),
@@ -31,7 +31,7 @@ export default async function AutomationPage({ searchParams }: PageProps<"/[loca
       where: { job: jobs },
       orderBy: { createdAt: "desc" },
       take: 30,
-      include: { customRule: { select: { nameAr: true, nameEn: true } }, application: { select: { profile: { select: { user: { select: { name: true, email: true } } } } } }, job: { select: { titleAr: true, titleEn: true } }, decidedBy: { select: { name: true, email: true } } },
+      include: { customRule: { select: { nameAr: true, nameEn: true } }, application: { select: { profile: { select: { user: { select: { name: true, email: true } } } } } }, job: { select: { titleAr: true, titleEn: true, status: true } }, decidedBy: { select: { name: true, email: true } } },
     }),
   ]);
   const matching = await Promise.all(rules.map(async ({ key, params }) => (await findMatches(key, params, undefined, companyId ? jobs : { company: { automationRules: { none: { key } } } })).length));
@@ -84,7 +84,7 @@ export default async function AutomationPage({ searchParams }: PageProps<"/[loca
             {runs.map((run) => (
               <li key={run.id} data-run={run.ruleKey} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
                 <span>
-                  {allows(user, JOB_VIEWERS) ? <Link href={`/dashboard/jobs/${run.jobId}`} className="font-medium hover:underline">{locale === "ar" ? run.job.titleAr : run.job.titleEn}</Link> : <span className="font-medium">{locale === "ar" ? run.job.titleAr : run.job.titleEn}</span>}
+                  {allows(user, JOB_VIEWERS) ? <Link href={`/dashboard/${run.job.status === "REQUESTED" ? "requisitions" : "jobs"}/${run.jobId}`} className="font-medium hover:underline">{locale === "ar" ? run.job.titleAr : run.job.titleEn}</Link> : <span className="font-medium">{locale === "ar" ? run.job.titleAr : run.job.titleEn}</span>}
                   {run.application && can(user, "candidates.manage") ? (
                     <>
                       {" · "}

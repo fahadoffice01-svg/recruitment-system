@@ -12,12 +12,13 @@ export async function DashboardNav() {
   const items: { href: string; label: string }[] = [
     { href: "/dashboard", label: t("overview") },
   ];
+  items.push({ href: "/dashboard/requisitions", label: t("requisitions") });
   if (allows(user, JOB_VIEWERS)) items.push({ href: "/dashboard/jobs", label: t("jobs") });
   if (can(user, "candidates.manage")) items.push({ href: "/dashboard/candidates", label: t("candidates") });
   items.push({ href: "/dashboard/interviews", label: t("interviews") });
   items.push({ href: "/dashboard/availability", label: t("availability") });
   // لمن هو مدير مباشر لوظيفة
-  if (await db.job.findFirst({ where: { hiringManagerId: user.id }, select: { id: true } })) items.push({ href: "/dashboard/reviews", label: t("reviews") });
+  if (await db.job.findFirst({ where: { hiringManagerId: user.id, status: { not: "REQUESTED" } }, select: { id: true } })) items.push({ href: "/dashboard/reviews", label: t("reviews") });
   items.push({ href: "/dashboard/approvals", label: t("approvals") });
   if (can(user, "reports.view")) items.push({ href: "/dashboard/reports", label: t("reports") });
   if (can(user, "settings.manage")) {

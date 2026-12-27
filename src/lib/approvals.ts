@@ -4,13 +4,15 @@ import { closeInvites } from "@/lib/interviews";
 import { logActivity } from "@/lib/activity";
 import { isAboveRange, selectPolicy, type ApprovalFacts } from "@/lib/approval-policy";
 import type { CurrentUser } from "@/lib/dal";
-import { notifyApprovalDecided, notifyApprovalStep, notifyOffer } from "@/lib/notify";
+import { notifyApprovalDecided, notifyApprovalStep, notifyOffer, notifyRecruiterAssigned } from "@/lib/notify";
 import { offerExpiry } from "@/lib/offers";
+import { termsOf } from "@/lib/job-terms";
+import { pickRecruiter } from "@/lib/requisitions";
 import { isOfferBlocked } from "@/lib/requirements";
 import { covers } from "@/lib/scope";
 import { can, holdersOf, permissionsOf, type Permission } from "@/lib/roles";
 import { inTransaction } from "@/lib/transaction";
-import type { Prisma } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import type { ApprovalKind, ApproverType, Role } from "@/generated/prisma/enums";
 
 const KINDS = ["JOB", "OFFER"] as const satisfies readonly ApprovalKind[];
@@ -36,6 +38,8 @@ export function offerFacts(job: OfferJob, offer: { salary: number; currency: str
 
 type Policy = { nameAr: string; nameEn: string; steps: { type: ApproverType; userId: string | null }[] };
 
+const REQUISITION_POLICY: Policy = { nameAr: "اعتماد طلب الاحتياج", nameEn: "Hiring request approval", steps: [{ type: "HR_MANAGER", userId: null }] };
+
 /** السلسلة التي تنطبق. تجاوز النطاق دون سلسلة تخصه يضيف خطوة مدير التوظيف، فلا يمر بلا اعتماد شخص آخر */
 export async function findPolicy(kind: ApprovalKind, facts: ApprovalFacts, tx: Tx = db): Promise<Policy | null> {
   const policies = await tx.approvalPolicy.findMany({ where: { kind }, include: { steps: { orderBy: { order: "asc" } } } });
@@ -46,6 +50,11 @@ export async function findPolicy(kind: ApprovalKind, facts: ApprovalFacts, tx: T
     nameEn: policy?.nameEn ?? "Above the salary range",
     steps: [...(policy?.steps ?? []), { type: "HR_MANAGER", userId: null }],
   };
+}
+
+/** ما يعتمد الوظيفة قبل نشرها. ما جاء من طلب احتياج وتغيّر يحتاج دائمًا معتمدًا غير من قدّمه، ولو بلا سلسلة */
+export async function jobPolicy(job: Parameters<typeof jobFacts>[0] & { requisition: object | null }, tx: Tx = db): Promise<Policy | null> {
+  return (await findPolicy("JOB", jobFacts(job), tx)) ?? (job.requisition ? REQUISITION_POLICY : null);
 }
 
 export function pendingApproval(subject: Subject, tx: Tx = db) {
@@ -59,6 +68,7 @@ export async function cancelApproval(subject: Subject, tx: Tx) {
 /**
  * بدء سلسلة اعتماد إن انطبقت سلسلة على الطلب. تُستدعى داخل معاملة قفلت الوظيفة أو الطلب.
  * الخطوات تُنسخ وقت البدء، فلا يغيّرها تعديل السلسلة لاحقًا.
+ * always لطلب الاحتياج: بلا سلسلة منطبقة يعتمده مدير توظيف.
  * تعيد معرّف الطلب، أو null إن لم تنطبق سلسلة، أو hiringManagerMissing إن احتاجت مديرًا مباشرًا لم يُحدد.
  */
 export async function startApproval(
@@ -67,12 +77,13 @@ export async function startApproval(
   facts: ApprovalFacts,
   hiringManagerId: string | null,
   requesterId: string,
+  { always = false } = {},
 ): Promise<{ requestId: string | null } | { error: "hiringManagerMissing" }> {
   // من قدّم الطلب سابقًا يبقى ممنوعًا من اعتماده، ولو أعاد زميل إرساله
   const previous = await tx.approvalRequest.findFirst({ where: subjectWhere(subject), orderBy: { createdAt: "desc" }, select: { submitterIds: true } });
   const submitterIds = [...new Set([...(previous?.submitterIds ?? []), requesterId])];
   await cancelApproval(subject, tx);
-  const policy = await findPolicy(subject.kind, facts, tx);
+  const policy = (await findPolicy(subject.kind, facts, tx)) ?? (always ? REQUISITION_POLICY : null);
   if (!policy) return { requestId: null };
   if (!hiringManagerId && policy.steps.some((s) => s.type === "HIRING_MANAGER")) return { error: "hiringManagerMissing" };
 
@@ -192,6 +203,7 @@ export async function decideStep(user: CurrentUser, stepId: string, approve: boo
   const { id: requestId, jobId, applicationId } = step.request;
   let finished = !approve;
   let error: StepError = "stepChanged";
+  let requisition = false;
 
   const ok = await inTransaction(async (tx) => {
     // القفل نفسه الذي يأخذه تعديل الوظيفة أو العرض، فلا يُعتمد محتوى يتغير الآن
@@ -213,7 +225,17 @@ export async function decideStep(user: CurrentUser, stepId: string, approve: boo
     }
     await tx.approvalRequest.update({ where: { id: requestId }, data: { status: approve ? "APPROVED" : "REJECTED", decidedAt: now } });
     if (jobId) {
-      const job = await tx.job.findUniqueOrThrow({ where: { id: jobId }, select: { publishAt: true, publishedAt: true } });
+      const job = await tx.job.findUniqueOrThrow({ where: { id: jobId }, include: { requisition: { select: { id: true } } } });
+      requisition = job.status === "REQUESTED";
+      if (requisition) {
+        // الاعتماد يحوّل الطلب إلى مسودة لدى أخصائي، ويحفظ ما اعتُمد. والرفض يبقيه عند صاحبه
+        if (approve) {
+          await tx.requisition.update({ where: { jobId }, data: { approvedTerms: termsOf(job), approvedAt: now } });
+          await tx.job.update({ where: { id: jobId }, data: { status: "DRAFT", recruiterId: await pickRecruiter(tx, job) } });
+        }
+        return true;
+      }
+      if (job.requisition) await tx.requisition.update({ where: { jobId }, data: { approvedTerms: approve ? termsOf(job) : Prisma.DbNull } });
       const status = approve ? approvedJobStatus(job.publishAt) : "DRAFT";
       const moved = await tx.job.updateMany({
         where: { id: jobId, status: "PENDING_APPROVAL" },
@@ -250,7 +272,8 @@ export async function decideStep(user: CurrentUser, stepId: string, approve: boo
       await logActivity({ actorId: user.id, action: "offer.sent", entityType: "Application", entityId: applicationId });
       await notifyOffer(applicationId, "offer.sent");
     }
-    await notifyApprovalDecided(requestId, approve);
+    await notifyApprovalDecided(requestId, approve, requisition);
+    if (requisition && approve) await notifyRecruiterAssigned(jobId!);
   }
   return {};
 }

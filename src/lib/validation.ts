@@ -177,10 +177,30 @@ export const jobSchema = z
     { message: "criterionDuplicate", path: ["criteria"] },
   );
 
+/** طلب احتياج: ما يحتاجه المعتمدون فقط. وصف الوظيفة وأسئلتها يكتبها أخصائي التوظيف بعد الاعتماد */
+export const requisitionSchema = z
+  .object({
+    titleAr: z.string().trim().min(2).max(150),
+    titleEn: z.string().trim().min(2).max(150),
+    companyId: optionalText(50),
+    departmentId: optionalText(50),
+    hiringManagerId: z.string().min(1).max(50),
+    location: z.string().trim().min(2).max(100),
+    employmentType: z.enum(["FULL_TIME", "PART_TIME", "CONTRACT", "INTERNSHIP"]),
+    workplaceType: z.enum(["ONSITE", "HYBRID", "REMOTE"]),
+    openings: z.coerce.number().int().min(1).max(1000),
+    salaryMin: optionalInt(10_000_000),
+    salaryMax: optionalInt(10_000_000),
+    reason: z.enum(["NEW", "REPLACEMENT"]),
+    justification: z.string().trim().min(10).max(2000),
+    neededBy: z.iso.date(),
+  })
+  .refine((r) => r.salaryMin == null || r.salaryMax == null || r.salaryMin <= r.salaryMax, { message: "salaryRange", path: ["salaryMax"] });
+
 export type JobInput = z.infer<typeof jobSchema>;
 export type ScreeningQuestionInput = z.infer<typeof screeningQuestionSchema>;
 
 const names = { nameAr: z.string().trim().min(2).max(100), nameEn: z.string().trim().min(2).max(100) };
 
-export const companySchema = z.object(names);
+export const companySchema = z.object({ ...names, requireRequisition: z.preprocess((v) => v === "on", z.boolean()) });
 export const departmentSchema = z.object({ ...names, sector: z.string().trim().max(100).transform((s) => s || null) });

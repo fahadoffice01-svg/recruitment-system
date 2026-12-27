@@ -3,27 +3,30 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
 import { connection } from "next/server";
 import { decideAutomationAction } from "@/actions/automation";
-import { changeJobStatusAction, rejectRemainingAction } from "@/actions/jobs";
+import { changeJobStatusAction, rejectRemainingAction, setRecruiterAction } from "@/actions/jobs";
 import { companyOptions } from "@/lib/companies";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { jobScope } from "@/lib/scope";
 import { JOB_VIEWERS, can } from "@/lib/roles";
-import { findPolicy, jobFacts } from "@/lib/approvals";
+import { jobPolicy } from "@/lib/approvals";
 import { ApprovalProgress, latestApproval } from "@/components/approval-progress";
+import { isComplete, isPreapproved } from "@/lib/job-terms";
+import { recruiterWhere } from "@/lib/requisitions";
 import { isHiringDone, remainingWhere } from "@/lib/jobs";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Link } from "@/i18n/navigation";
 import { buttonClass, secondaryButtonClass } from "@/components/ui";
-import { Section, StatusBadge } from "@/components/ui-extra";
+import { Section, Select, StatusBadge } from "@/components/ui-extra";
 
 export default async function JobDetailPage({ params }: PageProps<"/[locale]/dashboard/jobs/[id]">) {
   const locale = await rootLocale();
   const user = await requireRole(locale, JOB_VIEWERS);
   const { id } = await params;
   await connection();
-  const [t, tEnums, tRules, format, companies, job] = await Promise.all([
+  const [t, tReq, tEnums, tRules, format, companies, job] = await Promise.all([
     getTranslations("Jobs"),
+    getTranslations("Requisitions"),
     getTranslations("Enums"),
     getTranslations("Automation"),
     getFormatter(),
@@ -34,6 +37,8 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
         company: true,
         department: true,
         createdBy: { select: { name: true, email: true } },
+        recruiter: { select: { name: true, email: true } },
+        requisition: true,
         hiringManager: { select: { name: true, email: true } },
         approvals: latestApproval,
         stages: { orderBy: { order: "asc" }, include: { requirements: { orderBy: { order: "asc" } } } },
@@ -55,10 +60,13 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
   const recruits = can(user, "candidates.manage");
   const approval = job.approvals[0];
   const chainPending = job.status === "PENDING_APPROVAL" && approval?.status === "PENDING";
-  const policy = job.status === "DRAFT" || (job.status === "PENDING_APPROVAL" && !chainPending) ? await findPolicy("JOB", jobFacts(job)) : null;
+  const preapproved = !chainPending && isPreapproved(job, job.requisition);
+  const complete = isComplete(job);
+  const policy = preapproved ? null : job.status === "DRAFT" || (job.status === "PENDING_APPROVAL" && !chainPending) ? await jobPolicy(job) : null;
   const managerMissing = !job.hiringManagerId && !!policy?.steps.some((s) => s.type === "HIRING_MANAGER");
   const actions: { transition: string; label: string; primary?: boolean }[] = [];
-  if (job.status === "DRAFT" && !managerMissing) {
+  if (job.status === "DRAFT" && complete && preapproved && editor) actions.push({ transition: "submit", label: t(waitsForDate ? "publishScheduled" : "publish"), primary: true });
+  else if (job.status === "DRAFT" && complete && !managerMissing) {
     if (approver && !policy) actions.push({ transition: "approve", label: t(waitsForDate ? "approveScheduled" : "approve"), primary: true });
     else if (editor) actions.push({ transition: "submit", label: t("submit"), primary: true });
   }
@@ -66,7 +74,7 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
     if (!chainPending && !policy) actions.push({ transition: "approve", label: t(waitsForDate ? "approveScheduled" : "approve"), primary: true });
     if (!chainPending) actions.push({ transition: "reject", label: t("reject") });
   }
-  if (job.status === "PENDING_APPROVAL" && editor && policy && !managerMissing) actions.push({ transition: "submit", label: t("submit"), primary: true });
+  if (job.status === "PENDING_APPROVAL" && editor && complete && policy && !managerMissing) actions.push({ transition: "submit", label: t("submit"), primary: true });
   if (chainPending && editor && approval.submitterIds.includes(user.id)) actions.push({ transition: "withdraw", label: t("withdraw") });
   if (job.status === "SCHEDULED" && approver) {
     actions.push({ transition: "publishNow", label: t("publishNow"), primary: true });
@@ -77,6 +85,11 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
 
   // الشركة المؤرشفة لا تُنشر لها وظيفة حتى تعود
   if (job.company.archivedAt) actions.length = 0;
+
+  // من يعتمد الوظائف يسندها لمن يشاء، ومن يعدّلها يستلم ما بلا مسؤول
+  const recruiters = approver
+    ? await db.user.findMany({ where: { OR: [recruiterWhere(job.companyId), ...(job.recruiterId ? [{ id: job.recruiterId }] : [])] }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true } })
+    : [];
 
   const dateTime = (d: Date) => format.dateTime(d, { dateStyle: "medium", timeStyle: "short" });
   const date = (d: Date) => format.dateTime(d, { dateStyle: "medium" });
@@ -103,6 +116,7 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
           <p className="text-xs text-slate-500">
             {[
               job.createdBy ? t("createdBy", { name: job.createdBy.name ?? job.createdBy.email }) : null,
+              job.recruiter ? t("recruitedBy", { name: job.recruiter.name ?? job.recruiter.email }) : t("noRecruiter"),
               job.publishedAt ? t("publishedAt", { date: date(job.publishedAt) }) : null,
               job.hiringManager ? t("managedBy", { name: job.hiringManager.name ?? job.hiringManager.email }) : null,
               job.openings ? t("hiredOf", { hired, openings: job.openings }) : null,
@@ -120,6 +134,8 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
 
       <Section title={t("statusActions")}>
         {job.company.archivedAt ? <p className="text-sm text-slate-600 dark:text-slate-400">{t("companyArchived")}</p> : null}
+        {job.status === "DRAFT" && !complete ? <p className="text-sm text-slate-600 dark:text-slate-400">{t("incomplete")}</p> : null}
+        {job.status === "DRAFT" && job.requisition ? <p data-preapproved={preapproved} className="text-sm text-slate-600 dark:text-slate-400">{t(preapproved ? "preapproved" : "notPreapproved")}</p> : null}
         {policy ? (
           <p className="text-sm text-slate-600 dark:text-slate-400">
             {t(managerMissing ? "chainNeedsManager" : "chainApplies", { policy: ar ? policy.nameAr : policy.nameEn })}
@@ -146,6 +162,38 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
           ) : null}
         </div>
       </Section>
+
+      {approver || (editor && !job.recruiterId) ? (
+        <Section title={t("recruiterTitle")}>
+          <form action={setRecruiterAction} className="flex flex-wrap items-end gap-3">
+            <input type="hidden" name="locale" value={locale} />
+            <input type="hidden" name="jobId" value={job.id} />
+            {approver ? (
+              <>
+                <div className="min-w-60">
+                  <Select key={job.recruiterId} label={t("recruiter")} name="recruiterId" defaultValue={job.recruiterId ?? ""} required>
+                    <option value="">{t("noRecruiter")}</option>
+                    {recruiters.map((u) => <option key={u.id} value={u.id}>{u.name ?? u.email}</option>)}
+                  </Select>
+                </div>
+                <button type="submit" className={secondaryButtonClass}>{t("assignRecruiter")}</button>
+              </>
+            ) : (
+              <button type="submit" name="recruiterId" value={user.id} className={secondaryButtonClass}>{t("takeJob")}</button>
+            )}
+          </form>
+        </Section>
+      ) : null}
+
+      {job.requisition ? (
+        <Section title={tReq("one")}>
+          <dl className="grid gap-3 text-sm sm:grid-cols-3">
+            <div><dt className="text-xs text-slate-500">{tReq("reason")}</dt><dd>{tReq(`reasons.${job.requisition.reason}`)}</dd></div>
+            <div><dt className="text-xs text-slate-500">{tReq("neededBy")}</dt><dd>{format.dateTime(job.requisition.neededBy, { dateStyle: "medium", timeZone: "UTC" })}</dd></div>
+          </dl>
+          <p className="whitespace-pre-line text-sm" dir="auto">{job.requisition.justification}</p>
+        </Section>
+      ) : null}
 
       {job.automations.map((run) => (
         <Section key={run.id} title={t("automationTitle")}>

@@ -104,7 +104,8 @@
       "availability": "My hours",
       "companies": "Companies",
       "roles": "Roles",
-      "integrations": "Integrations"
+      "integrations": "Integrations",
+      "requisitions": "Hiring requests"
     },
     "welcome": "Welcome, {name}",
     "roleLabel": "Your role: {role}",
@@ -183,6 +184,10 @@
       "suggestions": {
         "title": "Company rule suggestions",
         "hint": "Run them in one click, or dismiss them"
+      },
+      "jobsToPrepare": {
+        "title": "Approved jobs to publish",
+        "hint": "The request is approved. Complete the posting, then publish"
       }
     }
   },
@@ -311,7 +316,8 @@
       "PENDING_APPROVAL": "Pending approval",
       "PUBLISHED": "Published",
       "CLOSED": "Closed",
-      "SCHEDULED": "Scheduled"
+      "SCHEDULED": "Scheduled",
+      "REQUESTED": "Hiring request"
     },
     "EmploymentType": {
       "FULL_TIME": "Full-time",
@@ -440,7 +446,9 @@
       "questionsChanged": "An application arrived or the questions changed since you opened this page, so nothing was saved. Reload and edit again.",
       "offerAboveRangePending": "The salary range cannot change while an offer above it has not been sent. Finish its approval or lower its salary first.",
       "companyLocked": "This job has applications, so it cannot move to another company.",
-      "managerSelf": "This job was already submitted or published, so you cannot make yourself its hiring manager. Ask someone who approves jobs."
+      "managerSelf": "This job was already submitted or published, so you cannot make yourself its hiring manager. Ask someone who approves jobs.",
+      "requisitionRequired": "This company requires an approved hiring request before a job is created. Start from the hiring requests page.",
+      "requisitionTermsLocked": "After publishing, only someone who approves jobs can change what the hiring request approved: title, department, manager, employment type, salary and openings."
     },
     "pipeline": "Candidate pipeline",
     "sectionCriteria": "Interview scorecard",
@@ -491,7 +499,21 @@
     "interviewUrl": "Meeting link",
     "company": "Company",
     "keepCompany": "Current company",
-    "companyArchived": "This job belongs to an archived company. Restore it from the Companies page before publishing the job."
+    "companyArchived": "This job belongs to an archived company. Restore it from the Companies page before publishing the job.",
+    "publish": "Publish job",
+    "publishScheduled": "Schedule publishing",
+    "incomplete": "Add the location and both descriptions on the edit page. The publishing buttons then appear.",
+    "preapproved": "Its hiring request was approved and the approved terms are unchanged, so it can be published without a second approval.",
+    "notPreapproved": "The approved terms changed (title, company, department, manager, employment type, salary or openings), or an approver returned the job. It needs approval before publishing.",
+    "recruiter": "Recruiter in charge",
+    "recruiterTitle": "Job owner",
+    "recruitedBy": "Recruiter: {name}",
+    "noRecruiter": "No recruiter",
+    "assignRecruiter": "Save recruiter",
+    "takeJob": "Take this job",
+    "requisitionOnly": "Jobs here start from an approved hiring request.",
+    "requisitionSome": "Some companies require an approved hiring request, so they are not listed in this form.",
+    "requisitionLink": "New hiring request"
   },
   "Departments": {
     "title": "Departments",
@@ -514,7 +536,7 @@
     "nameAr": "Arabic name",
     "nameEn": "English name",
     "add": "Add company",
-    "save": "Save name",
+    "save": "Save",
     "archived": "Archived",
     "counts": "{departments, plural, one {# department} other {# departments}} · {jobs, plural, one {# job} other {# jobs}} · {staff, plural, one {# employee} other {# employees}}",
     "archive": "Archive company",
@@ -532,7 +554,9 @@
     "logo": "Company logo",
     "logoHint": "PNG or JPEG, up to {kb} KB. Applicants see it on job pages, emails and offers.",
     "logoSave": "Upload logo",
-    "logoRemove": "Remove logo"
+    "logoRemove": "Remove logo",
+    "requireRequisition": "Jobs can only start from an approved hiring request",
+    "requireRequisitionHint": "When on, the hiring team can't start a job for this company directly. Existing jobs are not affected."
   },
   "Careers": {
     "title": "Open positions",
@@ -1051,7 +1075,9 @@
       "document_requested": "Documents requested from the candidate",
       "document_reminder": "Missing documents reminder",
       "document_rejected": "Another copy requested",
-      "automation_rule_matched": "Company rule alert"
+      "automation_rule_matched": "Company rule alert",
+      "job_assigned": "Job assigned to a recruiter",
+      "requisition_approval_requested": "Hiring request awaiting approval"
     },
     "audience": {
       "candidate": "To the candidate",
@@ -1429,7 +1455,9 @@
     "rangeReason": "Reason for going above the range",
     "company": "Company",
     "anyCompany": "All companies",
-    "archivedCompany": "Archived company"
+    "archivedCompany": "Archived company",
+    "requisition": "Hiring request: {job}",
+    "finalRequisition": "After the last approval it becomes a job for a recruiter, who writes the posting and publishes it."
   },
   "Availability": {
     "title": "My interview hours",
@@ -1588,5 +1616,56 @@
       "invalid": "Enter a name and choose what the key can read.",
       "companyGone": "This company is no longer available. Refresh the page."
     }
+  },
+  "Requisitions": {
+    "title": "Hiring requests",
+    "one": "Hiring request",
+    "intro": "Request a new opening or a replacement. Once approved, a recruiter takes it over and you can follow its progress here.",
+    "new": "New hiring request",
+    "newIntro": "Only what approvers need. The recruiter writes the job description and questions after approval.",
+    "edit": "Edit request",
+    "empty": "No requests yet.",
+    "sectionRole": "Role",
+    "sectionNeed": "Need",
+    "role": "Role",
+    "requestedBy": "Requested by",
+    "reason": "Reason",
+    "reasons": {
+      "NEW": "New opening",
+      "REPLACEMENT": "Replacement"
+    },
+    "justification": "Justification",
+    "justificationHint": "Why is this opening needed, and what happens if it is delayed? Do not include personal details about a former employee.",
+    "neededBy": "Needed by",
+    "salary": "Proposed salary",
+    "salaryHint": "Optional, in SAR.",
+    "submit": "Submit for approval",
+    "resubmit": "Save and submit for approval",
+    "approval": "Approval",
+    "progress": "Job progress",
+    "requestedAt": "Requested on",
+    "approvedAt": "Approved on",
+    "publishedAt": "Published on",
+    "applications": "Applicants",
+    "hired": "Hired",
+    "hiredOf": "{hired} of {openings}",
+    "openJob": "Open job",
+    "states": {
+      "PENDING_APPROVAL": "Pending approval",
+      "REJECTED": "Returned by an approver",
+      "WITHDRAWN": "Withdrawn",
+      "DRAFT": "Approved, posting in progress",
+      "SCHEDULED": "Scheduled",
+      "PUBLISHED": "Accepting applications",
+      "CLOSED": "Applications closed"
+    },
+    "errors": {
+      "changed": "This request changed since you opened the page. Refresh and try again.",
+      "salaryRange": "The minimum salary is above the maximum.",
+      "neededByPast": "Choose a date that hasn't passed.",
+      "companyArchived": "This company is archived.",
+      "templateMissing": "There is no default pipeline. Contact the administrator."
+    },
+    "withdraw": "Withdraw request"
   }
 }

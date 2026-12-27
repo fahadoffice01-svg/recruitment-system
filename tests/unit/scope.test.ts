@@ -9,7 +9,7 @@ const requireRole = vi.fn();
 vi.mock("@/lib/dal", () => ({ requireRole: () => requireRole() }));
 vi.mock("@/i18n/navigation", () => ({ redirect: vi.fn(() => { throw new Error("redirected"); }) }));
 
-const { applicationScope, covers, jobScope, staffOf } = await import("@/lib/scope");
+const { applicationScope, companyJobs, covers, jobScope, staffOf } = await import("@/lib/scope");
 const { SCOPED_FIELDS, formInScope, requireSettings } = await import("@/lib/scope-guard");
 
 const group = { companyId: null };
@@ -22,12 +22,16 @@ const form = (rows: [string, string][]) => {
 
 describe("scope filters", () => {
   it("leaves group staff unlimited and limits company staff", () => {
-    expect(jobScope(group)).toEqual({});
+    expect(companyJobs(group)).toEqual({});
     expect(applicationScope(group)).toEqual({});
-    expect(jobScope(branch)).toEqual({ companyId: "b" });
+    expect(companyJobs(branch)).toEqual({ companyId: "b" });
     expect(applicationScope(branch)).toEqual({ job: { companyId: "b" } });
     expect(covers(group, "a")).toBe(true);
     expect(covers(branch, "a")).toBe(false);
+  });
+  it("never lists an unapproved hiring request as a job, even beside another status filter", () => {
+    expect(jobScope(group)).toEqual({ NOT: { status: "REQUESTED" } });
+    expect({ ...jobScope(branch), status: "DRAFT" }).toEqual({ companyId: "b", NOT: { status: "REQUESTED" }, status: "DRAFT" });
   });
   it("offers group staff and the company's own staff, never another company's", () => {
     expect(staffOf("b")).toEqual({ OR: [{ companyId: null }, { companyId: "b" }] });
@@ -85,7 +89,7 @@ describe("every hiring-team entry point is scoped", () => {
   });
   it("record ids in those actions are known to requireScoped", () => {
     // يُتحقق منها مع سجلها نفسه داخل الإجراء
-    const checkedInPlace = ["companyId", "departmentId", "hiringManagerId", "stageTemplateId", "requirementId", "tagId", "ruleId", "reviewId"];
+    const checkedInPlace = ["companyId", "departmentId", "hiringManagerId", "stageTemplateId", "requirementId", "tagId", "ruleId", "reviewId", "recruiterId"];
     for (const file of files("src/actions", /\.ts$/)) {
       const code = read(file);
       if (!code.includes("requireScoped(")) continue;

@@ -29,6 +29,8 @@ export function Select({
 }
 
 const STATUS_STYLES: Record<string, string> = {
+  REJECTED: "bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300",
+  WITHDRAWN: "bg-slate-200 text-slate-600 dark:bg-slate-800 dark:text-slate-400",
   DRAFT: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
   PENDING_APPROVAL: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
   SCHEDULED: "bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-300",

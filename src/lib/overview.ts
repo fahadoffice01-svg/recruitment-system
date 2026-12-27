@@ -2,7 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import type { CurrentUser } from "@/lib/dal";
 import { OFFER_VIEWERS, allows, can } from "@/lib/roles";
-import { applicationScope, jobScope } from "@/lib/scope";
+import { applicationScope, companyJobs, jobScope } from "@/lib/scope";
 import { isHiringDone, remainingWhere } from "@/lib/jobs";
 import { decidableSteps } from "@/lib/approvals";
 import { pendingReviewsWhere } from "@/lib/manager-review";
@@ -11,7 +11,7 @@ import type { Prisma } from "@/generated/prisma/client";
 
 const TOP = 5;
 
-export type QueueKey = "feedbackDue" | "approvals" | "reviews" | "invitesReady" | "managerAccepted" | "managerDeclined" | "jobsToApprove" | "offersToSend" | "offersExpired" | "documents" | "suggestions" | "automation" | "wrapUp" | "reschedules" | "inviteExpired" | "stuck" | "newApplications" | "upcoming";
+export type QueueKey = "feedbackDue" | "approvals" | "reviews" | "invitesReady" | "managerAccepted" | "managerDeclined" | "jobsToApprove" | "jobsToPrepare" | "offersToSend" | "offersExpired" | "documents" | "suggestions" | "automation" | "wrapUp" | "reschedules" | "inviteExpired" | "stuck" | "newApplications" | "upcoming";
 export type QueueItem = { id: string; href: string; title: string; jobAr: string; jobEn: string; date: Date };
 export type Queue = { key: QueueKey; count: number; items: QueueItem[]; allHref?: string };
 
@@ -171,6 +171,24 @@ export async function getWorkQueues(user: CurrentUser, now = new Date()): Promis
       };
     })(),
   ];
+  if (can(user, "jobs.edit")) {
+    tasks.push(
+      (async (): Promise<Queue> => {
+        // اعتُمد احتياجها وتنتظر إعلانها. وما بلا مسؤول يظهر لكل من يعدّل الوظائف
+        const where = { ...jobScope(user), status: "DRAFT", requisition: { isNot: null }, OR: [{ recruiterId: user.id }, { recruiterId: null }] } satisfies Prisma.JobWhereInput;
+        const [count, rows] = await Promise.all([
+          db.job.count({ where }),
+          db.job.findMany({ where, orderBy: { updatedAt: "asc" }, take: TOP, select: { id: true, titleAr: true, titleEn: true, updatedAt: true } }),
+        ]);
+        return {
+          key: "jobsToPrepare",
+          count,
+          allHref: "/dashboard/jobs?status=DRAFT",
+          items: rows.map((j) => ({ id: j.id, href: `/dashboard/jobs/${j.id}`, title: "", jobAr: j.titleAr, jobEn: j.titleEn, date: j.updatedAt })),
+        };
+      })(),
+    );
+  }
   if (can(user, "jobs.approve")) {
     tasks.push(
       (async (): Promise<Queue> => {
@@ -188,16 +206,16 @@ export async function getWorkQueues(user: CurrentUser, now = new Date()): Promis
         };
       })(),
       (async (): Promise<Queue> => {
-        const where = { status: { in: [...PENDING_RUN] }, applicationId: null, job: jobScope(user) } satisfies Prisma.AutomationRunWhereInput;
+        const where = { status: { in: [...PENDING_RUN] }, applicationId: null, job: companyJobs(user) } satisfies Prisma.AutomationRunWhereInput;
         const [count, rows] = await Promise.all([
           db.automationRun.count({ where }),
-          db.automationRun.findMany({ where, orderBy: { runAt: "asc" }, take: TOP, select: { id: true, runAt: true, job: { select: { id: true, titleAr: true, titleEn: true } } } }),
+          db.automationRun.findMany({ where, orderBy: { runAt: "asc" }, take: TOP, select: { id: true, runAt: true, job: { select: { id: true, status: true, titleAr: true, titleEn: true } } } }),
         ]);
         return {
           key: "automation",
           count,
           allHref: can(user, "settings.manage") ? "/dashboard/settings/automation" : undefined,
-          items: rows.map((r) => ({ id: r.id, href: `/dashboard/jobs/${r.job.id}`, title: "", jobAr: r.job.titleAr, jobEn: r.job.titleEn, date: r.runAt })),
+          items: rows.map((r) => ({ id: r.id, href: `/dashboard/${r.job.status === "REQUESTED" ? "requisitions" : "jobs"}/${r.job.id}`, title: "", jobAr: r.job.titleAr, jobEn: r.job.titleEn, date: r.runAt })),
         };
       })(),
     );

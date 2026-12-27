@@ -19,8 +19,9 @@ export default async function ApprovalsPage() {
   const user = await requireRole(locale, STAFF_ROLES);
   await connection();
   const [mine, all] = await Promise.all([decidableSteps(user, "mine"), decidableSteps(user)]);
-  const [t, tEnums, format, own, steps, me] = await Promise.all([
+  const [t, tReq, tEnums, format, own, steps, me] = await Promise.all([
     getTranslations("Approvals"),
+    getTranslations("Requisitions"),
     getTranslations("Enums"),
     getFormatter(),
     db.approvalStep.findMany({ where: mine, select: { id: true } }),
@@ -34,7 +35,7 @@ export default async function ApprovalsPage() {
           include: {
             steps: latestApproval.include.steps,
             requestedBy: person,
-            job: { include: { department: true, hiringManager: person } },
+            job: { include: { department: true, hiringManager: person, requisition: true } },
             application: { select: { offer: true, job: { include: { department: true, hiringManager: person } }, profile: { select: { user: person } } } },
           },
         },
@@ -57,6 +58,7 @@ export default async function ApprovalsPage() {
     const offer = request.application?.offer;
     const salaryRange = [job.salaryMin, job.salaryMax].filter((n) => n != null).map((n) => format.number(n!)).join(" – ");
     const salary = offer ? `${format.number(offer.salary)} ${offer.currency}` : salaryRange;
+    const requisition = request.job?.status === "REQUESTED" ? request.job.requisition : null;
     const rows: [string, string | null | undefined][] = [
       [t("requestedBy"), who(request.requestedBy)],
       [t("department"), job.department && (ar ? job.department.nameAr : job.department.nameEn)],
@@ -68,6 +70,8 @@ export default async function ApprovalsPage() {
       [t("openings"), offer ? null : job.openings ? format.number(job.openings) : t("unspecified")],
       [t("employmentType"), offer ? null : tEnums(`EmploymentType.${job.employmentType}`)],
       [t("location"), offer ? null : job.location],
+      [tReq("reason"), requisition && tReq(`reasons.${requisition.reason}`)],
+      [tReq("neededBy"), requisition && format.dateTime(requisition.neededBy, { dateStyle: "medium", timeZone: "UTC" })],
     ];
     return rows.filter((r): r is [string, string] => !!r[1]);
   };
@@ -83,28 +87,34 @@ export default async function ApprovalsPage() {
             {g.rows.map(({ id, request }) => {
               const job = (request.job ?? request.application?.job)!;
               const candidate = request.application?.profile.user;
+              const requisition = request.job?.status === "REQUESTED" ? request.job.requisition : null;
               const jobTitle = ar ? job.titleAr : job.titleEn;
               return (
-                <article key={id} data-approval-card={request.kind} className="space-y-4 rounded-xl border border-slate-200 p-6 dark:border-slate-800">
+                <article key={id} data-approval-card={requisition ? "REQUISITION" : request.kind} className="space-y-4 rounded-xl border border-slate-200 p-6 dark:border-slate-800">
                   <h3 className="text-lg font-semibold" dir="auto">
-                    {candidate ? t("offerFor", { candidate: who(candidate), job: jobTitle }) : t("jobRequest", { job: jobTitle })}
+                    {candidate ? t("offerFor", { candidate: who(candidate), job: jobTitle }) : t(requisition ? "requisition" : "jobRequest", { job: jobTitle })}
                   </h3>
                   <dl className="grid gap-3 text-sm sm:grid-cols-3">
                     {facts(request).map(([label, value]) => (
                       <div key={label}>
                         <dt className="text-xs text-slate-500">{label}</dt>
-                        <dd dir="auto">{value}</dd>
+                        <dd><bdi>{value}</bdi></dd>
                       </div>
                     ))}
                   </dl>
-                  {request.job ? (
+                  {requisition ? (
+                    <div className="text-sm">
+                      <p className="text-xs text-slate-500">{tReq("justification")}</p>
+                      <p className="whitespace-pre-line" dir="auto">{requisition.justification}</p>
+                    </div>
+                  ) : request.job ? (
                     <details className="text-sm">
                       <summary className="cursor-pointer">{t("description")}</summary>
                       <p className="mt-2 whitespace-pre-line">{ar ? job.descriptionAr : job.descriptionEn}</p>
                     </details>
                   ) : null}
                   <ApprovalProgress request={request} />
-                  <p className="text-xs text-slate-500">{t(request.kind === "JOB" ? "finalJob" : "finalOffer")}</p>
+                  <p className="text-xs text-slate-500">{t(requisition ? "finalRequisition" : request.kind === "JOB" ? "finalJob" : "finalOffer")}</p>
                   <DecideForm locale={locale} stepId={id} />
                 </article>
               );
