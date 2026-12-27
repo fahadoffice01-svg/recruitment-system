@@ -263,7 +263,7 @@ export async function scheduleInterviewAction(
     });
     interviewId = interview.id;
     await closeInvites(tx, app.id);
-    await enterInterviewStage(tx, app.id);
+    await enterInterviewStage(tx, app.id, user.id);
     return true;
   });
   if (!created) return failed;

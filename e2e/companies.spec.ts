@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, approveJob, createDraftJob, createPublishedJob, createUser, login, newPage, registerAndApply, sql, stamp, waitForMail } from "./helpers";
+import { ADMIN, closeJob, approveJob, createDraftJob, createPublishedJob, createUser, login, newPage, registerAndApply, sql, stamp, waitForMail } from "./helpers";
 
 const company = (page: Page, name: string) => page.locator("details[data-company]", { hasText: name });
 
@@ -156,7 +156,7 @@ test("a group runs several companies and each team sees only its own", async ({ 
   await archive();
   await expect(company(admin, branch).getByText("أغلق وظائف الشركة")).toBeVisible();
   await admin.goto(`/ar/dashboard/jobs/${branchJob}`);
-  await admin.click('button:has-text("إغلاق التقديم")');
+  await closeJob(admin, "ENOUGH_APPLICANTS");
   await expect(admin.locator('button:has-text("إعادة النشر")')).toBeVisible();
   await archive();
   await expect(company(admin, branch).getByText("مؤرشفة")).toBeVisible();

@@ -72,6 +72,17 @@ export async function approveJob(admin: Page) {
   return (await link.getAttribute("href"))!.split("/careers/")[1];
 }
 
+/** من صفحة الوظيفة: إغلاق المنشورة بسبب، أو إلغاء ما لم يُنشر */
+export async function closeJob(page: Page, reason: "FILLED" | "ENOUGH_APPLICANTS" | "CANCELLED", note = "") {
+  const form = page.locator("[data-close-job]").filter({ visible: true });
+  await form.locator("summary").click();
+  const select = form.locator("select[name=reason]");
+  if (await select.count()) await select.selectOption(reason);
+  if (note) await form.locator("textarea[name=note]").fill(note);
+  await form.locator("button[type=submit]").click();
+  await expect(form).toHaveCount(0);
+}
+
 /** تسجيل متقدم جديد من رابط التقديم ثم إرسال الطلب */
 export async function registerAndApply(
   browser: Browser,

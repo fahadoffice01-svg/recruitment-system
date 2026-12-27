@@ -14,6 +14,7 @@ import { ApprovalProgress, latestApproval } from "@/components/approval-progress
 import { isComplete, isPreapproved } from "@/lib/job-terms";
 import { recruiterWhere } from "@/lib/requisitions";
 import { isHiringDone, remainingWhere } from "@/lib/jobs";
+import { CloseJobForm } from "@/components/jobs/close-job-form";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Link } from "@/i18n/navigation";
 import { buttonClass, secondaryButtonClass } from "@/components/ui";
@@ -39,6 +40,7 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
         createdBy: { select: { name: true, email: true } },
         recruiter: { select: { name: true, email: true } },
         requisition: true,
+        closing: true,
         hiringManager: { select: { name: true, email: true } },
         approvals: latestApproval,
         stages: { orderBy: { order: "asc" }, include: { requirements: { orderBy: { order: "asc" } } } },
@@ -80,9 +82,9 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
     actions.push({ transition: "publishNow", label: t("publishNow"), primary: true });
     actions.push({ transition: "unschedule", label: t("reject") });
   }
-  if (job.status === "PUBLISHED" && approver) actions.push({ transition: "close", label: t("close") });
-  if (job.status === "CLOSED" && approver) actions.push({ transition: "reopen", label: t("reopen") });
+  if (job.status === "CLOSED" && approver) actions.push({ transition: "reopen", label: t(job.publishedAt ? "reopen" : "reopenDraft") });
 
+  const closable = approver && job.status !== "CLOSED" && !job.company.archivedAt;
   // الشركة المؤرشفة لا تُنشر لها وظيفة حتى تعود
   if (job.company.archivedAt) actions.length = 0;
 
@@ -148,7 +150,14 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
         {waitsForDate && job.publishAt && job.status !== "PUBLISHED" && job.status !== "CLOSED" ? (
           <p className="text-sm text-slate-600 dark:text-slate-400">{t(job.status === "SCHEDULED" ? "scheduledFor" : "willPublishAt", { date: dateTime(job.publishAt) })}</p>
         ) : null}
+        {job.closing ? (
+          <div className="space-y-1 text-sm text-slate-600 dark:text-slate-400">
+            <p>{t("closedBecause", { reason: t(`closeReasons.${job.closing.reason ?? "unknown"}`), date: date(job.closing.closedAt) })}</p>
+            {job.closing.note ? <p className="whitespace-pre-line" dir="auto">{job.closing.note}</p> : null}
+          </div>
+        ) : null}
         <div className="flex flex-wrap gap-3">
+          {job.closing ? <Link href={`/dashboard/jobs/${job.id}/report`} className={buttonClass}>{t("report")}</Link> : null}
           {actions.map((a) => (
             <form key={a.transition} action={changeJobStatusAction}>
               <input type="hidden" name="locale" value={locale} />
@@ -161,6 +170,7 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
             <Link href={`/careers/${job.slug}`} className={secondaryButtonClass}>{t("viewPublic")}</Link>
           ) : null}
         </div>
+        {closable ? <CloseJobForm jobId={job.id} published={job.status === "PUBLISHED"} /> : null}
       </Section>
 
       {approver || (editor && !job.recruiterId) ? (
@@ -213,7 +223,7 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
 
       {recruits && remaining > 0 ? (
         <Section title={t("wrapUpTitle")}>
-          <p className="text-sm">{t("wrapUp", { count: remaining })}</p>
+          <p className="text-sm">{t(job.closing?.reason === "CANCELLED" ? "wrapUpCancelled" : "wrapUp", { count: remaining })}</p>
           <form action={rejectRemainingAction}>
             <input type="hidden" name="locale" value={locale} />
             <input type="hidden" name="jobId" value={job.id} />

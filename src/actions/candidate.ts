@@ -4,11 +4,12 @@ import { revalidatePath } from "next/cache";
 import { hasLocale } from "next-intl";
 import { z } from "zod";
 import { signOut } from "@/auth";
+import { archiveApplications } from "@/lib/job-report";
 import { db } from "@/lib/db";
 import { requireCandidate } from "@/lib/dal";
 import { logActivity } from "@/lib/activity";
 import { notifyApplicationSubmitted, notifyInterview, notifyOfferResponded, notifyRescheduleRequested } from "@/lib/notify";
-import { OPEN_INTERVIEW, bookSlot, changeSlot } from "@/lib/interviews";
+import { bookSlot, cancellable, changeSlot, lockCandidate } from "@/lib/interviews";
 import { saveResume } from "@/lib/resume";
 import { uploadDocument } from "@/lib/requirements";
 import { cleanSource } from "@/lib/source";
@@ -216,7 +217,7 @@ export async function withdrawAction(formData: FormData) {
     // القراءة بعد تحديث الطلب، فتشمل مقابلة حُجزت الآن من نافذة أخرى
     const claimed = await tx.application.updateMany({ where: { id: app.id, status: "ACTIVE" }, data: { status: "WITHDRAWN", closedAt: new Date() } });
     if (claimed.count !== 1) return null;
-    const open = await tx.interview.findMany({ where: { applicationId: app.id, status: { in: [...OPEN_INTERVIEW] } }, select: { id: true } });
+    const open = await tx.interview.findMany({ where: { applicationId: app.id, ...cancellable() }, select: { id: true } });
     await tx.interview.updateMany({ where: { id: { in: open.map((i) => i.id) } }, data: { status: "CANCELLED" } });
     return open;
   });
@@ -238,7 +239,12 @@ export async function deleteAccountAction(
   const documents = await db.applicationRequirement.findMany({ where: { storageKey: { not: null }, application: { profileId: profile.id } }, select: { storageKey: true } });
   await deleteObjects([...resumes, ...documents].map((r) => r.storageKey!));
   // الحذف يتتابع على الملف والسير والطلبات والإجابات (onDelete: Cascade)
-  await db.user.delete({ where: { id: user.id } });
+  await db.$transaction(async (tx) => {
+    await lockCandidate(tx, profile.id);
+    // أعداد فقط لتقارير الوظائف، لا شيء يدل على صاحبها
+    await archiveApplications(tx, { profileId: profile.id });
+    await tx.user.delete({ where: { id: user.id } });
+  });
   // ملف رُفع من نافذة أخرى أثناء الحذف
   await deleteFolder(profile.id).catch((error) => console.error("[account] folder not swept", profile.id, error));
   // نسجل الحدث بلا ربط بالمستخدم المحذوف وبلا بيانات شخصية

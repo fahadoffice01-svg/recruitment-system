@@ -29,7 +29,7 @@ export default async function RequisitionPage({ params }: PageProps<"/[locale]/d
     companyOptions(user, locale),
     db.job.findFirst({
       where: { AND: [requisitionScope(user), { id }] },
-      include: { requisition: true, company: true, department: true, createdBy: person, hiringManager: person, recruiter: person, approvals: latestApproval, _count: { select: { applications: true } } },
+      include: { requisition: true, closing: { select: { jobId: true } }, company: true, department: true, createdBy: person, hiringManager: person, recruiter: person, approvals: latestApproval, _count: { select: { applications: true } } },
     }),
   ]);
   if (!job?.requisition) notFound();
@@ -83,6 +83,7 @@ export default async function RequisitionPage({ params }: PageProps<"/[locale]/d
         </div>
         <div className="flex gap-3">
           {job.status !== "REQUESTED" && allows(user, JOB_VIEWERS) ? <Link href={`/dashboard/jobs/${job.id}`} className={buttonClass}>{t("openJob")}</Link> : null}
+          {job.closing ? <Link href={`/dashboard/jobs/${job.id}/report`} className={secondaryButtonClass}>{tJobs("report")}</Link> : null}
           {mine && (state === "REJECTED" || state === "WITHDRAWN") ? <Link href={`/dashboard/requisitions/${job.id}/edit`} className={buttonClass}>{t("edit")}</Link> : null}
           {(mine && state === "PENDING_APPROVAL" && job.status === "REQUESTED") || (state === "REJECTED" && (mine || can(user, "jobs.approve"))) ? (
             <form action={withdrawRequisitionAction}>

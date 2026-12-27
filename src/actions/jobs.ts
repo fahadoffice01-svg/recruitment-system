@@ -13,6 +13,7 @@ import { endOfZonedDay, zonedLocalToUtc } from "@/lib/pipeline";
 import { rescoreApplications } from "@/lib/rescore";
 import { rejectApplication } from "@/lib/reject";
 import { DEPARTMENTS_TAG, JOBS_TAG, isHiringDone, makeSlug, remainingWhere } from "@/lib/jobs";
+import { recordClosing } from "@/lib/job-report";
 import { isComplete, isPreapproved, termsChanged } from "@/lib/job-terms";
 import { stageRowsFor } from "@/lib/job-admin";
 import { recruiterWhere } from "@/lib/requisitions";
@@ -22,7 +23,7 @@ import { departmentSchema, jobSchema } from "@/lib/validation";
 import { redirect } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
 import { Prisma } from "@/generated/prisma/client";
-import type { JobStatus } from "@/generated/prisma/enums";
+import type { ClosureReason, JobStatus } from "@/generated/prisma/enums";
 
 export type JobFormState = { error?: string; field?: string } | undefined;
 
@@ -157,7 +158,8 @@ export async function saveJobAction(
     const saved = await inTransaction(async (tx) => {
       // قفل الوظيفة يؤخر أي طلب جديد حتى تنتهي المعاملة، فلا يصل طلب إلى مرحلة تُستبدل الآن
       await tx.$queryRaw`SELECT "id" FROM "Job" WHERE "id" = ${jobId} FOR UPDATE`;
-      const applications = await tx.application.count({ where: { jobId } });
+      // ما حُذف من الطلبات بقيت أعداده لتقرير الوظيفة، فتبقى مراحلها وشركتها
+      const applications = (await tx.application.count({ where: { jobId } })) + (await tx.jobArchive.count({ where: { jobId } }));
       if (stageRows && applications > 0) return false;
       const before = await tx.job.findUniqueOrThrow({ where: { id: jobId }, include: { requisition: { select: { approvedTerms: true } }, approvals: { where: { status: { in: ["PENDING", "APPROVED"] } }, select: { status: true } } } });
       // طلب لم يُعتمد يعدّله صاحبه من صفحته
@@ -312,7 +314,7 @@ export async function saveJobAction(
 /** ما يُقفل من السؤال بعد أول طلب. الوزن وحده يُعدّل */
 const QUESTION_TERMS = ["textAr", "textEn", "type", "options", "requiredAnswer", "isKnockout"] as const;
 
-type Transition = "submit" | "approve" | "reject" | "withdraw" | "publishNow" | "unschedule" | "close" | "reopen";
+type Transition = "submit" | "approve" | "reject" | "withdraw" | "publishNow" | "unschedule" | "reopen";
 
 const TRANSITIONS: Record<
   Transition,
@@ -324,7 +326,6 @@ const TRANSITIONS: Record<
   withdraw: { from: ["PENDING_APPROVAL"], to: "DRAFT", approverOnly: false },
   publishNow: { from: ["SCHEDULED"], to: "PUBLISHED", approverOnly: true },
   unschedule: { from: ["SCHEDULED"], to: "DRAFT", approverOnly: true },
-  close: { from: ["PUBLISHED"], to: "CLOSED", approverOnly: true },
   reopen: { from: ["CLOSED"], to: "PUBLISHED", approverOnly: true },
 };
 
@@ -366,6 +367,11 @@ export async function changeJobStatusAction(formData: FormData) {
       if (pending || (!preapproved && (await jobPolicy(job, tx)))) return false;
       to = approvedJobStatus(job.publishAt);
     }
+    if (transition === "reopen") {
+      // أُلغيت قبل نشرها: تعود مسودة، فلا تُنشر إلا باعتماد
+      if (!job.publishedAt) to = "DRAFT";
+      await tx.jobClosing.deleteMany({ where: { jobId } });
+    }
     // طلب في سلسلة يرفضه معتمد خطوته بسبب مكتوب، ويسحبه من قدّمه فقط
     if (transition === "reject" && pending) return false;
     if (transition === "withdraw") {
@@ -394,6 +400,42 @@ export async function changeJobStatusAction(formData: FormData) {
   updateTag(JOBS_TAG);
 }
 
+const MANUAL_REASONS: ClosureReason[] = ["FILLED", "ENOUGH_APPLICANTS", "CANCELLED"];
+
+/** إغلاق وظيفة بسبب مسجل. ما لم يُنشر بعد لا يُغلق إلا إلغاءً، والإلغاء يحتاج سببًا مكتوبًا */
+export async function closeJobAction(_prev: JobFormState, formData: FormData): Promise<JobFormState> {
+  const user = await requireScoped(localeFrom(formData), ["jobs.approve"], formData);
+  const jobId = String(formData.get("jobId") ?? "");
+  const reason = MANUAL_REASONS.find((r) => r === formData.get("reason"));
+  const note = String(formData.get("note") ?? "").trim().slice(0, 1000);
+  if (!reason) return { error: "closeReasonRequired" };
+  const cancelled = reason === "CANCELLED";
+  if (cancelled && note.length < 3) return { error: "cancelNoteRequired" };
+
+  let from: JobStatus = "PUBLISHED";
+  const closed = await inTransaction(async (tx) => {
+    await tx.$queryRaw`SELECT "id" FROM "Job" WHERE "id" = ${jobId} FOR UPDATE`;
+    const job = await tx.job.findUnique({ where: { id: jobId }, select: { status: true, requisition: { select: { id: true } } } });
+    if (!job) return false;
+    from = job.status;
+    if (from !== "PUBLISHED") {
+      if (!cancelled || !["DRAFT", "PENDING_APPROVAL", "SCHEDULED"].includes(from)) return false;
+      await cancelApproval({ kind: "JOB", jobId }, tx);
+      // إن عادت الحاجة تُعتمد من جديد
+      if (job.requisition) await tx.requisition.update({ where: { jobId }, data: { approvedTerms: Prisma.DbNull } });
+    }
+    await tx.job.update({ where: { id: jobId }, data: { status: "CLOSED" } });
+    await recordClosing(tx, jobId, { reason, note, closedById: user.id });
+    return true;
+  });
+  if (!closed) return { error: "closeChanged" };
+  // دعوة لم تُحجز لا معنى لها بعد الإلغاء. والمقابلات المحجوزة تُلغى مع الاعتذار
+  if (cancelled) await db.interviewInvite.updateMany({ where: { application: { jobId }, status: { in: ["OPEN", "EXPIRED"] } }, data: { status: "CANCELLED" } });
+  await logActivity({ actorId: user.id, action: cancelled ? "job.cancelled" : "job.close", entityType: "Job", entityId: jobId, metadata: { from, to: "CLOSED", reason } });
+  updateTag(JOBS_TAG);
+  revalidatePath("/[locale]/dashboard", "layout");
+}
+
 /** تغيير الأخصائي المسؤول عن وظيفة: لمن يعتمد الوظائف. ومن يعدّلها يستلم وظيفة بلا مسؤول */
 export async function setRecruiterAction(formData: FormData) {
   const user = await requireScoped(localeFrom(formData), ["jobs.edit", "jobs.approve"], formData);
@@ -411,7 +453,7 @@ export async function setRecruiterAction(formData: FormData) {
   revalidatePath("/[locale]/dashboard", "layout");
 }
 
-/** بعد اكتمال التعيين وإغلاق التقديم: اعتذار لبقية المرشحين دفعة واحدة، عدا من لديه عرض */
+/** بعد اكتمال التعيين أو إلغاء الوظيفة: اعتذار لبقية المرشحين دفعة واحدة، عدا من لديه عرض */
 export async function rejectRemainingAction(formData: FormData) {
   const user = await requireScoped(localeFrom(formData), ["candidates.manage"], formData);
   const jobId = String(formData.get("jobId") ?? "");
@@ -420,12 +462,14 @@ export async function rejectRemainingAction(formData: FormData) {
     select: {
       status: true,
       openings: true,
+      closing: { select: { reason: true } },
       applications: { where: remainingWhere, select: { id: true } },
       _count: { select: { applications: { where: { status: "HIRED" } } } },
     },
   });
   if (!job || !isHiringDone(job, job._count.applications)) return;
-  for (const { id } of job.applications) await rejectApplication(user.id, id, "positionFilled", undefined, { ...remainingWhere, job: { status: "CLOSED" } });
+  const reason = job.closing?.reason === "CANCELLED" ? "positionCancelled" : "positionFilled";
+  for (const { id } of job.applications) await rejectApplication(user.id, id, reason, undefined, { ...remainingWhere, job: { status: "CLOSED" } });
   revalidatePath("/[locale]/dashboard", "layout");
 }
 

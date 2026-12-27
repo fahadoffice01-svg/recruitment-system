@@ -77,6 +77,7 @@ model User {
 
   managedJobs          Job[]                    @relation("JobHiringManager")
   recruitedJobs        Job[]                    @relation("JobRecruiter")
+  closedJobs           JobClosing[]
   reviewsRequested     ManagerReview[]          @relation("ReviewRequestedBy")
   reviewsDecided       ManagerReview[]          @relation("ReviewDecidedBy")
   approvalRequests     ApprovalRequest[]
@@ -266,6 +267,8 @@ model Job {
   hiringManager   User?   @relation("JobHiringManager", fields: [hiringManagerId], references: [id], onDelete: SetNull)
 
   requisition  Requisition?
+  closing      JobClosing?
+  archive      JobArchive?
   stages       PipelineStage[]
   approvals    ApprovalRequest[]
   questions    ScreeningQuestion[]
@@ -290,6 +293,41 @@ model Requisition {
   approvedAt    DateTime?
   createdAt     DateTime          @default(now())
   updatedAt     DateTime          @updatedAt
+
+  job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
+}
+
+enum ClosureReason {
+  FILLED
+  EXPIRED
+  // اكتفى الفريق بالطلبات التي وصلت، والتوظيف مستمر
+  ENOUGH_APPLICANTS
+  // أُلغي الاحتياج، قبل النشر أو بعده
+  CANCELLED
+}
+
+// إغلاق وظيفة: يُنشأ مع حالة CLOSED، ويُحذف عند إعادتها
+model JobClosing {
+  jobId      String         @id
+  // فارغ لوظيفة أُغلقت قبل تسجيل الأسباب
+  reason     ClosureReason?
+  note       String?
+  closedAt   DateTime       @default(now())
+  // فارغ يعني إغلاقًا تلقائيًا
+  closedById String?
+  // وقت إرسال التقرير، بعد انتهاء كل مرشحيها
+  reportedAt DateTime?
+
+  job      Job   @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  closedBy User? @relation(fields: [closedById], references: [id], onDelete: SetNull)
+
+  @@index([reportedAt, closedAt])
+}
+
+// أعداد طلبات حُذفت بمدة الاحتفاظ أو بحذف الحساب، بلا أي بيانات أشخاص، حتى لا ينقص تقرير الوظيفة (src/lib/job-tally.ts)
+model JobArchive {
+  jobId String @id
+  tally Json
 
   job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
 }

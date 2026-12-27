@@ -164,6 +164,14 @@ export const EMAIL_EVENTS = {
     bodyAr: "أُغلق التقديم على وظيفة {{job}}، والسبب: {{reason}}.\n\nعدد المرشحين الذين ما زالوا قيد النظر: {{remaining}}.",
     bodyEn: "Applications for {{job}} are closed because {{reason}}.\n\nCandidates still under consideration: {{remaining}}.",
   },
+  "job.report_ready": {
+    audience: "staff",
+    vars: ["job", "link"],
+    subjectAr: "تقرير إغلاق الوظيفة: {{job}}",
+    subjectEn: "Job closing report: {{job}}",
+    bodyAr: "أُغلقت وظيفة {{job}} وتقريرها جاهز: سبب الإغلاق، والمعيّنون مقابل الشواغر، والمدة في كل مرحلة، ومصادر المتقدمين. بأعداد دون أسماء.",
+    bodyEn: "{{job}} is closed and its report is ready: why it closed, hires against openings, time in each stage and where applicants came from. Numbers only, no names.",
+  },
   "job.low_applications": {
     audience: "staff",
     vars: ["job", "count", "date", "link"],

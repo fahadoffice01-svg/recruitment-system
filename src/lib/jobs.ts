@@ -130,9 +130,14 @@ export const remainingWhere = {
   OR: [{ offer: null }, { offer: { status: "DECLINED" } }],
 } satisfies Prisma.ApplicationWhereInput;
 
-/** انتهى التعيين: أُغلقت الوظيفة وبلغ المعيّنون عدد الشواغر، أو عُيّن مرشح واحد على الأقل إن لم يُحدد العدد */
-export function isHiringDone(job: { status: string; openings: number | null }, hired: number) {
-  return job.status === "CLOSED" && hired >= (job.openings ?? 1);
+/** وظيفة لم يُلغَ احتياجها. ما أُلغي لا تدعو الأتمتة مرشحيه ولا تتابعهم. وسبب الإغلاق فارغ في الوظائف القديمة */
+export const jobAlive = {
+  AND: [{ OR: [{ closing: null }, { closing: { reason: null } }, { closing: { reason: { not: "CANCELLED" } } }] }],
+} satisfies Prisma.JobWhereInput;
+
+/** انتهى التعيين: أُغلقت الوظيفة وأُلغي احتياجها، أو بلغ المعيّنون عدد الشواغر، أو عُيّن مرشح واحد على الأقل إن لم يُحدد العدد */
+export function isHiringDone(job: { status: string; openings: number | null; closing: { reason: string | null } | null }, hired: number) {
+  return job.status === "CLOSED" && (job.closing?.reason === "CANCELLED" || hired >= (job.openings ?? 1));
 }
 
 // ───────── أدوات ─────────

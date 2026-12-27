@@ -92,7 +92,8 @@ test("accepted candidates get a ready invitation, late feedback is chased and cr
   await expect(rec.locator('[data-invite="OPEN"]')).toContainText(`Lead ${id}`);
   await lead.goto(`/ar/dashboard/applications/${apps[1]}`);
   await lead.click('button:has-text("قبول للمقابلة")');
-  await expect(lead.locator("[data-review-status=ACCEPTED]")).toBeVisible();
+  // القبول الأول ظاهر في السجل، فاختفاء المعلّق هو ما يثبت حفظ القبول الثاني
+  await expect(lead.locator("[data-review-status=PENDING]")).toHaveCount(0);
   await rec.click('button:has-text("إلغاء الدعوة")');
   await expect(rec.locator("[data-invite]").filter({ visible: true })).toHaveCount(0);
   await runAutomationNow(admin);
