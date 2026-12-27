@@ -29,7 +29,7 @@ function refresh() {
 /** إضافة شركة أو تعديل اسمها */
 export async function saveCompanyAction(_prev: CompanyState, formData: FormData): Promise<CompanyState> {
   const admin = await requireAdmin(formData);
-  const parsed = companySchema.safeParse({ nameAr: formData.get("nameAr"), nameEn: formData.get("nameEn") });
+  const parsed = companySchema.safeParse({ nameAr: formData.get("nameAr"), nameEn: formData.get("nameEn"), requireRequisition: formData.get("requireRequisition") });
   if (!parsed.success) return { error: "invalid" };
   let id = String(formData.get("companyId") ?? "");
   if (id) {
@@ -59,7 +59,7 @@ export async function archiveCompanyAction(_prev: CompanyState, formData: FormDa
         error = "lastCompany";
         return false;
       }
-      if (await tx.job.count({ where: { companyId: id, status: { notIn: ["DRAFT", "CLOSED"] } } })) {
+      if (await tx.job.count({ where: { companyId: id, OR: [{ status: { in: ["PENDING_APPROVAL", "SCHEDULED", "PUBLISHED"] } }, { status: "REQUESTED", approvals: { some: { status: "PENDING" } } }] } })) {
         error = "openJobs";
         return false;
       }

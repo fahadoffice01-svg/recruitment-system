@@ -3,23 +3,25 @@
 import { revalidatePath, updateTag } from "next/cache";
 import { hasLocale } from "next-intl";
 import { db } from "@/lib/db";
-import { companyFor } from "@/lib/companies";
+import { companyArchived, companyFor } from "@/lib/companies";
 import { covers, staffOf } from "@/lib/scope";
 import { requireScoped } from "@/lib/scope-guard";
 import { logActivity } from "@/lib/activity";
 import { approvedJobStatus, cancelApproval, findPolicy, jobFacts, pendingApproval, startApproval } from "@/lib/approvals";
-import { notifyApprovalNeeded, notifyApprovalStep, notifyReviewsRequested } from "@/lib/notify";
+import { notifyApprovalNeeded, notifyApprovalStep, notifyRecruiterAssigned, notifyReviewsRequested } from "@/lib/notify";
 import { endOfZonedDay, zonedLocalToUtc } from "@/lib/pipeline";
 import { rescoreApplications } from "@/lib/rescore";
 import { rejectApplication } from "@/lib/reject";
 import { DEPARTMENTS_TAG, JOBS_TAG, isHiringDone, makeSlug, remainingWhere } from "@/lib/jobs";
-import { parseRequirements } from "@/lib/requirement-rules";
+import { isComplete, isPreapproved, termsChanged } from "@/lib/job-terms";
+import { stageRowsFor } from "@/lib/job-admin";
+import { recruiterWhere } from "@/lib/requisitions";
 import { inTransaction } from "@/lib/transaction";
 import { OFFER_VIEWERS, STAFF_ROLES, allows, can } from "@/lib/roles";
 import { departmentSchema, jobSchema } from "@/lib/validation";
 import { redirect } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
-import type { Prisma } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import type { JobStatus } from "@/generated/prisma/enums";
 
 export type JobFormState = { error?: string; field?: string } | undefined;
@@ -35,12 +37,6 @@ function parseList(raw: FormDataEntryValue | null): unknown {
   } catch {
     return null;
   }
-}
-
-/** قفل الشركة حتى نهاية المعاملة: الأرشفة تنتظر، فلا تُنشر وظيفة لشركة تُؤرشف الآن */
-async function companyArchived(tx: Prisma.TransactionClient, companyId: string) {
-  const [company] = await tx.$queryRaw<{ archivedAt: Date | null }[]>`SELECT "archivedAt" FROM "Company" WHERE "id" = ${companyId} FOR SHARE`;
-  return !!company?.archivedAt;
 }
 
 export async function saveJobAction(
@@ -96,7 +92,7 @@ export async function saveJobAction(
   if (publishAt && closesAtDate && publishAt >= closesAtDate) return { error: "publishAfterClose" };
 
   // الوظيفة القائمة تبقى في شركتها ولو أُرشفت، ما لم تُختر شركة أخرى
-  const current = jobId ? await db.job.findUnique({ where: { id: jobId }, select: { companyId: true } }) : null;
+  const current = jobId ? await db.job.findUnique({ where: { id: jobId }, select: { companyId: true, requisition: { select: { id: true } } } }) : null;
   if (jobId && !current) return { error: "notFound" };
   const companyId = current && (!chosenCompany || chosenCompany === current.companyId) ? current.companyId : await companyFor(user, chosenCompany);
   if (!companyId) return { error: "invalidField", field: "companyId" };
@@ -111,18 +107,12 @@ export async function saveJobAction(
     if (!manager) return { error: "invalidField", field: "hiringManagerId" };
   }
 
+  // شركة تشترط طلب الاحتياج لا تُضاف إليها وظيفة دونه، ولو بنقل وظيفة من شركة أخرى
+  if (companyId !== current?.companyId && !current?.requisition && (await db.company.count({ where: { id: companyId, requireRequisition: true } }))) return { error: "requisitionRequired" };
+
   // الوظيفة الجديدة بلا اختيار تأخذ القالب الافتراضي، والقائمة بلا اختيار تبقي مراحلها
-  const visible = { OR: [{ companyId: null }, { companyId }] };
-  const chosen = stageTemplateId ?? (jobId ? undefined : (await db.company.findUnique({ where: { id: companyId }, select: { stageTemplateId: true } }))?.stageTemplateId);
-  const template =
-    stageTemplateId || !jobId
-      ? await db.stageTemplate.findFirst({
-          where: chosen ? { id: chosen, ...visible } : { isDefault: true },
-          select: { stages: { orderBy: { order: "asc" }, select: { nameAr: true, nameEn: true, order: true, kind: true, requirements: true } } },
-        })
-      : null;
-  if ((stageTemplateId || !jobId) && !template) return { error: "templateMissing" };
-  const stageRows = template?.stages.map(({ requirements, ...s }) => ({ ...s, requirements: { create: parseRequirements(requirements).map((r, order) => ({ ...r, order })) } }));
+  const stageRows = stageTemplateId || !jobId ? await stageRowsFor(companyId, stageTemplateId) : undefined;
+  if (stageRows === null) return { error: "templateMissing" };
 
   const data = {
     ...fields,
@@ -168,8 +158,13 @@ export async function saveJobAction(
       // قفل الوظيفة يؤخر أي طلب جديد حتى تنتهي المعاملة، فلا يصل طلب إلى مرحلة تُستبدل الآن
       await tx.$queryRaw`SELECT "id" FROM "Job" WHERE "id" = ${jobId} FOR UPDATE`;
       const applications = await tx.application.count({ where: { jobId } });
-      if (template && applications > 0) return false;
-      const before = await tx.job.findUniqueOrThrow({ where: { id: jobId }, include: { approvals: { where: { status: { in: ["PENDING", "APPROVED"] } }, select: { status: true } } } });
+      if (stageRows && applications > 0) return false;
+      const before = await tx.job.findUniqueOrThrow({ where: { id: jobId }, include: { requisition: { select: { approvedTerms: true } }, approvals: { where: { status: { in: ["PENDING", "APPROVED"] } }, select: { status: true } } } });
+      // طلب لم يُعتمد يعدّله صاحبه من صفحته
+      if (before.status === "REQUESTED") {
+        error = "notFound";
+        return false;
+      }
       // المتقدمون قدموا إلى شركة بعينها، فلا تنتقل بياناتهم إلى فريق شركة أخرى
       if (before.companyId !== companyId && (applications > 0 || !covers(user, before.companyId))) {
         error = "companyLocked";
@@ -188,7 +183,8 @@ export async function saveJobAction(
         return false;
       }
       managerChanged = before.hiringManagerId !== data.hiringManagerId;
-      const termsChanged = APPROVED_TERMS.some((k) => before[k] !== data[k]);
+      const changedTerms = termsChanged(before, data);
+      const preapproved = isPreapproved(data, before.requisition);
       const chained = before.approvals.some((a) => a.status === "PENDING");
       // ما اعتمدته سلسلة لا يُرفع بعد النشر دونها
       const [old, next] = [jobFacts(before), jobFacts(data)];
@@ -214,8 +210,10 @@ export async function saveJobAction(
       }
       // المجدولة معتمدة ولم تُنشر، فتعديل من لا يملك الاعتماد يعيدها إلى المدير، وتغيير ما اعتُمد يعيد السلسلة من أولها
       const waiting = before.status === "PENDING_APPROVAL" || before.status === "SCHEDULED";
-      backToApproval = before.status === "SCHEDULED" && !can(user, "jobs.approve");
-      if (waiting && (backToApproval || termsChanged)) {
+      // وما طابق طلب الاحتياج المعتمد يبقى مجدولًا
+      const settled = before.status === "SCHEDULED" && preapproved;
+      backToApproval = before.status === "SCHEDULED" && !settled && !can(user, "jobs.approve");
+      if (waiting && !settled && (backToApproval || changedTerms)) {
         const started = await startApproval(tx, { kind: "JOB", jobId }, next, data.hiringManagerId, user.id);
         if ("error" in started) {
           error = started.error;
@@ -235,9 +233,9 @@ export async function saveJobAction(
           UPDATE "AutomationRun" SET "dedupeKey" = "dedupeKey" || ':' || "id"
           WHERE "jobId" = ${jobId} AND "ruleKey" = ANY(${reset}) AND "status" IN ('DONE', 'DISMISSED') AND "dedupeKey" NOT LIKE '%:' || "id"`;
       }
-      if (template) {
+      if (stageRows) {
         await tx.pipelineStage.deleteMany({ where: { jobId } });
-        for (const s of stageRows!) await tx.pipelineStage.create({ data: { ...s, jobId } });
+        for (const s of stageRows) await tx.pipelineStage.create({ data: { ...s, jobId } });
       }
       // أسئلة الفرز تُقفل بعد وصول أول طلب، حتى لا تختلف الإجابات عن الأسئلة
       if (applications === 0) {
@@ -287,6 +285,7 @@ export async function saveJobAction(
         ...data,
         slug: makeSlug(fields.titleEn),
         createdById: user.id,
+        recruiterId: user.id,
         stages: { create: stageRows! },
         questions: { create: questionRows },
         criteria: { create: criterionRows },
@@ -300,9 +299,6 @@ export async function saveJobAction(
   updateTag(JOBS_TAG);
   return redirect({ href: `/dashboard/jobs/${id}`, locale });
 }
-
-/** ما يغيّر قرار المعتمدين. الوصف والأسئلة ومواعيد النشر لا تعيد السلسلة */
-const APPROVED_TERMS = ["titleAr", "titleEn", "companyId", "departmentId", "hiringManagerId", "employmentType", "salaryMin", "salaryMax", "openings"] as const;
 
 /** ما يُقفل من السؤال بعد أول طلب. الوزن وحده يُعدّل */
 const QUESTION_TERMS = ["textAr", "textEn", "type", "options", "requiredAnswer", "isKnockout"] as const;
@@ -338,13 +334,17 @@ export async function changeJobStatusAction(formData: FormData) {
   let requestId: string | null = null;
   const changed = await inTransaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "Job" WHERE "id" = ${jobId} FOR UPDATE`;
-    const job = await tx.job.findUnique({ where: { id: jobId } });
+    const job = await tx.job.findUnique({ where: { id: jobId }, include: { requisition: { select: { approvedTerms: true } } } });
     if (!job || !rule.from.includes(job.status)) return false;
     if (["submit", "approve", "publishNow", "reopen"].includes(transition) && (await companyArchived(tx, job.companyId))) return false;
+    if ((transition === "submit" || transition === "approve") && !isComplete(job)) return false;
     from = job.status;
+    // اعتُمد طلب احتياجها ولم يتغير ما اعتُمد: تُنشر دون اعتماد ثانٍ
+    const preapproved = isPreapproved(job, job.requisition);
 
     const pending = await pendingApproval(subject, tx);
-    if (transition === "submit") {
+    if (transition === "submit" && preapproved && !pending) to = approvedJobStatus(job.publishAt);
+    else if (transition === "submit") {
       // وظيفة كانت تنتظر اعتمادًا عاديًا ثم أُنشئت سلسلة تنطبق عليها: تُرسل إلى معتمديها
       if (job.status === "PENDING_APPROVAL" && (pending || !(await findPolicy("JOB", jobFacts(job), tx)))) return false;
       const started = await startApproval(tx, subject, jobFacts(job), job.hiringManagerId, user.id);
@@ -354,7 +354,7 @@ export async function changeJobStatusAction(formData: FormData) {
     }
     if (transition === "approve") {
       // وظيفة لها سلسلة لا يعتمدها شخص واحد
-      if (pending || (await findPolicy("JOB", jobFacts(job), tx))) return false;
+      if (pending || (!preapproved && (await findPolicy("JOB", jobFacts(job), tx)))) return false;
       to = approvedJobStatus(job.publishAt);
     }
     // طلب في سلسلة يرفضه معتمد خطوته بسبب مكتوب، ويسحبه من قدّمه فقط
@@ -363,6 +363,8 @@ export async function changeJobStatusAction(formData: FormData) {
       if (!pending?.submitterIds.includes(user.id)) return false;
       await cancelApproval(subject, tx);
     }
+    // أعادها من يعتمد الوظائف: لا تُنشر من جديد إلا باعتماد
+    if ((transition === "reject" || transition === "unschedule") && job.requisition) await tx.requisition.update({ where: { jobId }, data: { approvedTerms: Prisma.DbNull } });
 
     await tx.job.update({
       where: { id: jobId },
@@ -379,8 +381,25 @@ export async function changeJobStatusAction(formData: FormData) {
     metadata: { from, to },
   });
   if (requestId) await notifyApprovalStep(requestId, "requested");
-  else if (transition === "submit") await notifyApprovalNeeded("job", jobId, user.id);
+  else if (to === "PENDING_APPROVAL") await notifyApprovalNeeded("job", jobId, user.id);
   updateTag(JOBS_TAG);
+}
+
+/** تغيير الأخصائي المسؤول عن وظيفة: لمن يعتمد الوظائف. ومن يعدّلها يستلم وظيفة بلا مسؤول */
+export async function setRecruiterAction(formData: FormData) {
+  const user = await requireScoped(localeFrom(formData), ["jobs.edit", "jobs.approve"], formData);
+  const jobId = String(formData.get("jobId") ?? "");
+  const recruiterId = String(formData.get("recruiterId") ?? "");
+  const manages = can(user, "jobs.approve");
+  if (!manages && recruiterId !== user.id) return;
+  const job = await db.job.findUnique({ where: { id: jobId }, select: { companyId: true, recruiterId: true } });
+  if (!job || job.recruiterId === recruiterId) return;
+  if (!(await db.user.count({ where: { AND: [{ id: recruiterId }, recruiterWhere(job.companyId)] } }))) return;
+  const { count } = await db.job.updateMany({ where: { id: jobId, status: { not: "REQUESTED" }, companyId: job.companyId, recruiterId: manages ? job.recruiterId : null }, data: { recruiterId } });
+  if (count !== 1) return;
+  await logActivity({ actorId: user.id, action: "job.recruiter_changed", entityType: "Job", entityId: jobId, metadata: { from: job.recruiterId, to: recruiterId } });
+  if (recruiterId !== user.id) await notifyRecruiterAssigned(jobId);
+  revalidatePath("/[locale]/dashboard", "layout");
 }
 
 /** بعد اكتمال التعيين وإغلاق التقديم: اعتذار لبقية المرشحين دفعة واحدة، عدا من لديه عرض */

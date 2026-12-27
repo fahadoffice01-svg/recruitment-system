@@ -6,7 +6,7 @@ import { findMatches, isAutomationPaused } from "@/lib/automation";
 import { AUTOMATION_RULES, RULE_KEYS } from "@/lib/automation-rules";
 import { ruleFor } from "@/lib/company-settings";
 import { db } from "@/lib/db";
-import { jobScope } from "@/lib/scope";
+import { companyJobs } from "@/lib/scope";
 import { settingsPage } from "@/lib/scope-guard";
 import { JOB_VIEWERS, allows, can } from "@/lib/roles";
 import { InheritButton, ScopeBadge, SettingsScope } from "@/components/settings/scope";
@@ -20,7 +20,7 @@ import { RuleForm, RunNowForm } from "@/components/settings/automation-forms";
 export default async function AutomationPage({ searchParams }: PageProps<"/[locale]/dashboard/settings/automation">) {
   const locale = await rootLocale();
   const { user, companyId, companies, tabs } = await settingsPage(locale, ["settings.manage"], searchParams);
-  const jobs = jobScope({ companyId });
+  const jobs = companyJobs({ companyId });
   await connection();
   const [t, format, paused, rules, runs] = await Promise.all([
     getTranslations("Automation"),

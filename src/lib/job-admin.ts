@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import { STAFF_ROLES } from "@/lib/roles";
 import type { CurrentUser } from "@/lib/dal";
 import { utcToZonedLocal } from "@/lib/pipeline";
+import { parseRequirements } from "@/lib/requirement-rules";
 import { jobScope, staffOf } from "@/lib/scope";
 import type { JobFormValues } from "@/components/jobs/job-form";
 
@@ -56,6 +57,16 @@ export async function getJobForEdit(user: CurrentUser, id: string) {
     criteria: job.criteria.map((c) => ({ nameAr: c.nameAr, nameEn: c.nameEn, weight: c.weight })),
   };
   return { values, applicationCount: job._count.applications };
+}
+
+/** مراحل وظيفة جديدة من قالب محدد، أو من القالب الافتراضي للشركة ثم للمجموعة. null إن لم يوجد القالب */
+export async function stageRowsFor(companyId: string, templateId?: string) {
+  const chosen = templateId ?? (await db.company.findUnique({ where: { id: companyId }, select: { stageTemplateId: true } }))?.stageTemplateId;
+  const template = await db.stageTemplate.findFirst({
+    where: chosen ? { id: chosen, OR: [{ companyId: null }, { companyId }] } : { isDefault: true },
+    select: { stages: { orderBy: { order: "asc" }, select: { nameAr: true, nameEn: true, order: true, kind: true, requirements: true } } },
+  });
+  return template?.stages.map(({ requirements, ...s }) => ({ ...s, requirements: { create: parseRequirements(requirements).map((r, order) => ({ ...r, order })) } })) ?? null;
 }
 
 /** قوالب المراحل لنموذج الوظيفة: قوالب المجموعة والشركات ضمن نطاق الموظف. وافتراضي المجموعة أولًا، وdefaultFor الشركات التي اختارت القالب */

@@ -2,7 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { APP_TIMEZONE } from "@/lib/pipeline";
 import { enqueueEmails, type EmailJob } from "@/lib/queue";
-import { JOB_VIEWERS, allows, holdersOf, permissionsOf, type Access, type Permission } from "@/lib/roles";
+import { JOB_VIEWERS, STAFF_ROLES, allows, holdersOf, permissionsOf, type Access, type Permission } from "@/lib/roles";
 import { covers, staffOf } from "@/lib/scope";
 import { awaitingCandidate } from "@/lib/requirement-rules";
 import type { EmailEvent } from "@/lib/email-templates";
@@ -44,14 +44,14 @@ const send = (job: { companyId: string }, jobs: EmailJob[], options?: { delaySec
 const stillWorksOn = (user: Author | null | undefined, companyId: string, access: Access): user is Author =>
   reachable(user, companyId) && allows({ role: user.role, permissions: permissionsOf(user) }, access);
 
-/** المعنيون بمرشحي وظيفة أو بالوظيفة نفسها: منشئها، ومن يعتمد في شركتها أو في المجموعة. وإن لم يوجد أحد فكل من يعمل على المرشحين */
+/** المعنيون بمرشحي وظيفة أو بالوظيفة نفسها: الأخصائي المسؤول عنها، ومن يعتمد في شركتها أو في المجموعة. وإن لم يوجد أحد فكل من يعمل على المرشحين */
 async function hiringTeam(jobId: string, about: "candidates" | "job" = "candidates"): Promise<Recipient[]> {
-  const job = await db.job.findUnique({ where: { id: jobId }, select: { companyId: true, createdBy: colleague } });
+  const job = await db.job.findUnique({ where: { id: jobId }, select: { companyId: true, recruiter: colleague } });
   if (!job) return [];
   const holders = (permission: Permission): Promise<Recipient[]> =>
     db.user.findMany({ where: { isActive: true, AND: [holdersOf(permission), staffOf(job.companyId)] }, select: { id: true, locale: true } });
   const all = await holders(about === "job" ? "jobs.approve" : "offers.approve");
-  if (stillWorksOn(job.createdBy, job.companyId, about === "job" ? JOB_VIEWERS : ["candidates.manage"])) all.push(job.createdBy);
+  if (stillWorksOn(job.recruiter, job.companyId, about === "job" ? JOB_VIEWERS : ["candidates.manage"])) all.push(job.recruiter);
   if (!all.length) all.push(...(await holders("candidates.manage")));
   return [...new Map(all.map((u) => [u.id, u])).values()];
 }
@@ -424,7 +424,7 @@ export async function notifyApprovalStep(requestId: string, event: StepEvent) {
       jobId: true,
       applicationId: true,
       submitterIds: true,
-      job: { select: { titleAr: true, titleEn: true, companyId: true } },
+      job: { select: { titleAr: true, titleEn: true, companyId: true, status: true } },
       steps: { where: { status: "PENDING" }, select: { id: true, type: true, approver: person, escalatedTo: person } },
     },
   });
@@ -458,7 +458,7 @@ export async function notifyApprovalStep(requestId: string, event: StepEvent) {
     job,
       app
         ? jobsFor("offer.approval_requested", to, (l) => ({ candidate, job: title(job, l), link: link(l) }))
-        : jobsFor("job.approval_requested", to, (l) => ({ job: title(job, l), link: link(l) })),
+        : jobsFor(request.job?.status === "REQUESTED" ? "requisition.approval_requested" : "job.approval_requested", to, (l) => ({ job: title(job, l), link: link(l) })),
     );
     return;
   }
@@ -468,8 +468,15 @@ export async function notifyApprovalStep(requestId: string, event: StepEvent) {
 const approvalItem = (job: { titleAr: string; titleEn: string }, candidate: string, l: Loc) =>
   candidate ? (l === "ar" ? `عرض ${candidate}، ${job.titleAr}` : `Offer for ${candidate}, ${job.titleEn}`) : title(job, l);
 
-/** نتيجة السلسلة لكل من قدّم الطلب. سبب الرفض يبقى داخل النظام */
-export async function notifyApprovalDecided(requestId: string, approved: boolean) {
+/** وظيفة صارت من مسؤولية أخصائي. وبلا أخصائي تصل إلى من يعتمد الوظائف ليسندها */
+export async function notifyRecruiterAssigned(jobId: string) {
+  const job = await db.job.findUnique({ where: { id: jobId }, select: { titleAr: true, titleEn: true, companyId: true, recruiter: { select: { id: true, locale: true } } } });
+  if (!job) return;
+  await send(job, jobsFor("job.assigned", job.recruiter ? [job.recruiter] : await hiringTeam(jobId, "job"), (l) => ({ job: title(job, l), link: `${appUrl()}/${l}/dashboard/jobs/${jobId}` })));
+}
+
+/** نتيجة السلسلة لكل من قدّم الطلب. سبب الرفض يبقى داخل النظام. وطلب الاحتياج قد يقدّمه أي موظف */
+export async function notifyApprovalDecided(requestId: string, approved: boolean, requisition = false) {
   const request = await db.approvalRequest.findUnique({
     where: { id: requestId },
     select: { jobId: true, applicationId: true, job: { select: { titleAr: true, titleEn: true, companyId: true } }, submitterIds: true },
@@ -478,13 +485,13 @@ export async function notifyApprovalDecided(requestId: string, approved: boolean
   const app = request.applicationId ? await loadApplication(request.applicationId) : null;
   const job = app?.job ?? request.job;
   if (!job) return;
-  const submitters = (await db.user.findMany({ where: { id: { in: request.submitterIds } }, ...colleague })).filter((u) => stillWorksOn(u, job.companyId, app ? ["candidates.manage"] : JOB_VIEWERS));
+  const submitters = (await db.user.findMany({ where: { id: { in: request.submitterIds } }, ...colleague })).filter((u) => stillWorksOn(u, job.companyId, app ? ["candidates.manage"] : requisition ? STAFF_ROLES : JOB_VIEWERS));
   const candidate = app ? (app.profile.user.name ?? app.profile.user.email) : "";
   await send(
     job,
     jobsFor(approved ? "approval.approved" : "approval.rejected", submitters, (l) => ({
       item: approvalItem(job, candidate, l),
-      link: `${appUrl()}/${l}/dashboard/${app ? `applications/${app.id}` : `jobs/${request.jobId}`}`,
+      link: `${appUrl()}/${l}/dashboard/${app ? `applications/${app.id}` : `${requisition ? "requisitions" : "jobs"}/${request.jobId}`}`,
     })),
   );
 }

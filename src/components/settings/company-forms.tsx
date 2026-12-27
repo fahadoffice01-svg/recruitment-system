@@ -8,7 +8,7 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { Field, FormError, buttonClass, secondaryButtonClass } from "@/components/ui";
 import { MAX_LOGO_BYTES } from "@/lib/logo-type";
 
-export function CompanyForm({ company }: { company?: { id: string; version: string; nameAr: string; nameEn: string } }) {
+export function CompanyForm({ company }: { company?: { id: string; version: string; nameAr: string; nameEn: string; requireRequisition: boolean } }) {
   const t = useTranslations("Companies");
   const locale = useLocale();
   const [state, action, pending] = useActionState(saveCompanyAction, undefined);
@@ -27,6 +27,10 @@ export function CompanyForm({ company }: { company?: { id: string; version: stri
         <div className="min-w-48 flex-1"><Field label={t("nameEn")} name="nameEn" defaultValue={company?.nameEn} required minLength={2} maxLength={100} dir="ltr" /></div>
         <button type="submit" disabled={pending} className={buttonClass}>{t(company ? "save" : "add")}</button>
       </div>
+      <label className="flex items-start gap-2 text-sm">
+        <input type="checkbox" name="requireRequisition" defaultChecked={company?.requireRequisition} className="mt-1" />
+        <span>{t("requireRequisition")}<span className="block text-xs text-slate-500">{t("requireRequisitionHint")}</span></span>
+      </label>
     </form>
   );
 }

@@ -140,6 +140,22 @@ export const EMAIL_EVENTS = {
     bodyAr: "أُرسلت وظيفة {{job}} لاعتمادك، ولن تُنشر قبل ذلك.",
     bodyEn: "{{job}} was submitted for your approval and stays unpublished until then.",
   },
+  "job.assigned": {
+    audience: "staff",
+    vars: ["job", "link"],
+    subjectAr: "وظيفة أُسندت إلى فريق التوظيف: {{job}}",
+    subjectEn: "Job ready for recruiting: {{job}}",
+    bodyAr: "وظيفة {{job}} جاهزة لمتابعتك. راجع بياناتها في النظام، وأكمل الإعلان إن لم يُنشر بعد.",
+    bodyEn: "{{job}} is ready for you. Review its details in the system, and complete the posting if it is not published yet.",
+  },
+  "requisition.approval_requested": {
+    audience: "approver",
+    vars: ["job", "link"],
+    subjectAr: "طلب احتياج ينتظر اعتمادك: {{job}}",
+    subjectEn: "Hiring request awaiting your approval: {{job}}",
+    bodyAr: "وصل طلب احتياج لوظيفة {{job}}. راجع سببه وعدد الشواغر ونطاق الراتب ثم قرر. بعد اكتمال الاعتماد يتولى الوظيفة أخصائي التوظيف.",
+    bodyEn: "There is a new hiring request for {{job}}. Review the reason, openings and salary range, then decide. Once fully approved, a recruiter takes over the job.",
+  },
   "job.auto_closed": {
     audience: "staff",
     vars: ["job", "reason", "remaining", "link"],

@@ -76,6 +76,7 @@ model User {
   invitesCreated     InterviewInvite[]    @relation("InviteCreatedBy")
 
   managedJobs          Job[]                    @relation("JobHiringManager")
+  recruitedJobs        Job[]                    @relation("JobRecruiter")
   reviewsRequested     ManagerReview[]          @relation("ReviewRequestedBy")
   reviewsDecided       ManagerReview[]          @relation("ReviewDecidedBy")
   approvalRequests     ApprovalRequest[]
@@ -130,6 +131,8 @@ model VerificationToken {
 // ───────────── الوظائف ─────────────
 
 enum JobStatus {
+  // طلب احتياج لم يُعتمد بعد. لا يظهر بين الوظائف حتى يصير مسودة
+  REQUESTED
   DRAFT
   PENDING_APPROVAL
   // معتمدة وتنتظر موعد نشرها
@@ -143,6 +146,11 @@ enum EmploymentType {
   PART_TIME
   CONTRACT
   INTERNSHIP
+}
+
+enum RequisitionReason {
+  NEW
+  REPLACEMENT
 }
 
 enum WorkplaceType {
@@ -172,10 +180,12 @@ model Company {
   updatedAt  DateTime  @updatedAt
 
   // اسم ملف الشعار في التخزين، ويتغير مع كل شعار جديد
-  logo            String?        @unique
+  logo               String?        @unique
   // القالب المختار تلقائيًا لوظائف الشركة. فارغ يعني القالب الافتراضي للمجموعة
-  stageTemplateId String?
-  stageTemplate   StageTemplate? @relation("CompanyDefaultTemplate", fields: [stageTemplateId], references: [id], onDelete: SetNull)
+  stageTemplateId    String?
+  stageTemplate      StageTemplate? @relation("CompanyDefaultTemplate", fields: [stageTemplateId], references: [id], onDelete: SetNull)
+  // لا تُنشأ وظيفة للشركة إلا من طلب احتياج معتمد
+  requireRequisition Boolean        @default(false)
 
   departments      Department[]
   jobs             Job[]
@@ -247,10 +257,15 @@ model Job {
   createdById  String?
   createdBy    User?       @relation("JobCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
+  // أخصائي التوظيف المسؤول: يجهّز الوظيفة وتصله أخبارها. من أنشأها، أو من عُيّن لها بعد اعتماد طلب الاحتياج
+  recruiterId String?
+  recruiter   User?   @relation("JobRecruiter", fields: [recruiterId], references: [id], onDelete: SetNull)
+
   // صاحب الاحتياج: يدخل في سلسلة الاعتماد
   hiringManagerId String?
   hiringManager   User?   @relation("JobHiringManager", fields: [hiringManagerId], references: [id], onDelete: SetNull)
 
+  requisition  Requisition?
   stages       PipelineStage[]
   approvals    ApprovalRequest[]
   questions    ScreeningQuestion[]
@@ -261,6 +276,22 @@ model Job {
   @@index([status, publishedAt])
   @@index([companyId])
   @@index([updatedAt, id])
+}
+
+// طلب احتياج: بدأه موظف، وبعد اعتماده تصير وظيفته مسودة. بيانات الوظيفة نفسها في Job
+model Requisition {
+  id            String            @id @default(cuid())
+  jobId         String            @unique
+  reason        RequisitionReason
+  justification String
+  neededBy      DateTime          @db.Date
+  // ما وافق عليه المعتمدون (src/lib/job-terms.ts). ما دامت الوظيفة تطابقه تُنشر دون اعتماد ثانٍ. وفارغ يعني أنها تحتاج اعتمادًا
+  approvedTerms Json?
+  approvedAt    DateTime?
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+
+  job Job @relation(fields: [jobId], references: [id], onDelete: Cascade)
 }
 
 enum StageKind {
