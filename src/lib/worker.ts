@@ -1,5 +1,6 @@
 import "server-only";
 import type Mail from "nodemailer/lib/mailer";
+import { archiveTallies } from "@/lib/job-report";
 import { db } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { EMAIL_EVENTS, isCustomizable, renderEmail } from "@/lib/email-templates";
@@ -113,7 +114,19 @@ export async function applyRetention(now = new Date()) {
   // مدة المستندات قد تكون أطول أو موقوفة، فلا تبقى ملفات بلا سجل
   const files = await db.applicationRequirement.findMany({ where: { storageKey: { not: null }, application: closed }, select: { storageKey: true } });
   await deleteObjects(files.map((f) => f.storageKey!));
-  const apps = await db.application.deleteMany({ where: closed });
+  const old = await db.application.findMany({ where: closed, select: { id: true, jobId: true } });
+  let removed = 0;
+  // تبقى أعداد كل وظيفة في تقريرها بعد حذف طلباتها
+  for (const jobId of new Set(old.map((a) => a.jobId))) {
+    const ids = old.flatMap((a) => (a.jobId === jobId ? [a.id] : []));
+    removed += await db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "Application" WHERE "id" = ANY(${ids}) ORDER BY "id" FOR UPDATE`;
+      // طلب أُعيد إلى المسار الآن لا يُحذف
+      const still = (await tx.application.findMany({ where: { AND: [closed, { id: { in: ids } }] }, select: { id: true } })).map((a) => a.id);
+      await archiveTallies(tx, still);
+      return (await tx.application.deleteMany({ where: { id: { in: still } } })).count;
+    }, { timeout: 60_000 });
+  }
   const resumes = await db.resume.findMany({
     where: { createdAt: { lt: cutoff }, applications: { none: {} } },
     select: { id: true, storageKey: true },
@@ -122,16 +135,16 @@ export async function applyRetention(now = new Date()) {
     await deleteObjects(resumes.map((r) => r.storageKey));
     await db.resume.deleteMany({ where: { id: { in: resumes.map((r) => r.id) } } });
   }
-  if (apps.count || resumes.length) {
+  if (removed || resumes.length) {
     await logActivity({
       actorId: null,
       action: "retention.applied",
       entityType: "System",
       entityId: "retention",
-      metadata: { applications: apps.count, resumes: resumes.length, months },
+      metadata: { applications: removed, resumes: resumes.length, months },
     });
   }
-  return { applications: apps.count, resumes: resumes.length };
+  return { applications: removed, resumes: resumes.length };
 }
 
 /** تشغيل العمال والمهام المجدولة داخل خادم التطبيق نفسه */

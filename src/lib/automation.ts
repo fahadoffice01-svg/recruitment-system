@@ -5,6 +5,8 @@ import { AUTOMATION_RULES, RULE_KEYS, isRuleKey, type RuleConfig, type RuleKey }
 import { jobsUnder, loadRules, ruleFor } from "@/lib/company-settings";
 import { runCustomRules } from "@/lib/custom-automation";
 import { createInviteIn, inviteWindow } from "@/lib/interviews";
+import { recordClosing, sendJobReports } from "@/lib/job-report";
+import { jobAlive } from "@/lib/jobs";
 import { notifyApprovalStep, notifyDocuments, notifyFeedbackLate, notifyInvite, notifyJobClosed, notifyLowApplications, notifyOffer, notifyReviewsOverdue } from "@/lib/notify";
 import { awaitingCandidate } from "@/lib/requirement-rules";
 import { covers } from "@/lib/scope";
@@ -35,7 +37,7 @@ const inviteReadyWhere = {
   managerReviews: { some: { status: "ACCEPTED", isLatest: true, handledAt: null } },
   invites: { none: { status: "OPEN" } },
   interviews: { none: { status: { in: ["SCHEDULED", "CONFIRMED", "RESCHEDULE_REQUESTED"] } } },
-  job: { hiringManager: { isActive: true }, OR: [{ interviewLocation: { not: null } }, { interviewUrl: { not: null } }] },
+  job: { ...jobAlive, hiringManager: { isActive: true }, OR: [{ interviewLocation: { not: null } }, { interviewUrl: { not: null } }] },
 } satisfies Prisma.ApplicationWhereInput;
 
 const openingsSelect = { openings: true, _count: { select: { applications: { where: { status: "HIRED" } } } } } satisfies Prisma.JobSelect;
@@ -61,7 +63,7 @@ export async function findMatches(key: RuleKey, params: RuleConfig["params"], no
   if (key === "review_overdue") {
     const jobs = await db.job.findMany({
       where: {
-        ...scope,
+        AND: [scope, jobAlive],
         hiringManager: { isActive: true },
         applications: { some: { status: "ACTIVE", managerReviews: { some: { status: "PENDING", createdAt: { lte: new Date(now.getTime() - params.remindHours * 3_600_000) } } } } },
       },
@@ -125,7 +127,7 @@ export async function findMatches(key: RuleKey, params: RuleConfig["params"], no
   }
   if (key === "documents_missing") {
     const apps = await db.application.findMany({
-      where: { status: "ACTIVE", job: { ...scope, stages: { some: { requirements: { some: { type: "DOCUMENT" } } } } } },
+      where: { status: "ACTIVE", job: { AND: [scope, jobAlive], stages: { some: { requirements: { some: { type: "DOCUMENT" } } } } } },
       select: {
         id: true,
         jobId: true,
@@ -264,6 +266,7 @@ export async function runAutomations(now = new Date()): Promise<{ paused: boolea
   }
   // بعد القواعد الجاهزة، فالدعوة التي تجهزها تسبق نقل المرشح
   done += await runCustomRules(now);
+  await sendJobReports(now);
   return { paused: false, done };
 }
 
@@ -308,7 +311,9 @@ export async function executeRun(id: string, actorId: string | null, now = new D
     if (action !== "close_job") return true;
     // شرط النسخة يحمي تعديلًا وصل بعد الفحص، مثل تمديد موعد الإغلاق
     const closed = await tx.job.updateMany({ where: { id: run.jobId, status: "PUBLISHED", updatedAt: match.version }, data: { status: "CLOSED" } });
-    return closed.count === 1;
+    if (closed.count !== 1) return false;
+    await recordClosing(tx, run.jobId, { reason: key === "job_filled" ? "FILLED" : "EXPIRED", closedById: actorId });
+    return true;
   });
   if (!ok) return false;
 

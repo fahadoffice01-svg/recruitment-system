@@ -2,6 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { nextOpenStage, parseConditions } from "@/lib/custom-rules";
+import { jobAlive } from "@/lib/jobs";
 import { requestReviewIn } from "@/lib/manager-review";
 import { moveIn } from "@/lib/move-applications";
 import { notifyReviewsRequested, notifyRuleMatched } from "@/lib/notify";
@@ -50,10 +51,11 @@ export async function findCustomMatches(
     {
       ...(applicationId ? { id: applicationId } : {}),
       status: "ACTIVE",
+      job: jobAlive,
       ...(c.source ? { source: c.source } : {}),
       ...(c.minScore ? { score: { gte: c.minScore } } : {}),
       ...(c.minYears ? { profile: { yearsOfExperience: { gte: c.minYears } } } : {}),
-      ...(c.departmentId ? { job: { departmentId: c.departmentId } } : {}),
+      ...(c.departmentId ? { job: { ...jobAlive, departmentId: c.departmentId } } : {}),
       ...(c.stageKind ? { stage: { kind: c.stageKind } } : {}),
     },
   ];

@@ -89,7 +89,7 @@ export async function findConflicts(tx: Tx, { interviewerIds, profileId, start, 
 }
 
 /** المرشح في مرحلة مراجعة ينتقل إلى مرحلة المقابلات التالية لها، ولا يعود إلى مرحلة سابقة */
-export async function enterInterviewStage(tx: Tx, applicationId: string) {
+export async function enterInterviewStage(tx: Tx, applicationId: string, actorId: string) {
   const app = await tx.application.findUniqueOrThrow({ where: { id: applicationId }, select: { jobId: true, stageId: true, stage: { select: { kind: true, order: true } } } });
   if (app.stageId && app.stage?.kind !== "SCREENING") return;
   const stage = await tx.pipelineStage.findFirst({
@@ -98,7 +98,10 @@ export async function enterInterviewStage(tx: Tx, applicationId: string) {
     select: { id: true, order: true },
   });
   // الموعد يبقى محجوزًا، والمرشح في مرحلته حتى تكتمل متطلباتها
-  if (stage && !(await hasMissingBefore(tx, applicationId, app.jobId, stage.order))) await tx.application.update({ where: { id: applicationId }, data: { stageId: stage.id, stageEnteredAt: new Date() } });
+  if (!stage || (await hasMissingBefore(tx, applicationId, app.jobId, stage.order))) return;
+  await tx.application.update({ where: { id: applicationId }, data: { stageId: stage.id, stageEnteredAt: new Date() } });
+  // مدة كل مرحلة في تقرير الوظيفة تُحسب من السجل
+  await tx.activityLog.create({ data: { actorId, action: "application.stage_changed", entityType: "Application", entityId: applicationId, metadata: { from: app.stageId, to: stage.id } } });
 }
 
 /** دعوة لم تُحجز ينتهي دورها عند دعوة جديدة، أو جدولة يدوية، أو الانتقال إلى العرض */
@@ -169,7 +172,7 @@ export async function bookSlot(user: { id: string; profileId: string }, inviteId
     });
     interviewId = interview.id;
     await tx.interviewInvite.update({ where: { id: inviteId }, data: { interviewId } });
-    await enterInterviewStage(tx, applicationId);
+    await enterInterviewStage(tx, applicationId, user.id);
     return true;
   });
   if (!booked) return { error };

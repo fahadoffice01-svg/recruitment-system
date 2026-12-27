@@ -13,6 +13,7 @@ export const REJECTION_REASONS = [
   "salary",
   "culture",
   "positionFilled",
+  "positionCancelled",
   "other",
 ] as const;
 export type RejectionReason = (typeof REJECTION_REASONS)[number];

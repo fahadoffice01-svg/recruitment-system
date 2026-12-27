@@ -228,13 +228,13 @@ export async function getWorkQueues(user: CurrentUser, now = new Date()): Promis
         const where = {
           ...jobScope(user),
           status: "CLOSED",
-          AND: [{ applications: { some: { status: "HIRED" } } }, { applications: { some: remainingWhere } }],
+          AND: [{ OR: [{ applications: { some: { status: "HIRED" } } }, { closing: { reason: "CANCELLED" } }] }, { applications: { some: remainingWhere } }],
         } satisfies Prisma.JobWhereInput;
         const jobs = await db.job.findMany({
           where,
           orderBy: { updatedAt: "asc" },
           select: {
-            id: true, titleAr: true, titleEn: true, updatedAt: true, status: true, openings: true,
+            id: true, titleAr: true, titleEn: true, updatedAt: true, status: true, openings: true, closing: { select: { reason: true } },
             _count: { select: { applications: { where: { status: "HIRED" } } } },
           },
         });

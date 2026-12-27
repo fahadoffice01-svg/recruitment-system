@@ -2,7 +2,7 @@ import "server-only";
 import { db } from "@/lib/db";
 import { APP_TIMEZONE } from "@/lib/pipeline";
 import { enqueueEmails, type EmailJob } from "@/lib/queue";
-import { JOB_VIEWERS, STAFF_ROLES, allows, holdersOf, permissionsOf, type Access, type Permission } from "@/lib/roles";
+import { JOB_VIEWERS, STAFF_ROLES, allows, holdersOf, isStaff, permissionsOf, type Access, type Permission } from "@/lib/roles";
 import { covers, staffOf } from "@/lib/scope";
 import { awaitingCandidate } from "@/lib/requirement-rules";
 import type { EmailEvent } from "@/lib/email-templates";
@@ -343,6 +343,20 @@ export async function notifyJobClosed(jobId: string, reason: "filled" | "expired
       link: `${appUrl()}/${l}/dashboard/jobs/${jobId}`,
     })),
   );
+}
+
+/** رابط تقرير الإغلاق إلى الأخصائي والمدير المباشر ومن طلب الاحتياج. وإن لم يبقَ منهم أحد فإلى من يعتمد الوظائف */
+export async function notifyJobReport(jobId: string): Promise<boolean> {
+  const job = await db.job.findUnique({
+    where: { id: jobId },
+    select: { titleAr: true, titleEn: true, companyId: true, recruiter: colleague, hiringManager: colleague, createdBy: colleague, requisition: { select: { id: true } } },
+  });
+  if (!job) return true;
+  const { companyId } = job;
+  const to: Recipient[] = [job.hiringManager, job.requisition ? job.createdBy : null].filter((u) => reachable(u, companyId) && isStaff(u.role)) as Colleague[];
+  if (stillWorksOn(job.recruiter, companyId, JOB_VIEWERS)) to.push(job.recruiter);
+  const all = to.length ? [...new Map(to.map((u) => [u.id, u])).values()] : await hiringTeam(jobId, "job");
+  return send(job, jobsFor("job.report_ready", all, (l) => ({ job: title(job, l), link: `${appUrl()}/${l}/dashboard/jobs/${jobId}/report` })));
 }
 
 /** تنبيه فريق التوظيف بوظيفة يقترب إغلاقها وطلباتها قليلة */

@@ -147,7 +147,7 @@
       },
       "wrapUp": {
         "title": "Jobs ready to wrap up",
-        "hint": "Closed after hiring, with candidates still awaiting an answer"
+        "hint": "Closed after hiring or cancelled, with candidates still awaiting an answer"
       },
       "approvals": {
         "title": "Awaiting your approval",
@@ -418,7 +418,7 @@
     "submit": "Submit for approval",
     "approve": "Approve and publish",
     "reject": "Send back to draft",
-    "close": "Close applications",
+    "close": "Close job",
     "reopen": "Republish",
     "awaitingApproval": "Waiting for someone who approves jobs.",
     "viewPublic": "View public job page",
@@ -448,7 +448,10 @@
       "companyLocked": "This job has applications, so it cannot move to another company.",
       "managerSelf": "This job was already submitted or published, so you cannot make yourself its hiring manager. Ask someone who approves jobs.",
       "requisitionRequired": "This company requires an approved hiring request before a job is created. Start from the hiring requests page.",
-      "requisitionTermsLocked": "After publishing, only someone who approves jobs can change what the hiring request approved: title, department, manager, employment type, salary and openings."
+      "requisitionTermsLocked": "After publishing, only someone who approves jobs can change what the hiring request approved: title, department, manager, employment type, salary and openings.",
+      "closeReasonRequired": "Choose a closing reason.",
+      "cancelNoteRequired": "Write why the job is cancelled.",
+      "closeChanged": "The job status changed. Refresh the page and try again."
     },
     "pipeline": "Candidate pipeline",
     "sectionCriteria": "Interview scorecard",
@@ -513,7 +516,27 @@
     "takeJob": "Take this job",
     "requisitionOnly": "Jobs here start from an approved hiring request.",
     "requisitionSome": "Some companies require an approved hiring request, so they are not listed in this form.",
-    "requisitionLink": "New hiring request"
+    "requisitionLink": "New hiring request",
+    "cancelJob": "Cancel job",
+    "confirmClose": "Confirm closing",
+    "confirmCancel": "Confirm cancellation",
+    "closeReason": "Closing reason",
+    "chooseReason": "Choose a reason",
+    "closeNote": "Note (optional)",
+    "cancelNote": "Why is it cancelled?",
+    "closeHint": "Applications stop at once, and work on current candidates continues. The job report is sent once they are all done.",
+    "cancelHint": "The recruiter and hiring manager see this reason with the report. If there are candidates, this page will offer a button to send them regrets. Do not include personal details.",
+    "closeReasons": {
+      "FILLED": "Hiring completed",
+      "EXPIRED": "Closing date passed",
+      "ENOUGH_APPLICANTS": "Enough applicants",
+      "CANCELLED": "No longer needed",
+      "unknown": "Not recorded"
+    },
+    "closedBecause": "Closed on {date}. Reason: {reason}.",
+    "reopenDraft": "Back to draft",
+    "report": "Job report",
+    "wrapUpCancelled": "The job was cancelled. Candidates awaiting an answer: {count}, not counting anyone with an offer."
   },
   "Departments": {
     "title": "Departments",
@@ -709,6 +732,7 @@
       "salary": "Salary expectations",
       "culture": "Team fit",
       "positionFilled": "Position filled",
+      "positionCancelled": "Position cancelled",
       "other": "Other reason",
       "knockout": "Auto-rejected by screening questions"
     },
@@ -1077,7 +1101,8 @@
       "document_rejected": "Another copy requested",
       "automation_rule_matched": "Company rule alert",
       "job_assigned": "Job assigned to a recruiter",
-      "requisition_approval_requested": "Hiring request awaiting approval"
+      "requisition_approval_requested": "Hiring request awaiting approval",
+      "job_report_ready": "Job closing report"
     },
     "audience": {
       "candidate": "To the candidate",
@@ -1184,7 +1209,52 @@
     "bySector": "Applicants by sector",
     "sector": "Sector",
     "noSector": "No sector",
-    "noDepartment": "No department"
+    "noDepartment": "No department",
+    "closings": "Recently closed jobs",
+    "closeReason": "Reason",
+    "closedAt": "Closed on"
+  },
+  "JobReport": {
+    "title": "Job closing report",
+    "openJob": "Open job",
+    "unfinished": "This report is preliminary. Candidates still under consideration: {count}. The numbers are final once they are done.",
+    "hired": "Hired",
+    "hiredOf": "{hired} of {openings}",
+    "applications": "Applications",
+    "interviewed": "Interviewed",
+    "offered": "Offers sent",
+    "declined": "Offers declined",
+    "toHire": "Average time from application to acceptance",
+    "closing": "Closing",
+    "reason": "Reason",
+    "closedBy": "Closed by",
+    "automatic": "Closed automatically",
+    "averageSalary": "Average salary of hires",
+    "salaryRange": "Job salary range",
+    "timeline": "Timeline",
+    "event": "Event",
+    "date": "Date",
+    "sinceStart": "Since start",
+    "events": {
+      "requested": "Hiring request",
+      "created": "Job created",
+      "approved": "Request approved",
+      "published": "Published",
+      "firstApplication": "First application",
+      "lastHire": "Last hire",
+      "closed": "Closed"
+    },
+    "stages": "Time in each stage",
+    "passed": "Left it",
+    "averageStay": "Average stay",
+    "slowest": "Slowest",
+    "stagesHint": "Counts everyone who left the stage, including rejected and withdrawn, but not automatic knockouts.",
+    "source": "Source",
+    "reasons": "Rejection reasons",
+    "noApplications": "No applications arrived.",
+    "noRejections": "Nobody was rejected.",
+    "withdrawn": "Withdrew: {count}",
+    "privacy": "Numbers only, no names. They remain after applicant data is deleted at the end of its retention period."
   },
   "Automation": {
     "title": "Automation",

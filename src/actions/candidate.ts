@@ -4,11 +4,12 @@ import { revalidatePath } from "next/cache";
 import { hasLocale } from "next-intl";
 import { z } from "zod";
 import { signOut } from "@/auth";
+import { archiveTallies } from "@/lib/job-report";
 import { db } from "@/lib/db";
 import { requireCandidate } from "@/lib/dal";
 import { logActivity } from "@/lib/activity";
 import { notifyApplicationSubmitted, notifyInterview, notifyOfferResponded, notifyRescheduleRequested } from "@/lib/notify";
-import { OPEN_INTERVIEW, bookSlot, changeSlot } from "@/lib/interviews";
+import { OPEN_INTERVIEW, bookSlot, changeSlot, lockCandidate } from "@/lib/interviews";
 import { saveResume } from "@/lib/resume";
 import { uploadDocument } from "@/lib/requirements";
 import { cleanSource } from "@/lib/source";
@@ -238,7 +239,14 @@ export async function deleteAccountAction(
   const documents = await db.applicationRequirement.findMany({ where: { storageKey: { not: null }, application: { profileId: profile.id } }, select: { storageKey: true } });
   await deleteObjects([...resumes, ...documents].map((r) => r.storageKey!));
   // الحذف يتتابع على الملف والسير والطلبات والإجابات (onDelete: Cascade)
-  await db.user.delete({ where: { id: user.id } });
+  await db.$transaction(async (tx) => {
+    await lockCandidate(tx, profile.id);
+    await tx.$queryRaw`SELECT "id" FROM "Application" WHERE "profileId" = ${profile.id} ORDER BY "id" FOR UPDATE`;
+    const own = await tx.application.findMany({ where: { profileId: profile.id }, select: { id: true } });
+    // أعداد فقط لتقارير الوظائف، لا شيء يدل على صاحبها
+    await archiveTallies(tx, own.map((a) => a.id));
+    await tx.user.delete({ where: { id: user.id } });
+  });
   // ملف رُفع من نافذة أخرى أثناء الحذف
   await deleteFolder(profile.id).catch((error) => console.error("[account] folder not swept", profile.id, error));
   // نسجل الحدث بلا ربط بالمستخدم المحذوف وبلا بيانات شخصية

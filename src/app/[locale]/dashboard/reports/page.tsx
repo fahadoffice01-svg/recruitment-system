@@ -5,7 +5,7 @@ import { CompanyTabs } from "@/components/company-tabs";
 import { companyOptions } from "@/lib/companies";
 import { requireRole } from "@/lib/dal";
 import { PERIODS, getReport, type Period } from "@/lib/reports";
-import { can } from "@/lib/roles";
+import { JOB_VIEWERS, allows, can } from "@/lib/roles";
 import { Link } from "@/i18n/navigation";
 import { Section } from "@/components/ui-extra";
 
@@ -18,7 +18,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/[locale]
   const period: Period = typeof raw === "string" && raw in PERIODS ? (raw as Period) : "90";
   const companies = await companyOptions(user, locale);
   const company = companies.find((c) => c.id === rawCompany)?.id;
-  const [t, format, report] = await Promise.all([getTranslations("Reports"), getFormatter(), getReport({ companyId: company ?? user.companyId }, period)]);
+  const [t, tJobs, format, report] = await Promise.all([getTranslations("Reports"), getTranslations("Jobs"), getFormatter(), getReport({ companyId: company ?? user.companyId }, period)]);
   const href = (p: Period, c?: string) => `/dashboard/reports?${new URLSearchParams({ period: p, ...(c ? { company: c } : {}) })}`;
   const ar = locale === "ar";
   const pct = (n: number, of: number) => (of ? format.number(n / of, { style: "percent", maximumFractionDigits: 0 }) : "-");
@@ -30,6 +30,8 @@ export default async function ReportsPage({ searchParams }: PageProps<"/[locale]
     { label: t("openJobs"), value: format.number(report.totals.openJobs) },
     { label: t("avgDaysToHire"), value: report.totals.avgDaysToHire === null ? "-" : t("days", { n: report.totals.avgDaysToHire }) },
   ];
+  // تقرير الوظيفة لمن يعمل عليها، ودور يرى الإحصاءات وحدها يكتفي بالجدول
+  const linked = (id: string, name: string) => (allows(user, JOB_VIEWERS) ? <Link href={`/dashboard/jobs/${id}/report`} className="hover:underline">{name}</Link> : name);
   const f = report.funnel;
   const funnel = [
     { key: "applied", value: f.applied },
@@ -92,6 +94,25 @@ export default async function ReportsPage({ searchParams }: PageProps<"/[locale]
 
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
+          {report.closings.length ? (
+            <Section title={t("closings")}>
+              <table className="w-full text-sm">
+                <thead className="text-slate-600 dark:text-slate-400">
+                  <tr>{[t("job"), t("closeReason"), t("hired"), t("closedAt")].map((h) => <th key={h} className="py-2 text-start font-medium">{h}</th>)}</tr>
+                </thead>
+                <tbody>
+                  {report.closings.map((c) => (
+                    <tr key={c.jobId} className="border-t border-slate-200 dark:border-slate-800">
+                      <td className="py-2">{linked(c.jobId, ar ? c.job.titleAr : c.job.titleEn)}</td>
+                      <td className="py-2">{tJobs(`closeReasons.${c.reason ?? "unknown"}`)}</td>
+                      <td className="py-2">{format.number(c.job._count.applications)}{c.job.openings ? ` / ${format.number(c.job.openings)}` : ""}</td>
+                      <td className="py-2">{format.dateTime(c.closedAt, { dateStyle: "medium" })}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Section>
+          ) : null}
           <Section title={t("byJob")}>
             <CountsTable
               label={t("job")}

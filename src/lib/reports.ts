@@ -6,6 +6,8 @@ import { applicationScope, jobScope } from "@/lib/scope";
 export const PERIODS = { "30": 30, "90": 90, "365": 365, all: null } as const;
 export type Period = keyof typeof PERIODS;
 
+/** أحدث الوظائف المغلقة في لوحة التقارير */
+const CLOSINGS = 15;
 const DAY = 24 * 3600 * 1000;
 
 type Counts = { total: number; active: number; hired: number; rejected: number };
@@ -27,7 +29,7 @@ export async function getReport(user: Pick<CurrentUser, "companyId">, period: Pe
   const since = days ? new Date(now.getTime() - days * DAY) : null;
   const where = { ...applicationScope(user), ...(since ? { submittedAt: { gte: since } } : {}) };
 
-  const [apps, openJobs, hiredLogs] = await Promise.all([
+  const [apps, openJobs, closings, hiredLogs] = await Promise.all([
     db.application.findMany({
       where,
       select: {
@@ -51,6 +53,12 @@ export async function getReport(user: Pick<CurrentUser, "companyId">, period: Pe
       },
     }),
     db.job.count({ where: { status: "PUBLISHED", ...jobScope(user) } }),
+    db.jobClosing.findMany({
+      where: { ...(since ? { closedAt: { gte: since } } : {}), job: jobScope(user) },
+      orderBy: { closedAt: "desc" },
+      take: CLOSINGS,
+      select: { jobId: true, reason: true, closedAt: true, job: { select: { titleAr: true, titleEn: true, openings: true, _count: { select: { applications: { where: { status: "HIRED" } } } } } } },
+    }),
     // وقت التعيين من سجل النشاط: قبول العرض أو النقل إلى مرحلة التعيين
     db.activityLog.findMany({
       where: { action: { in: ["offer.accepted", "application.hired"] }, entityType: "Application" },
@@ -109,6 +117,7 @@ export async function getReport(user: Pick<CurrentUser, "companyId">, period: Pe
       avgDaysToHire: hireDays.length ? Math.round((hireDays.reduce((s, d) => s + d, 0) / hireDays.length) * 10) / 10 : null,
     },
     funnel,
+    closings,
     jobs: ranked(byJob),
     departments: ranked(byDepartment),
     // بلا قطاعات مسجلة لا فائدة من الجدول
