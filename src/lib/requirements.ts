@@ -20,6 +20,12 @@ export function documentRetentionDays(): number | null {
   return Number.isFinite(days) && days > 0 ? days : null;
 }
 
+/** شهور بقاء الطلبات المرفوضة والمنسحبة، وnull يعني بلا حذف تلقائي */
+export function retentionMonths(): number | null {
+  const months = Number(process.env.RETENTION_MONTHS || 12);
+  return Number.isFinite(months) && months > 0 ? months : null;
+}
+
 /** هل بقي بند إلزامي غير مكتمل في المراحل التي تسبق هذا الترتيب؟ تُستدعى والطلب مقفل */
 export async function hasMissingBefore(tx: Tx, applicationId: string, jobId: string, order: number): Promise<boolean> {
   const missing = await tx.stageRequirement.findFirst({

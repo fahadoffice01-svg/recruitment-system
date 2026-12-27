@@ -7,6 +7,7 @@ import { getOpenJob } from "@/lib/jobs";
 import { redirect, Link } from "@/i18n/navigation";
 import { buttonClass } from "@/components/ui";
 import { ApplyForm } from "@/components/candidate/apply-form";
+import { currentNotice } from "@/lib/privacy";
 import { cleanSource } from "@/lib/source";
 
 export default async function ApplyPage({ params, searchParams }: PageProps<"/[locale]/careers/[slug]/apply">) {
@@ -28,7 +29,7 @@ export default async function ApplyPage({ params, searchParams }: PageProps<"/[l
   const ar = locale === "ar";
   const title = ar ? job.titleAr : job.titleEn;
 
-  const [existing, resumes] = await Promise.all([
+  const [existing, resumes, notice] = await Promise.all([
     db.application.findUnique({
       where: { jobId_profileId: { jobId: job.id, profileId: profile.id } },
       select: { id: true },
@@ -38,6 +39,7 @@ export default async function ApplyPage({ params, searchParams }: PageProps<"/[l
       orderBy: { createdAt: "desc" },
       select: { id: true, fileName: true },
     }),
+    currentNotice(),
   ]);
 
   return (
@@ -54,6 +56,7 @@ export default async function ApplyPage({ params, searchParams }: PageProps<"/[l
             slug={job.slug}
             source={source}
             resumes={resumes}
+            notice={{ id: notice.id, number: notice.number }}
             questions={job.questions.map((q) => ({
               id: q.id,
               text: ar ? q.textAr : q.textEn,

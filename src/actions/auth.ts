@@ -13,6 +13,7 @@ import { hasLocale } from "next-intl";
 import { routing } from "@/i18n/routing";
 import { headers } from "next/headers";
 import { after } from "next/server";
+import { shownNotice } from "@/lib/privacy";
 import { allowHit, clearFailures } from "@/lib/rate-limit";
 import { enqueueEmails } from "@/lib/queue";
 import { consumeResetToken } from "@/lib/password-reset";
@@ -116,6 +117,9 @@ export async function registerAction(
   const ip = await clientIp();
   if (!allowHit(`register:${ip}`, 20, 60 * 60 * 1000)) return { error: "tooManyRegistrations" };
 
+  const noticeId = await shownNotice(formData);
+  if (!noticeId) return { error: "consentRequired" };
+
   const existing = await db.user.findUnique({ where: { email }, select: { id: true } });
   // رسالة عامة لا تكشف إن كان البريد مسجلًا
   if (existing) return { error: "registrationFailed" };
@@ -127,7 +131,7 @@ export async function registerAction(
       passwordHash: await hashPassword(password),
       role: "CANDIDATE",
       locale,
-      candidateProfile: { create: { privacyConsentAt: new Date() } },
+      candidateProfile: { create: { privacyConsentAt: new Date(), consents: { create: { noticeId, event: "REGISTERED" } } } },
     },
   });
   await logActivity({

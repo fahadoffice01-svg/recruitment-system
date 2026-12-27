@@ -334,7 +334,7 @@ export function isEmailEvent(value: string): value is EmailEvent {
 
 export type TemplateText = { subject: string; body: string };
 
-function escapeHtml(text: string) {
+export function escapeHtml(text: string) {
   return text
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")

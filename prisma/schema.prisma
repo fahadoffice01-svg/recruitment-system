@@ -78,6 +78,7 @@ model User {
   managedJobs          Job[]                    @relation("JobHiringManager")
   recruitedJobs        Job[]                    @relation("JobRecruiter")
   closedJobs           JobClosing[]
+  privacyNotices       PrivacyNotice[]
   reviewsRequested     ManagerReview[]          @relation("ReviewRequestedBy")
   reviewsDecided       ManagerReview[]          @relation("ReviewDecidedBy")
   approvalRequests     ApprovalRequest[]
@@ -497,9 +498,10 @@ model CandidateProfile {
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
-  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
   resumes      Resume[]
   applications Application[]
+  consents     PrivacyConsent[]
 }
 
 model Resume {
@@ -558,6 +560,7 @@ model Application {
   invites        InterviewInvite[]
   automations    AutomationRun[]
   requirements   ApplicationRequirement[]
+  consents       PrivacyConsent[]
 
   @@unique([jobId, profileId])
   @@index([jobId, status, score])
@@ -1167,4 +1170,49 @@ model DeletedApplication {
   deletedAt DateTime
 
   @@index([deletedAt, id])
+}
+
+// ───────────── الخصوصية ─────────────
+
+// نسخة من إشعار الخصوصية. تُضاف نسخة جديدة ولا تُعدّل منشورة، فيبقى ما وافق عليه المتقدم كما قرأه
+model PrivacyNotice {
+  id            String   @id @default(cuid())
+  number        Int      @unique
+  bodyAr        String
+  bodyEn        String
+  // بريد استقبال طلبات أصحاب البيانات
+  contact       String?
+  // تغيير جوهري: يُطلب من المتقدمين الحاليين تأكيد الاطلاع عليه
+  acknowledge   Boolean  @default(true)
+  publishedAt   DateTime @default(now())
+  // فارغ للنسخة الأولى: نص مبدئي ينشئه النظام ولم تراجعه الشركة
+  publishedById String?
+
+  publishedBy User?            @relation(fields: [publishedById], references: [id], onDelete: SetNull)
+  consents    PrivacyConsent[]
+}
+
+enum ConsentEvent {
+  REGISTERED
+  APPLIED
+  // اطلاع على نسخة أحدث، وليس موافقة جديدة
+  ACKNOWLEDGED
+}
+
+// سجل يُضاف إليه فقط: أي نسخة رآها المتقدم، ومتى، وعند أي خطوة
+model PrivacyConsent {
+  id            String       @id @default(cuid())
+  profileId     String
+  noticeId      String
+  event         ConsentEvent
+  applicationId String?
+  createdAt     DateTime     @default(now())
+
+  profile     CandidateProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  notice      PrivacyNotice    @relation(fields: [noticeId], references: [id], onDelete: Restrict)
+  application Application?     @relation(fields: [applicationId], references: [id], onDelete: SetNull)
+
+  @@index([profileId, createdAt])
+  @@index([noticeId])
+  @@index([applicationId])
 }

@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { applyAction } from "@/actions/candidate";
 import { FormError, buttonClass, inputClass } from "@/components/ui";
 import { Section } from "@/components/ui-extra";
+import { ConsentField, noticeLink, type ShownNotice } from "@/components/privacy/consent-field";
 
 export type ApplyQuestion = {
   id: string;
@@ -18,11 +19,13 @@ export function ApplyForm({
   source,
   resumes,
   questions,
+  notice,
 }: {
   slug: string;
   source: string | null;
   resumes: { id: string; fileName: string }[];
   questions: ApplyQuestion[];
+  notice: ShownNotice;
 }) {
   const t = useTranslations("Apply");
   const locale = useLocale();
@@ -125,10 +128,7 @@ export function ApplyForm({
         <textarea name="coverLetter" maxLength={3000} className={`${inputClass} min-h-28`} />
       </label>
 
-      <label className="flex items-start gap-2 text-sm">
-        <input type="checkbox" name="consent" required className="mt-1" />
-        <span>{t("consent")}</span>
-      </label>
+      <ConsentField notice={notice}>{t.rich("consent", { link: noticeLink(notice) })}</ConsentField>
 
       <button type="submit" disabled={pending} className={buttonClass}>
         {pending ? t("pending") : t("submit")}

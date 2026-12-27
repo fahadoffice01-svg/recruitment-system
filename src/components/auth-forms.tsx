@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { loginAction, registerAction, requestPasswordResetAction, resetPasswordAction, ssoLoginAction } from "@/actions/auth";
 import { Link } from "@/i18n/navigation";
+import { ConsentField, noticeLink, type ShownNotice } from "./privacy/consent-field";
 import { Field, FormError, buttonClass, secondaryButtonClass } from "./ui";
 
 function useFullRedirect(href: string | undefined) {
@@ -68,7 +69,7 @@ export function LoginForm() {
   );
 }
 
-export function RegisterForm() {
+export function RegisterForm({ notice }: { notice: ShownNotice }) {
   const t = useTranslations("Auth");
   const locale = useLocale();
   const [state, action, pending] = useActionState(registerAction, undefined);
@@ -93,10 +94,7 @@ export function RegisterForm() {
         hint={t("passwordHint")}
         dir="ltr"
       />
-      <label className="flex items-start gap-2 text-sm">
-        <input type="checkbox" name="consent" required className="mt-1" />
-        <span>{t("consent")}</span>
-      </label>
+      <ConsentField notice={notice}>{t.rich("consent", { link: noticeLink(notice) })}</ConsentField>
       <button type="submit" disabled={pending || !!state?.redirectTo} className={`${buttonClass} w-full`}>
         {pending ? t("pending") : t("submitRegister")}
       </button>

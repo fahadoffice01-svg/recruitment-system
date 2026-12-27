@@ -11,7 +11,8 @@
     "logout": "Sign out",
     "dashboard": "Dashboard",
     "account": "My account",
-    "careers": "Careers"
+    "careers": "Careers",
+    "privacy": "Privacy notice"
   },
   "Home": {
     "title": "Join our team",
@@ -39,14 +40,14 @@
     "registerTitle": "Create an applicant account",
     "registerSubtitle": "Create your account to apply for jobs and track your applications.",
     "passwordHint": "At least 10 characters",
-    "consent": "I agree to the privacy policy and to my data being used for recruitment only",
+    "consent": "I agree to the <link>privacy notice</link> and to my data being used for recruitment only",
     "noAccount": "No account yet?",
     "haveAccount": "Already have an account?",
     "pending": "Working...",
     "errors": {
       "invalidCredentials": "Incorrect email or password.",
       "tooManyAttempts": "Too many attempts. Try again in 15 minutes.",
-      "consentRequired": "You must accept the privacy policy.",
+      "consentRequired": "You must accept the privacy notice.",
       "weakPassword": "Password must be at least 10 characters.",
       "invalidInput": "Please check the information you entered.",
       "registrationFailed": "Could not create the account. If you already have one, sign in.",
@@ -105,7 +106,8 @@
       "companies": "Companies",
       "roles": "Roles",
       "integrations": "Integrations",
-      "requisitions": "Hiring requests"
+      "requisitions": "Hiring requests",
+      "privacy": "Privacy notice"
     },
     "welcome": "Welcome, {name}",
     "roleLabel": "Your role: {role}",
@@ -641,7 +643,11 @@
       "resumeTooLarge": "The file is larger than 5 MB.",
       "resumeType": "The file must be PDF or DOCX.",
       "confirmMismatch": "The email doesn't match your account."
-    }
+    },
+    "dataTitle": "My data",
+    "dataBody": "A ZIP file with your account, applications, answers, interviews and offers, plus your resumes and documents. It does not include internal notes and evaluations. To request those, contact us as the privacy notice explains.",
+    "dataDownload": "Download a copy of my data",
+    "dataLimit": "You have reached the download limit. Try again in an hour."
   },
   "Apply": {
     "title": "Apply for: {job}",
@@ -654,7 +660,7 @@
     "yes": "Yes",
     "no": "No",
     "choose": "Choose",
-    "consent": "I agree that the company may use my data and resume for this recruitment only",
+    "consent": "I have read the <link>privacy notice</link> and agree that the company may use my data and resume for this recruitment only",
     "submit": "Submit application",
     "pending": "Submitting...",
     "alreadyApplied": "You have already applied for this job.",
@@ -1737,5 +1743,94 @@
       "templateMissing": "There is no default pipeline. Contact the administrator."
     },
     "withdraw": "Withdraw request"
+  },
+  "Privacy": {
+    "title": "Privacy notice",
+    "version": "Version {number} · {date}",
+    "old": "This is an earlier version.",
+    "viewCurrent": "View the current version",
+    "companies": "Organization: {names}",
+    "contact": "Contact about your data",
+    "noContact": "To contact us about your data, write to the company''s hiring team.",
+    "bannerTitle": "The privacy notice has changed",
+    "bannerFirst": "A privacy notice is now available",
+    "bannerBody": "It explains what data we collect, how we use it, how long we keep it, and your rights.",
+    "read": "Read the notice",
+    "acknowledge": "I have read it",
+    "history": "Consent history",
+    "historyRow": "Version {number}",
+    "event": {
+      "REGISTERED": "Consent at registration",
+      "APPLIED": "Consent when applying",
+      "ACKNOWLEDGED": "Update acknowledged"
+    },
+    "legacy": "Consent at registration, before notice versions were kept",
+    "settingsIntro": "Applicants see it when they register and each time they apply. Every publication creates a new version, and earlier ones stay as people agreed to them.",
+    "draftTitle": "This is a starting text that needs legal review",
+    "draftBody": "The system wrote it to describe what it does. It lacks what the system cannot know: the organization''s identity and contact details, any data protection officer, the legal basis, where the servers are, and who receives the data inside or outside the Kingdom. Review it with your adviser, then publish it.",
+    "retention": "Automatic deletion set now: closed applications {months, plural, =0 {off} one {after # month} other {after # months}}, documents {days, plural, =0 {off} one {after # day} other {after # days}}. Make sure the text matches.",
+    "syntax": "A line starting with ## becomes a heading, and a line starting with - becomes a list item.",
+    "bodyAr": "Arabic text",
+    "bodyEn": "English text",
+    "contactLabel": "Email for data subject requests",
+    "requireAck": "Material change: ask current applicants to acknowledge it",
+    "ackHint": "A new purpose for using the data needs new consent. An acknowledgement is not enough.",
+    "publish": "Publish a new version",
+    "published": "The new version is published.",
+    "errors": {
+      "invalid": "Write the full text in both languages (at least 200 characters) and a valid email.",
+      "stale": "A newer version was published after you opened this page. Refresh and try again.",
+      "unchanged": "Nothing changed from the current version."
+    },
+    "versions": "Versions",
+    "colVersion": "Version",
+    "colDate": "Published",
+    "colBy": "Published by",
+    "colConsents": "Applicants recorded",
+    "system": "System (starting text)"
+  },
+  "Export": {
+    "title": "A copy of my data",
+    "created": "Created on {date}",
+    "excludedTitle": "What this copy does not include",
+    "excluded": "Internal notes and tags, evaluations and the hiring manager's opinion, sorting points, internal reasons for rejection or waiver, invitations to pick an interview time, text extracted from your resume for search, and staff names. To request them, contact us and your request will be considered.",
+    "contact": "Contact email: {email}",
+    "account": "Account",
+    "email": "Email",
+    "registered": "Account created",
+    "consents": "Consents",
+    "resumes": "Resumes",
+    "file": "File",
+    "missing": "The file is not available in storage",
+    "applications": "Applications",
+    "company": "Company",
+    "submitted": "Submitted",
+    "status": "Status",
+    "closed": "Closed",
+    "source": "Source",
+    "coverLetter": "Cover letter",
+    "resume": "Attached resume",
+    "interview": "Interview",
+    "time": "Time",
+    "duration": "Duration",
+    "minutes": "{count} minutes",
+    "location": "Location",
+    "link": "Link",
+    "note": "Your note",
+    "offer": "Offer",
+    "salary": "Salary",
+    "start": "Start date",
+    "sent": "Sent",
+    "responded": "Responded",
+    "expires": "Reply deadline",
+    "offerStatus": {
+      "SENT": "Awaiting your reply",
+      "ACCEPTED": "Accepted",
+      "DECLINED": "Declined",
+      "CLOSED": "No longer available"
+    },
+    "document": "Document",
+    "reason": "Reason",
+    "none": "None"
   }
 }

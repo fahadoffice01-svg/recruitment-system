@@ -204,3 +204,11 @@ const names = { nameAr: z.string().trim().min(2).max(100), nameEn: z.string().tr
 
 export const companySchema = z.object({ ...names, requireRequisition: z.preprocess((v) => v === "on", z.boolean()) });
 export const departmentSchema = z.object({ ...names, sector: z.string().trim().max(100).transform((s) => s || null) });
+
+export const privacyNoticeSchema = z.object({
+  bodyAr: z.string().trim().min(200).max(30_000),
+  bodyEn: z.string().trim().min(200).max(30_000),
+  // إشعار بلا جهة تواصل لا يتيح للمتقدم ممارسة حقوقه
+  contact: z.string().trim().toLowerCase().pipe(z.email()).pipe(z.string().max(200)),
+  acknowledge: z.boolean(),
+});

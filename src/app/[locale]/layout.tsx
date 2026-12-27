@@ -66,6 +66,11 @@ export default async function LocaleLayout({
             </div>
           </header>
           <main className="flex-1">{children}</main>
+          <footer className="mt-12 border-t border-slate-200 dark:border-slate-800">
+            <div className="mx-auto max-w-5xl px-6 py-4 text-sm text-slate-600 dark:text-slate-400">
+              <Link href="/privacy" className="hover:underline">{t("privacy")}</Link>
+            </div>
+          </footer>
         </NextIntlClientProvider>
       </body>
     </html>
