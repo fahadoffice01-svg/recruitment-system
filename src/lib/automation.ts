@@ -90,7 +90,7 @@ export async function findMatches(key: RuleKey, params: RuleConfig["params"], no
       where: {
         // طلب تغيير الموعد المعلّق يعني أن المقابلة لم تتم غالبًا
         status: { in: ["SCHEDULED", "CONFIRMED", "COMPLETED"] },
-        application: { status: "ACTIVE", job: scope },
+        application: { status: "ACTIVE", job: { AND: [scope, jobAlive] } },
         // الأقدم من ذلك لا يُلاحق، فتفعيل القاعدة لا يرسل بريدًا عن مقابلات قديمة
         scheduledAt: { lt: now, gte: new Date(now.getTime() - FEEDBACK_LOOKBACK_MS) },
       },

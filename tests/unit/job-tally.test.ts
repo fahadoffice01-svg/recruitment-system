@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { averageDays, mergeTallies, slowestStage, stageSpans, tallyOf, type TallyApplication, type TallyEvent } from "@/lib/job-tally";
+import { averageDays, mergeTallies, slowestStage, stageSpans, stored, tallyOf, type TallyApplication, type TallyEvent } from "@/lib/job-tally";
+import { cleanSource } from "@/lib/source";
 
 const DAY = 86_400_000;
 const at = (day: number) => new Date(Date.UTC(2027, 0, 1) + day * DAY);
@@ -47,6 +48,19 @@ describe("tallies", () => {
     const out = tallyOf(app({ status: "REJECTED", rejectionReason: "knockout" }), stages);
     expect(out.reasons).toEqual({ knockout: 1 });
     expect(out.stages).toEqual({});
+  });
+  it("counts someone who came back to a stage once, with all their time in it", () => {
+    const back = tallyOf(app({ events: [event(1, "application.rejected"), event(20, "application.reopened"), moved(22, "screen", "interview")] }), stages);
+    expect(back.stages.screen).toEqual({ n: 1, ms: 3 * DAY });
+  });
+  it("treats a source taken from the link as text, even the name of an object property", () => {
+    for (const source of ["__proto__", "constructor"]) {
+      const sum = mergeTallies([tallyOf(app({ source }), stages), tallyOf(app({ source }), stages)]);
+      expect(Object.entries(sum.sources)).toEqual([[source, { applications: 2, hired: 0 }]]);
+      expect(cleanSource(source)).toBeNull();
+    }
+    expect(({} as Record<string, unknown>).applications).toBeUndefined();
+    expect(stored({})).toEqual([]);
   });
   it("stores numbers, stage ids and dates only", () => {
     expect(JSON.stringify(rejected)).not.toMatch(/profile|name|email/i);

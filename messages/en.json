@@ -525,7 +525,7 @@
     "closeNote": "Note (optional)",
     "cancelNote": "Why is it cancelled?",
     "closeHint": "Applications stop at once, and work on current candidates continues. The job report is sent once they are all done.",
-    "cancelHint": "The recruiter and hiring manager see this reason with the report. If there are candidates, this page will offer a button to send them regrets. Do not include personal details.",
+    "cancelHint": "The recruiter, hiring manager and requester see this reason with the report. If there are candidates, this page will offer a button to send them regrets. Do not include personal details.",
     "closeReasons": {
       "FILLED": "Hiring completed",
       "EXPIRED": "Closing date passed",

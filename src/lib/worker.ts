@@ -1,6 +1,6 @@
 import "server-only";
 import type Mail from "nodemailer/lib/mailer";
-import { archiveTallies } from "@/lib/job-report";
+import { archiveApplications } from "@/lib/job-report";
 import { db } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
 import { EMAIL_EVENTS, isCustomizable, renderEmail } from "@/lib/email-templates";
@@ -120,10 +120,7 @@ export async function applyRetention(now = new Date()) {
   for (const jobId of new Set(old.map((a) => a.jobId))) {
     const ids = old.flatMap((a) => (a.jobId === jobId ? [a.id] : []));
     removed += await db.$transaction(async (tx) => {
-      await tx.$queryRaw`SELECT "id" FROM "Application" WHERE "id" = ANY(${ids}) ORDER BY "id" FOR UPDATE`;
-      // طلب أُعيد إلى المسار الآن لا يُحذف
-      const still = (await tx.application.findMany({ where: { AND: [closed, { id: { in: ids } }] }, select: { id: true } })).map((a) => a.id);
-      await archiveTallies(tx, still);
+      const still = await archiveApplications(tx, { AND: [closed, { id: { in: ids } }] });
       return (await tx.application.deleteMany({ where: { id: { in: still } } })).count;
     }, { timeout: 60_000 });
   }

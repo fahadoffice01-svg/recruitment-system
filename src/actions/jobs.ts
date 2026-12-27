@@ -158,7 +158,8 @@ export async function saveJobAction(
     const saved = await inTransaction(async (tx) => {
       // قفل الوظيفة يؤخر أي طلب جديد حتى تنتهي المعاملة، فلا يصل طلب إلى مرحلة تُستبدل الآن
       await tx.$queryRaw`SELECT "id" FROM "Job" WHERE "id" = ${jobId} FOR UPDATE`;
-      const applications = await tx.application.count({ where: { jobId } });
+      // ما حُذف من الطلبات بقيت أعداده لتقرير الوظيفة، فتبقى مراحلها وشركتها
+      const applications = (await tx.application.count({ where: { jobId } })) + (await tx.jobArchive.count({ where: { jobId } }));
       if (stageRows && applications > 0) return false;
       const before = await tx.job.findUniqueOrThrow({ where: { id: jobId }, include: { requisition: { select: { approvedTerms: true } }, approvals: { where: { status: { in: ["PENDING", "APPROVED"] } }, select: { status: true } } } });
       // طلب لم يُعتمد يعدّله صاحبه من صفحته
@@ -428,6 +429,8 @@ export async function closeJobAction(_prev: JobFormState, formData: FormData): P
     return true;
   });
   if (!closed) return { error: "closeChanged" };
+  // دعوة لم تُحجز لا معنى لها بعد الإلغاء. والمقابلات المحجوزة تُلغى مع الاعتذار
+  if (cancelled) await db.interviewInvite.updateMany({ where: { application: { jobId }, status: { in: ["OPEN", "EXPIRED"] } }, data: { status: "CANCELLED" } });
   await logActivity({ actorId: user.id, action: cancelled ? "job.cancelled" : "job.close", entityType: "Job", entityId: jobId, metadata: { from, to: "CLOSED", reason } });
   updateTag(JOBS_TAG);
   revalidatePath("/[locale]/dashboard", "layout");

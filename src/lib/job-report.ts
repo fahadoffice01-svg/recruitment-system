@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import type { CurrentUser } from "@/lib/dal";
-import { TALLY_ACTIONS, averageDays, daysBetween, mergeTallies, slowestStage, tallyOf, type Tally, type TallyEvent } from "@/lib/job-tally";
+import { TALLY_ACTIONS, averageDays, daysBetween, mergeTallies, slowestStage, stored, tallyOf, type Tally, type TallyEvent } from "@/lib/job-tally";
 import { notifyJobReport } from "@/lib/notify";
 import { JOB_VIEWERS, OFFER_VIEWERS, allows } from "@/lib/roles";
 import { companyJobs, jobScope } from "@/lib/scope";
@@ -22,14 +22,17 @@ export function reportScope(user: CurrentUser): Prisma.JobWhereInput {
   return { AND: [companyJobs(user), { NOT: { status: "REQUESTED" } }, { OR: [{ hiringManagerId: user.id }, { createdById: user.id, requisition: { isNot: null } }] }] };
 }
 
-/** أعداد طلبات كل وظيفة */
-async function tallies(where: Prisma.ApplicationWhereInput, client: Tx = db): Promise<Map<string, Tally[]>> {
+/** مقابلة تمت: قُيّمت أو سُجلت مكتملة، أو مضى موعدها ولم تُلغَ */
+const tookPlace = (now: Date): Prisma.InterviewWhereInput => ({ OR: [{ feedbacks: { some: {} } }, { status: "COMPLETED" }, { status: { in: ["SCHEDULED", "CONFIRMED"] }, scheduledAt: { lt: now } }] });
+
+/** أعداد طلبات كل وظيفة. leaving وقت حذفها، فمن كان قيد النظر يُحسب منسحبًا */
+async function tallies(where: Prisma.ApplicationWhereInput, client: Tx = db, leaving?: Date): Promise<Map<string, Tally[]>> {
   const apps = await client.application.findMany({
     where,
     select: {
       id: true, jobId: true, status: true, source: true, rejectionReason: true, submittedAt: true,
       offer: { select: { status: true, sentAt: true, respondedAt: true } },
-      _count: { select: { interviews: { where: { status: { not: "CANCELLED" } } } } },
+      _count: { select: { interviews: { where: tookPlace(new Date()) } } },
     },
   });
   const byJob = new Map<string, Tally[]>();
@@ -45,8 +48,11 @@ async function tallies(where: Prisma.ApplicationWhereInput, client: Tx = db): Pr
   for (const { entityId, ...event } of logs) events.set(entityId, [...(events.get(entityId) ?? []), event]);
   for (const a of apps) {
     const own = stages.filter((s) => s.jobId === a.jobId);
+    const history = events.get(a.id) ?? [];
+    const left = leaving && a.status === "ACTIVE";
+    if (left) history.push({ action: "application.withdrawn", createdAt: leaving, metadata: null });
     const tally = tallyOf(
-      { ...a, interviewed: a._count.interviews > 0, events: events.get(a.id) ?? [] },
+      { ...a, status: left ? "WITHDRAWN" : a.status, interviewed: a._count.interviews > 0, events: history },
       { first: own[0]?.id ?? null, offer: own.find((s) => s.kind === "OFFER")?.id ?? null },
     );
     byJob.set(a.jobId, [...(byJob.get(a.jobId) ?? []), tally]);
@@ -54,19 +60,24 @@ async function tallies(where: Prisma.ApplicationWhereInput, client: Tx = db): Pr
   return byJob;
 }
 
-/** قبل حذف طلبات: تُحفظ أعدادها دون أصحابها. على المستدعي قفل الطلبات وحذفها في المعاملة نفسها */
-export async function archiveTallies(tx: Tx, applicationIds: string[]) {
-  const byJob = await tallies({ id: { in: applicationIds } }, tx);
-  // ترتيب ثابت، فلا ينتظر حذفان متزامنان بعضهما
-  for (const jobId of [...byJob.keys()].sort()) {
-    await tx.jobArchive.createMany({ data: { jobId, tally: {} }, skipDuplicates: true });
-    await tx.$queryRaw`SELECT "jobId" FROM "JobArchive" WHERE "jobId" = ${jobId} FOR UPDATE`;
+/** قبل حذف طلبات: يقفلها ويحفظ أعدادها دون أصحابها، ويعيد معرّفاتها. الحذف في المعاملة نفسها */
+export async function archiveApplications(tx: Tx, where: Prisma.ApplicationWhereInput): Promise<string[]> {
+  const jobs = await tx.application.findMany({ where, distinct: ["jobId"], orderBy: { jobId: "asc" }, select: { jobId: true } });
+  // صف الأرشيف يشير إلى الوظيفة، فيُنشأ قبل قفل الطلبات كترتيب تعديل الوظيفة: الوظيفة ثم طلباتها
+  await tx.jobArchive.createMany({ data: jobs.map(({ jobId }) => ({ jobId, tally: {} })), skipDuplicates: true });
+  const jobIds = jobs.map((j) => j.jobId);
+  await tx.$queryRaw`SELECT "jobId" FROM "JobArchive" WHERE "jobId" = ANY(${jobIds}) ORDER BY "jobId" FOR UPDATE`;
+  const found = await tx.application.findMany({ where: { AND: [where, { jobId: { in: jobIds } }] }, select: { id: true } });
+  await tx.$queryRaw`SELECT "id" FROM "Application" WHERE "id" = ANY(${found.map((a) => a.id)}) ORDER BY "id" FOR UPDATE`;
+  // القراءة بعد القفل، فطلب أُعيد إلى المسار الآن لا يُحذف
+  const ids = (await tx.application.findMany({ where: { AND: [where, { id: { in: found.map((a) => a.id) } }] }, select: { id: true } })).map((a) => a.id);
+  const byJob = await tallies({ id: { in: ids } }, tx, new Date());
+  for (const [jobId, list] of byJob) {
     const { tally } = await tx.jobArchive.findUniqueOrThrow({ where: { jobId } });
-    await tx.jobArchive.update({ where: { jobId }, data: { tally: mergeTallies([...stored(tally), ...byJob.get(jobId)!]) } });
+    await tx.jobArchive.update({ where: { jobId }, data: { tally: mergeTallies([...stored(tally), ...list]) } });
   }
+  return ids;
 }
-
-const stored = (tally: unknown): Tally[] => (tally && typeof tally === "object" && "applications" in tally ? [tally as Tally] : []);
 
 /** تقرير وظيفة مغلقة: أعداد ومدد دون أسماء. يُحسب عند العرض، فيشمل من عُيّن بعد الإغلاق */
 export async function getJobReport(user: CurrentUser, jobId: string) {
@@ -128,7 +139,12 @@ export async function sendJobReports(now: Date) {
   });
   for (const { jobId } of due) {
     const { count } = await db.jobClosing.updateMany({ where: { jobId, reportedAt: null }, data: { reportedAt: now } });
-    // لم تدخل الرسالة قائمة الإرسال: تُعاد في الدورة التالية
-    if (count === 1 && !(await notifyJobReport(jobId))) await db.jobClosing.updateMany({ where: { jobId }, data: { reportedAt: null } });
+    if (count !== 1) continue;
+    // لم تدخل الرسالة قائمة الإرسال: تُعاد في الدورة التالية، ولا توقف بقية التقارير
+    const queued = await notifyJobReport(jobId).catch((error) => {
+      console.error("[report] not sent", jobId, error);
+      return false;
+    });
+    if (!queued) await db.jobClosing.updateMany({ where: { jobId }, data: { reportedAt: null } });
   }
 }

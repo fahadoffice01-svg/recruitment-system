@@ -14,6 +14,10 @@ import type { InterviewType } from "@/generated/prisma/enums";
 type Tx = Prisma.TransactionClient;
 
 export const OPEN_INTERVIEW = ["SCHEDULED", "CONFIRMED", "RESCHEDULE_REQUESTED"] as const;
+
+/** ما يُلغى عند رفض المرشح أو انسحابه. مقابلة مضى موعدها تمت، فلا تُلغى ولا يصل عنها بريد */
+export const cancellable = (now = new Date()) =>
+  ({ status: { in: [...OPEN_INTERVIEW] }, OR: [{ scheduledAt: { gt: now } }, { status: "RESCHEDULE_REQUESTED" }] }) satisfies Prisma.InterviewWhereInput;
 /** أطول مقابلة يقبلها النموذج، لجلب ما بدأ قبل الفترة وما زال قائمًا */
 const LONGEST_MS = 480 * 60_000;
 /** المقابلة المحجوزة قبل انتهاء دعوتها بقليل تبقى لها مواعيد عند التغيير */

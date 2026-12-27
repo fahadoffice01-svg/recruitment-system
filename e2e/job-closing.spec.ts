@@ -1,7 +1,14 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import { ADMIN, approveJob, closeJob, createDraftJob, createPublishedJob, createUser, login, newPage, registerAndApply, runAutomationNow, sql, stamp, waitForMail } from "./helpers";
 
 const status = async (jobId: string) => (await sql(`select status from "Job" where id = $1`, [jobId]))[0].status;
+
+async function deleteAccount(page: Page, email: string) {
+  await page.goto("/ar/account/profile");
+  await page.fill("input[name=confirm]", email);
+  await page.locator("form", { has: page.locator("input[name=confirm]") }).locator("button[type=submit]").click();
+  await expect.poll(async () => (await sql(`select count(*)::int n from "User" where email = $1`, [email]))[0].n).toBe(0);
+}
 
 test("a cancelled job gets a written reason, regrets for its candidates and a report without names", async ({ browser }) => {
   test.setTimeout(240_000);
@@ -20,6 +27,9 @@ test("a cancelled job gets a written reason, regrets for its candidates and a re
   const applicant = (who: string, resident: "yes" | "no") => ({ slug, name: `${who} ${id}`, email: mail(who), resume: "tests/fixtures/sample-cv.pdf", resident, years: "4", source: "linkedin" });
   const first = await registerAndApply(browser, applicant("first", "yes"));
   await registerAndApply(browser, applicant("second", "no"));
+  // متقدم يحذف حسابه وهو قيد النظر يُحسب منسحبًا
+  const gone = await registerAndApply(browser, applicant("gone", "yes"));
+  await deleteAccount(gone, mail("gone"));
 
   // من لا يعتمد الوظائف لا يغلقها، ولا تقرير قبل الإغلاق
   const rec = await newPage(browser);
@@ -55,7 +65,8 @@ test("a cancelled job gets a written reason, regrets for its candidates and a re
   const main = lead.locator("main").filter({ visible: true }).last();
   await expect(main.getByText("تغيّرت ميزانية القسم")).toBeVisible();
   await expect(main.locator("[data-unfinished]")).toHaveCount(0);
-  await expect(main.locator('[data-row="linkedin"]')).toContainText("2");
+  await expect(main.locator('[data-row="linkedin"]')).toContainText("3");
+  await expect(main.getByText("انسحبوا بأنفسهم: 1")).toBeVisible();
   await expect(main.locator('[data-row="positionCancelled"]')).toContainText("أُلغيت الوظيفة");
   await expect(main.locator('[data-row="knockout"]')).toContainText("1");
   await expect(main).not.toContainText(`first ${id}`);
@@ -66,12 +77,10 @@ test("a cancelled job gets a written reason, regrets for its candidates and a re
   await expect(other.getByText("تغيّرت ميزانية القسم")).toHaveCount(0);
 
   // حذف المتقدم حسابه لا ينقص أعداد التقرير
-  await first.goto("/ar/account/profile");
-  await first.fill("input[name=confirm]", mail("first"));
-  await first.locator("form", { has: first.locator("input[name=confirm]") }).locator("button[type=submit]").click();
+  await deleteAccount(first, mail("first"));
   await expect.poll(async () => (await sql(`select count(*)::int n from "Application" where "jobId" = $1`, [jobId]))[0].n).toBe(1);
   await lead.reload();
-  await expect(main.locator('[data-row="linkedin"]')).toContainText("2");
+  await expect(main.locator('[data-row="linkedin"]')).toContainText("3");
   await expect(main.locator('[data-row="positionCancelled"]')).toContainText("1");
   await admin.goto("/ar/dashboard/reports");
   await expect(admin.locator(`a[href$="/jobs/${jobId}/report"]`)).toBeVisible();

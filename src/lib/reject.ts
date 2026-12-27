@@ -1,11 +1,10 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
+import { cancellable } from "@/lib/interviews";
 import { notifyInterview, notifyRejected } from "@/lib/notify";
 import type { Prisma } from "@/generated/prisma/client";
 import type { RejectionReason } from "@/lib/pipeline";
-
-const OPEN = ["SCHEDULED", "CONFIRMED", "RESCHEDULE_REQUESTED"] as const;
 
 /**
  * رفض طلب واحد بكل آثاره: إلغاء المقابلات القادمة، والسجل، والرسائل.
@@ -24,7 +23,7 @@ export async function rejectApplication(actorId: string, id: string, reason: Rej
     });
     if (claimed.count !== 1) return null;
     if (note) await tx.note.create({ data: { applicationId: id, authorId: actorId, body: note } });
-    const open = await tx.interview.findMany({ where: { applicationId: id, status: { in: [...OPEN] } }, select: { id: true } });
+    const open = await tx.interview.findMany({ where: { applicationId: id, ...cancellable() }, select: { id: true } });
     await tx.interview.updateMany({ where: { id: { in: open.map((i) => i.id) } }, data: { status: "CANCELLED" } });
     return open;
   });

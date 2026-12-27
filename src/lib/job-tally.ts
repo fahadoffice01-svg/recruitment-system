@@ -11,7 +11,7 @@ export type Tally = {
   declined: number;
   /** من التقديم إلى قبول العرض */
   toHire: Span;
-  /** مدة من غادر كل مرحلة، بمعرّف المرحلة */
+  /** من غادر كل مرحلة ومدة بقائه فيها، بمعرّف المرحلة. من عاد إليها يُحسب مرة بمجموع مدده */
   stages: Record<string, Span>;
   sources: Record<string, { applications: number; hired: number }>;
   reasons: Record<string, number>;
@@ -19,9 +19,12 @@ export type Tally = {
   lastHiredAt: string | null;
 };
 
+// بلا prototype: المصدر نص يأتي من الرابط، فلا يصل اسم مثل __proto__ إلى كائنات الخادم
+const rows = <T>(): Record<string, T> => Object.create(null);
+
 export const emptyTally = (): Tally => ({
   applications: 0, hired: 0, rejected: 0, withdrawn: 0, active: 0, interviewed: 0, offered: 0, declined: 0,
-  toHire: { n: 0, ms: 0 }, stages: {}, sources: {}, reasons: {}, firstAppliedAt: null, lastHiredAt: null,
+  toHire: { n: 0, ms: 0 }, stages: rows(), sources: rows(), reasons: rows(), firstAppliedAt: null, lastHiredAt: null,
 });
 
 export type TallyEvent = { action: string; createdAt: Date; metadata: unknown };
@@ -91,7 +94,7 @@ export function tallyOf(app: TallyApplication, stages: Stages): Tally {
     lastHiredAt: hiredAt?.toISOString() ?? null,
   };
   if (hiredAt) tally.toHire = { n: 1, ms: Math.max(0, hiredAt.getTime() - app.submittedAt.getTime()) };
-  for (const [id, ms] of stageSpans(app.submittedAt, app.events, stages)) tally.stages[id] = add(tally.stages[id], { n: 1, ms });
+  for (const [id, ms] of stageSpans(app.submittedAt, app.events, stages)) tally.stages[id] = { n: 1, ms: (tally.stages[id]?.ms ?? 0) + ms };
   return tally;
 }
 
@@ -114,6 +117,9 @@ export function mergeTallies(list: Tally[]): Tally {
   }
   return sum;
 }
+
+/** أعداد محفوظة، أو لا شيء لصف جديد */
+export const stored = (tally: unknown): Tally[] => (tally && typeof tally === "object" && Object.hasOwn(tally, "applications") ? [tally as Tally] : []);
 
 const DAY = 86_400_000;
 export const averageDays = (span: Span | undefined) => (span?.n ? Math.round((span.ms / span.n / DAY) * 10) / 10 : null);

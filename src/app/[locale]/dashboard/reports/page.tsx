@@ -105,7 +105,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/[locale]
                     <tr key={c.jobId} className="border-t border-slate-200 dark:border-slate-800">
                       <td className="py-2">{linked(c.jobId, ar ? c.job.titleAr : c.job.titleEn)}</td>
                       <td className="py-2">{tJobs(`closeReasons.${c.reason ?? "unknown"}`)}</td>
-                      <td className="py-2">{format.number(c.job._count.applications)}{c.job.openings ? ` / ${format.number(c.job.openings)}` : ""}</td>
+                      <td className="py-2">{format.number(c.hired)}{c.job.openings ? ` / ${format.number(c.job.openings)}` : ""}</td>
                       <td className="py-2">{format.dateTime(c.closedAt, { dateStyle: "medium" })}</td>
                     </tr>
                   ))}
