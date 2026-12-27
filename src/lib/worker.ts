@@ -13,7 +13,7 @@ import { appUrl, notifyInterview } from "@/lib/notify";
 import { runAutomations } from "@/lib/automation";
 import { AUTOMATION_QUEUE, EMAIL_QUEUE, REMINDER_QUEUE, RETENTION_QUEUE, getBoss, type EmailJob } from "@/lib/queue";
 import { deleteObjects } from "@/lib/storage";
-import { purgeDocuments } from "@/lib/requirements";
+import { purgeDocuments, retentionMonths } from "@/lib/requirements";
 import { createResetToken } from "@/lib/password-reset";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -105,12 +105,13 @@ export async function sendDueReminders(now = new Date()) {
 export async function applyRetention(now = new Date()) {
   const documents = await purgeDocuments(now);
   if (documents) await logActivity({ actorId: null, action: "retention.applied", entityType: "System", entityId: "retention", metadata: { documents } });
-  const months = Number(process.env.RETENTION_MONTHS || 12);
-  if (!Number.isFinite(months) || months <= 0) return { applications: 0, resumes: 0 };
+  const months = retentionMonths();
+  if (!months) return { applications: 0, resumes: 0 };
   const cutoff = new Date(now);
   cutoff.setUTCMonth(cutoff.getUTCMonth() - months);
 
-  const closed = { status: { in: ["REJECTED", "WITHDRAWN"] }, updatedAt: { lt: cutoff } } satisfies Prisma.ApplicationWhereInput;
+  // من الإغلاق لا من آخر تعديل، فتقييم مرفوض قديم لا يمدد بقاء بياناته. وقت الإغلاق قد يغيب عن طلبات قديمة
+  const closed = { status: { in: ["REJECTED", "WITHDRAWN"] }, OR: [{ closedAt: { lt: cutoff } }, { closedAt: null, updatedAt: { lt: cutoff } }] } satisfies Prisma.ApplicationWhereInput;
   // مدة المستندات قد تكون أطول أو موقوفة، فلا تبقى ملفات بلا سجل
   const files = await db.applicationRequirement.findMany({ where: { storageKey: { not: null }, application: closed }, select: { storageKey: true } });
   await deleteObjects(files.map((f) => f.storageKey!));

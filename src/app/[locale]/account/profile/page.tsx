@@ -3,13 +3,15 @@ import { locale as rootLocale } from "next/root-params";
 import { deleteResumeAction } from "@/actions/candidate";
 import { db } from "@/lib/db";
 import { requireCandidate } from "@/lib/dal";
-import { secondaryButtonClass } from "@/components/ui";
+import { FormError, secondaryButtonClass } from "@/components/ui";
 import { Section } from "@/components/ui-extra";
+import { ConsentHistory, NoticeBanner } from "@/components/privacy/notice-banner";
 import { DeleteAccountForm, ProfileForm, UploadResumeForm } from "@/components/candidate/profile-forms";
 
-export default async function ProfilePage() {
+export default async function ProfilePage({ searchParams }: PageProps<"/[locale]/account/profile">) {
   const locale = await rootLocale();
   const { user, profile } = await requireCandidate(locale);
+  const { export: exported } = await searchParams;
   const [t, format, resumes] = await Promise.all([
     getTranslations("Profile"),
     getFormatter(),
@@ -23,6 +25,7 @@ export default async function ProfilePage() {
   return (
     <div className="mx-auto max-w-3xl space-y-6 px-6 py-12">
       <h1 className="text-3xl font-bold">{t("title")}</h1>
+      <NoticeBanner locale={locale} profileId={profile.id} />
 
       <Section title={t("title")}>
         <ProfileForm
@@ -68,6 +71,13 @@ export default async function ProfilePage() {
           </ul>
         )}
         <UploadResumeForm />
+      </Section>
+
+      <Section title={t("dataTitle")}>
+        <FormError message={exported === "limit" ? t("dataLimit") : undefined} />
+        <p className="text-sm text-slate-600 dark:text-slate-400">{t("dataBody")}</p>
+        <a href={`/api/account/export?locale=${locale}`} className={secondaryButtonClass}>{t("dataDownload")}</a>
+        <ConsentHistory locale={locale} profileId={profile.id} />
       </Section>
 
       <Section title={t("deleteTitle")}>

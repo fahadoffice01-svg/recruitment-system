@@ -12,6 +12,7 @@ import { notifyApplicationSubmitted, notifyInterview, notifyOfferResponded, noti
 import { bookSlot, cancellable, changeSlot, lockCandidate } from "@/lib/interviews";
 import { saveResume } from "@/lib/resume";
 import { uploadDocument } from "@/lib/requirements";
+import { shownNotice } from "@/lib/privacy";
 import { cleanSource } from "@/lib/source";
 import { answerPasses, isValidAnswer, screeningScore } from "@/lib/screening";
 import { deleteFolder, deleteObjects } from "@/lib/storage";
@@ -133,7 +134,8 @@ export async function applyAction(
   });
   if (existing) return { error: "alreadyApplied" };
 
-  if (formData.get("consent") !== "on") return { error: "consentRequired" };
+  const noticeId = formData.get("consent") === "on" ? await shownNotice(formData) : null;
+  if (!noticeId) return { error: "consentRequired" };
 
   // الإجابات: نتحقق من كل سؤال ونحسب الاجتياز في الخادم
   const answers: { questionId: string; value: string; passed: boolean | null }[] = [];
@@ -189,6 +191,7 @@ export async function applyAction(
         // الأوزان من القراءة المقفلة، فقد تتغير أثناء رفع السيرة
         score: screeningScore(current.questions.map((question) => ({ question, value: value.get(question.id)! }))),
         answers: { create: answers },
+        consents: { create: { profileId: profile.id, noticeId, event: "APPLIED" } },
       },
       select: { id: true },
     });

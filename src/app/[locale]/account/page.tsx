@@ -11,6 +11,7 @@ import { isOfferExpired } from "@/lib/offers";
 import { availableSlots, changeSlots, changeableWhere } from "@/lib/interviews";
 import { APP_TIMEZONE } from "@/lib/zoned-time";
 import { documentRetentionDays } from "@/lib/requirements";
+import { NoticeBanner } from "@/components/privacy/notice-banner";
 import { DocumentUpload } from "@/components/candidate/document-upload";
 import { requireCandidate } from "@/lib/dal";
 import { Link } from "@/i18n/navigation";
@@ -84,6 +85,8 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
         <h1 className="text-3xl font-bold">{t("welcome", { name: user.name ?? user.email })}</h1>
         <Link href="/account/profile" className={secondaryButtonClass}>{t("profileLink")}</Link>
       </div>
+
+      <NoticeBanner locale={locale} profileId={profile.id} />
 
       {applied ? (
         <p role="status" className="rounded-md bg-green-50 px-4 py-3 text-green-800 dark:bg-green-950 dark:text-green-300">
