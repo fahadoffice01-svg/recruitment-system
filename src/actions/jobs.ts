@@ -7,7 +7,7 @@ import { companyArchived, companyFor } from "@/lib/companies";
 import { covers, staffOf } from "@/lib/scope";
 import { requireScoped } from "@/lib/scope-guard";
 import { logActivity } from "@/lib/activity";
-import { approvedJobStatus, cancelApproval, findPolicy, jobFacts, pendingApproval, startApproval } from "@/lib/approvals";
+import { approvedJobStatus, cancelApproval, findPolicy, jobFacts, jobPolicy, pendingApproval, startApproval } from "@/lib/approvals";
 import { notifyApprovalNeeded, notifyApprovalStep, notifyRecruiterAssigned, notifyReviewsRequested } from "@/lib/notify";
 import { endOfZonedDay, zonedLocalToUtc } from "@/lib/pipeline";
 import { rescoreApplications } from "@/lib/rescore";
@@ -201,6 +201,11 @@ export async function saveJobAction(
         error = "approvedTermsLocked";
         return false;
       }
+      // ما نُشر باعتماد طلب احتياجه لم يراجع أحد إعلانه، فلا يغيّر أخصائيه ما اعتُمد بعد النشر
+      if (live && before.requisition && changedTerms && !can(user, "jobs.approve")) {
+        error = "requisitionTermsLocked";
+        return false;
+      }
       if (live && user.role !== "ADMIN" && (raised || companyChanged || next.departmentId !== old.departmentId)) {
         const approvedByChain = before.approvals.some((a) => a.status === "APPROVED");
         if ((approvedByChain && raised) || (await findPolicy("JOB", next, tx))) {
@@ -214,7 +219,7 @@ export async function saveJobAction(
       const settled = before.status === "SCHEDULED" && preapproved;
       backToApproval = before.status === "SCHEDULED" && !settled && !can(user, "jobs.approve");
       if (waiting && !settled && (backToApproval || changedTerms)) {
-        const started = await startApproval(tx, { kind: "JOB", jobId }, next, data.hiringManagerId, user.id);
+        const started = await startApproval(tx, { kind: "JOB", jobId }, next, data.hiringManagerId, user.id, { always: !!before.requisition });
         if ("error" in started) {
           error = started.error;
           return false;
@@ -222,7 +227,11 @@ export async function saveJobAction(
         requestId = started.requestId;
         backToApproval ||= chained || !!requestId;
       }
-      await tx.job.update({ where: { id: jobId }, data: { ...data, ...(backToApproval ? { status: "PENDING_APPROVAL" as const } : {}) } });
+      // أي تغيير يُسقط ما اعتُمد، فلا يعود رقم سابق دون اعتماد. والاعتماد التالي يحفظ ما وافق عليه
+      if (before.requisition && changedTerms) await tx.requisition.update({ where: { jobId }, data: { approvedTerms: Prisma.DbNull } });
+      // أخصائي لا يعمل على الشركة الجديدة: يتولاها من نقلها
+      const moved = companyChanged && !(before.recruiterId && (await tx.user.count({ where: { AND: [{ id: before.recruiterId }, recruiterWhere(companyId)] } })));
+      await tx.job.update({ where: { id: jobId }, data: { ...data, ...(moved ? { recruiterId: user.id } : {}), ...(backToApproval ? { status: "PENDING_APPROVAL" as const } : {}) } });
       // تغيّر الشواغر أو الموعد يبدأ حسابًا جديدًا، فلا يمنع إجراء سابق القاعدة من العمل ثانية
       const reset = [
         ...(before.openings !== data.openings ? ["job_filled"] : []),
@@ -346,15 +355,15 @@ export async function changeJobStatusAction(formData: FormData) {
     if (transition === "submit" && preapproved && !pending) to = approvedJobStatus(job.publishAt);
     else if (transition === "submit") {
       // وظيفة كانت تنتظر اعتمادًا عاديًا ثم أُنشئت سلسلة تنطبق عليها: تُرسل إلى معتمديها
-      if (job.status === "PENDING_APPROVAL" && (pending || !(await findPolicy("JOB", jobFacts(job), tx)))) return false;
-      const started = await startApproval(tx, subject, jobFacts(job), job.hiringManagerId, user.id);
+      if (job.status === "PENDING_APPROVAL" && (pending || !(await jobPolicy(job, tx)))) return false;
+      const started = await startApproval(tx, subject, jobFacts(job), job.hiringManagerId, user.id, { always: !!job.requisition });
       // الصفحة تعرض السبب بدل زر الإرسال
       if ("error" in started) return false;
       requestId = started.requestId;
     }
     if (transition === "approve") {
       // وظيفة لها سلسلة لا يعتمدها شخص واحد
-      if (pending || (!preapproved && (await findPolicy("JOB", jobFacts(job), tx)))) return false;
+      if (pending || (!preapproved && (await jobPolicy(job, tx)))) return false;
       to = approvedJobStatus(job.publishAt);
     }
     // طلب في سلسلة يرفضه معتمد خطوته بسبب مكتوب، ويسحبه من قدّمه فقط

@@ -5,6 +5,7 @@ import { hasLocale } from "next-intl";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { logActivity } from "@/lib/activity";
+import { releaseJobs } from "@/lib/requisitions";
 import { customRoleSchema } from "@/lib/validation";
 import { routing } from "@/i18n/routing";
 
@@ -28,6 +29,7 @@ export async function saveRoleAction(_prev: RoleState, formData: FormData): Prom
     if (Number.isNaN(version.getTime())) return { error: "roleChanged" };
     const { count } = await db.customRole.updateMany({ where: { id, updatedAt: version }, data: parsed.data });
     if (count !== 1) return { error: "roleChanged" };
+    await releaseJobs({ customRoleId: id });
   }
   await logActivity({ actorId: admin.id, action: isNew ? "role.created" : "role.updated", entityType: "CustomRole", entityId: id, metadata: parsed.data });
   revalidatePath("/[locale]/dashboard", "layout");

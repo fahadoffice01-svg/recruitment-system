@@ -1,4 +1,5 @@
 import "server-only";
+import { db } from "@/lib/db";
 import { companyJobs, staffOf } from "@/lib/scope";
 import { JOB_VIEWERS, allows, can, holdersOf, permissionsOf } from "@/lib/roles";
 import type { CurrentUser } from "@/lib/dal";
@@ -17,6 +18,17 @@ export const recruiterWhere = (companyId: string): Prisma.UserWhereInput => ({
   isActive: true,
   AND: [{ OR: [holdersOf("jobs.edit"), { role: "ADMIN" }] }, staffOf(companyId)],
 });
+
+/** موظف عُطّل أو تغيّر دوره أو شركته: وظائفه المفتوحة التي لم يعد يستطيع العمل عليها تصير بلا مسؤول، فتظهر لزملائه */
+export async function releaseJobs(who: Prisma.UserWhereInput) {
+  const open = { status: { not: "CLOSED" } } satisfies Prisma.JobWhereInput;
+  const staff = await db.user.findMany({ where: { AND: [who, { recruitedJobs: { some: open } }] }, select: { id: true, role: true, isActive: true, companyId: true, customRole: { select: { permissions: true } } } });
+  for (const u of staff) {
+    const works = u.isActive && permissionsOf(u).includes("jobs.edit");
+    if (works && !u.companyId) continue;
+    await db.job.updateMany({ where: { recruiterId: u.id, ...open, ...(works ? { companyId: { not: u.companyId! } } : {}) }, data: { recruiterId: null } });
+  }
+}
 
 /**
  * الأخصائي الذي تُسند إليه وظيفة اعتُمد طلب احتياجها: آخر من عمل على القسم نفسه، وإلا فالأقل وظائف مفتوحة.

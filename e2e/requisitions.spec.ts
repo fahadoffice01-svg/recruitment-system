@@ -120,6 +120,11 @@ test("a hiring request is approved once, becomes a recruiter's draft and is publ
   await rec.locator('button:has-text("نشر الوظيفة")').click();
   await expect(rec.getByText("عرض صفحة الوظيفة العامة")).toBeVisible();
   expect(await status(jobId)).toBe("PUBLISHED");
+  // بعد النشر لا يغيّر الأخصائي ما اعتُمد
+  await rec.goto(`/ar/dashboard/jobs/${jobId}/edit`);
+  await rec.fill("input[name=titleAr]", `مدير مالي ${id}`);
+  await rec.click('button:has-text("حفظ")');
+  await expect(rec.locator("form [role=alert]")).toContainText("ما اعتُمد في طلب الاحتياج");
   await lead.goto(`${LIST}/${jobId}`);
   await expect(lead.getByText("يستقبل الطلبات")).toBeVisible();
   await expect(lead.getByText(`rec ${id}`)).toBeVisible();
@@ -128,7 +133,7 @@ test("a hiring request is approved once, becomes a recruiter's draft and is publ
   // طلب ثانٍ: تغيير ما اعتُمد يعيده إلى الاعتماد
   await fillRequest(lead, `B${id}`, department);
   const second = await send(lead);
-  await lead.locator('button:has-text("سحب الطلب للتعديل")').filter({ visible: true }).click();
+  await lead.locator('button:has-text("سحب الطلب")').filter({ visible: true }).click();
   await expect(lead.getByText("مسحوب", { exact: true }).filter({ visible: true })).toBeVisible();
   await lead.locator('a:has-text("تعديل الطلب")').filter({ visible: true }).click();
   await lead.waitForURL(/\/edit$/);
@@ -137,7 +142,10 @@ test("a hiring request is approved once, becomes a recruiter's draft and is publ
   await writePosting(rec, second, "19000");
   await expect(rec.locator("[data-preapproved=false]").filter({ visible: true })).toBeVisible();
   await expect(rec.locator('button:has-text("نشر الوظيفة")').filter({ visible: true })).toHaveCount(0);
-  await rec.click('button:has-text("إرسال للاعتماد")');
+  // إعادة الرقم السابق لا تعيد الاعتماد
+  await writePosting(rec, second, "15000");
+  await expect(rec.locator("[data-preapproved=false]").filter({ visible: true })).toBeVisible();
+  await rec.locator('button:has-text("إرسال للاعتماد")').filter({ visible: true }).click();
   await expect.poll(() => status(second)).toBe("PENDING_APPROVAL");
 
   // مدير التوظيف يغيّر المسؤول
@@ -145,6 +153,25 @@ test("a hiring request is approved once, becomes a recruiter's draft and is publ
   await mgr.selectOption("select[name=recruiterId]", { label: `mgr ${id}` });
   await mgr.click('button:has-text("حفظ المسؤول")');
   await expect(mgr.getByText(`المسؤول: mgr ${id}`)).toBeVisible();
+
+  await mgr.goto("/ar/dashboard/approvals");
+  await mgr.locator("[data-approval-card=JOB]", { hasText: `B${id}` }).locator('button:has-text("موافقة")').click();
+  await expect.poll(() => status(second)).toBe("PUBLISHED");
+
+  // طلب أُعيد ولم يتابعه صاحبه يسحبه من يعتمد الوظائف. وأخصائي تغيّر دوره يترك وظائفه لزملائه
+  await fillRequest(lead, `C${id}`, department);
+  const third = await send(lead);
+  await decide(mgr, `C${id}`, "رفض وإعادة", "لا ميزانية");
+  await mgr.goto(`${LIST}/${third}`);
+  await mgr.click('button:has-text("سحب الطلب")');
+  await expect(mgr.getByText("مسحوب", { exact: true })).toBeVisible();
+  await expect(mgr.getByText("لا ميزانية")).toBeVisible();
+  const owner = async () => (await sql(`select "recruiterId" r from "Job" where id = $1`, [second]))[0].r;
+  expect(await owner()).not.toBeNull();
+  await admin.goto(`/ar/dashboard/users?q=${encodeURIComponent(mail("mgr"))}`);
+  await admin.locator("tr", { hasText: mail("mgr") }).locator("select[name=role]").selectOption("INTERVIEWER");
+  await admin.locator("tr", { hasText: mail("mgr") }).locator('button:has-text("حفظ")').click();
+  await expect.poll(owner).toBeNull();
 
   // شركة تشترط الطلب: لا وظيفة مباشرة، ولو كان النموذج مفتوحًا قبل التفعيل
   await rec.goto("/ar/dashboard/jobs/new");

@@ -9,7 +9,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { jobScope } from "@/lib/scope";
 import { JOB_VIEWERS, can } from "@/lib/roles";
-import { findPolicy, jobFacts } from "@/lib/approvals";
+import { jobPolicy } from "@/lib/approvals";
 import { ApprovalProgress, latestApproval } from "@/components/approval-progress";
 import { isComplete, isPreapproved } from "@/lib/job-terms";
 import { recruiterWhere } from "@/lib/requisitions";
@@ -62,7 +62,7 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
   const chainPending = job.status === "PENDING_APPROVAL" && approval?.status === "PENDING";
   const preapproved = !chainPending && isPreapproved(job, job.requisition);
   const complete = isComplete(job);
-  const policy = preapproved ? null : job.status === "DRAFT" || (job.status === "PENDING_APPROVAL" && !chainPending) ? await findPolicy("JOB", jobFacts(job)) : null;
+  const policy = preapproved ? null : job.status === "DRAFT" || (job.status === "PENDING_APPROVAL" && !chainPending) ? await jobPolicy(job) : null;
   const managerMissing = !job.hiringManagerId && !!policy?.steps.some((s) => s.type === "HIRING_MANAGER");
   const actions: { transition: string; label: string; primary?: boolean }[] = [];
   if (job.status === "DRAFT" && complete && preapproved && editor) actions.push({ transition: "submit", label: t(waitsForDate ? "publishScheduled" : "publish"), primary: true });

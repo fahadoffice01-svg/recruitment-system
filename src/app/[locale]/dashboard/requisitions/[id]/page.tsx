@@ -12,7 +12,7 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { requisitionState } from "@/lib/job-terms";
 import { requisitionScope } from "@/lib/requisitions";
-import { JOB_VIEWERS, STAFF_ROLES, allows } from "@/lib/roles";
+import { JOB_VIEWERS, STAFF_ROLES, allows, can } from "@/lib/roles";
 
 /** طلب احتياج: أين وصل اعتماده، ثم أين وصلت وظيفته. أعداد فقط دون أسماء المتقدمين */
 export default async function RequisitionPage({ params }: PageProps<"/[locale]/dashboard/requisitions/[id]">) {
@@ -69,7 +69,7 @@ export default async function RequisitionPage({ params }: PageProps<"/[locale]/d
       {rows.filter(([, value]) => value).map(([label, value]) => (
         <div key={label}>
           <dt className="text-xs text-slate-500">{label}</dt>
-          <dd dir="auto">{value}</dd>
+          <dd><bdi>{value}</bdi></dd>
         </div>
       ))}
     </dl>
@@ -84,11 +84,11 @@ export default async function RequisitionPage({ params }: PageProps<"/[locale]/d
         <div className="flex gap-3">
           {job.status !== "REQUESTED" && allows(user, JOB_VIEWERS) ? <Link href={`/dashboard/jobs/${job.id}`} className={buttonClass}>{t("openJob")}</Link> : null}
           {mine && (state === "REJECTED" || state === "WITHDRAWN") ? <Link href={`/dashboard/requisitions/${job.id}/edit`} className={buttonClass}>{t("edit")}</Link> : null}
-          {mine && job.status === "REQUESTED" && approval?.status === "PENDING" ? (
+          {(mine && state === "PENDING_APPROVAL" && job.status === "REQUESTED") || (state === "REJECTED" && (mine || can(user, "jobs.approve"))) ? (
             <form action={withdrawRequisitionAction}>
               <input type="hidden" name="locale" value={locale} />
               <input type="hidden" name="jobId" value={job.id} />
-              <button type="submit" className={secondaryButtonClass}>{tJobs("withdraw")}</button>
+              <button type="submit" className={secondaryButtonClass}>{t("withdraw")}</button>
             </form>
           ) : null}
         </div>

@@ -52,6 +52,11 @@ export async function findPolicy(kind: ApprovalKind, facts: ApprovalFacts, tx: T
   };
 }
 
+/** ما يعتمد الوظيفة قبل نشرها. ما جاء من طلب احتياج وتغيّر يحتاج دائمًا معتمدًا غير من قدّمه، ولو بلا سلسلة */
+export async function jobPolicy(job: Parameters<typeof jobFacts>[0] & { requisition: object | null }, tx: Tx = db): Promise<Policy | null> {
+  return (await findPolicy("JOB", jobFacts(job), tx)) ?? (job.requisition ? REQUISITION_POLICY : null);
+}
+
 export function pendingApproval(subject: Subject, tx: Tx = db) {
   return tx.approvalRequest.findFirst({ where: { ...subjectWhere(subject), status: "PENDING" }, select: { id: true, submitterIds: true } });
 }
@@ -230,7 +235,7 @@ export async function decideStep(user: CurrentUser, stepId: string, approve: boo
         }
         return true;
       }
-      if (!approve && job.requisition) await tx.requisition.update({ where: { jobId }, data: { approvedTerms: Prisma.DbNull } });
+      if (job.requisition) await tx.requisition.update({ where: { jobId }, data: { approvedTerms: approve ? termsOf(job) : Prisma.DbNull } });
       const status = approve ? approvedJobStatus(job.publishAt) : "DRAFT";
       const moved = await tx.job.updateMany({
         where: { id: jobId, status: "PENDING_APPROVAL" },

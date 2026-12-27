@@ -447,7 +447,8 @@
       "offerAboveRangePending": "The salary range cannot change while an offer above it has not been sent. Finish its approval or lower its salary first.",
       "companyLocked": "This job has applications, so it cannot move to another company.",
       "managerSelf": "This job was already submitted or published, so you cannot make yourself its hiring manager. Ask someone who approves jobs.",
-      "requisitionRequired": "This company requires an approved hiring request before a job is created. Start from the hiring requests page."
+      "requisitionRequired": "This company requires an approved hiring request before a job is created. Start from the hiring requests page.",
+      "requisitionTermsLocked": "After publishing, only someone who approves jobs can change what the hiring request approved: title, department, manager, employment type, salary and openings."
     },
     "pipeline": "Candidate pipeline",
     "sectionCriteria": "Interview scorecard",
@@ -1664,6 +1665,7 @@
       "neededByPast": "Choose a date that hasn't passed.",
       "companyArchived": "This company is archived.",
       "templateMissing": "There is no default pipeline. Contact the administrator."
-    }
+    },
+    "withdraw": "Withdraw request"
   }
 }

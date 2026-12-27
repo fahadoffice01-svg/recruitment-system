@@ -98,7 +98,7 @@ export default async function ApprovalsPage() {
                     {facts(request).map(([label, value]) => (
                       <div key={label}>
                         <dt className="text-xs text-slate-500">{label}</dt>
-                        <dd dir="auto">{value}</dd>
+                        <dd><bdi>{value}</bdi></dd>
                       </div>
                     ))}
                   </dl>

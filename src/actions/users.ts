@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { hasLocale } from "next-intl";
 import { db } from "@/lib/db";
+import { releaseJobs } from "@/lib/requisitions";
 import { requireRole } from "@/lib/dal";
 import type { Role } from "@/generated/prisma/enums";
 import { hashPassword } from "@/lib/password";
@@ -102,6 +103,7 @@ export async function updateRoleAction(_prev: RoleChange, formData: FormData): P
     data: { role, customRoleId, ...(role === "ADMIN" && target.companyId ? { companyId: null, delegateId: null, delegateUntil: null } : {}) },
   }).catch(ifRoleGone);
   if (!updated) return { error: "roleGone" };
+  await releaseJobs({ id: parsed.data.userId });
   await logActivity({
     actorId: admin.id,
     action: "user.role_changed",
@@ -126,6 +128,7 @@ export async function toggleActiveAction(formData: FormData) {
     where: { id: userId },
     data: { isActive: !target.isActive },
   });
+  if (target.isActive) await releaseJobs({ id: userId });
   await logActivity({
     actorId: admin.id,
     action: target.isActive ? "user.deactivated" : "user.activated",
@@ -177,6 +180,7 @@ export async function setCompanyAction(formData: FormData) {
     db.user.updateMany({ where: { delegateId: userId }, data: noDelegate }),
   ]);
   if (moved.count !== 1) return;
+  await releaseJobs({ id: userId });
   await logActivity({ actorId: admin.id, action: "user.company_set", entityType: "User", entityId: userId, metadata: { from: target.companyId, to: companyId } });
   revalidatePath("/[locale]/dashboard", "layout");
 }

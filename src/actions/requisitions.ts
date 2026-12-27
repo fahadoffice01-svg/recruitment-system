@@ -4,13 +4,13 @@ import { revalidatePath } from "next/cache";
 import { hasLocale } from "next-intl";
 import { db } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
-import { cancelApproval, jobFacts, pendingApproval, startApproval } from "@/lib/approvals";
+import { jobFacts, pendingApproval, startApproval } from "@/lib/approvals";
 import { companyArchived, companyFor } from "@/lib/companies";
 import { stageRowsFor } from "@/lib/job-admin";
 import { makeSlug } from "@/lib/jobs";
 import { notifyApprovalStep } from "@/lib/notify";
 import { utcToZonedLocal } from "@/lib/pipeline";
-import { STAFF_ROLES } from "@/lib/roles";
+import { STAFF_ROLES, can } from "@/lib/roles";
 import { staffOf } from "@/lib/scope";
 import { requireScoped } from "@/lib/scope-guard";
 import { inTransaction } from "@/lib/transaction";
@@ -87,15 +87,18 @@ export async function saveRequisitionAction(_prev: RequisitionState, formData: F
   return redirect({ href: `/dashboard/requisitions/${id}`, locale });
 }
 
-/** سحب طلب ينتظر الاعتماد: لصاحبه فقط، ثم يعدّله ويرسله من جديد إن أراد */
+/** سحب طلب: لصاحبه وهو ينتظر الاعتماد أو بعد إعادته. ومن يعتمد الوظائف يسحب ما أُعيد ولم يتابعه صاحبه */
 export async function withdrawRequisitionAction(formData: FormData) {
   const user = await requireScoped(localeFrom(formData), STAFF_ROLES, formData);
   const jobId = String(formData.get("jobId") ?? "");
   const withdrawn = await inTransaction(async (tx) => {
     await tx.$queryRaw`SELECT "id" FROM "Job" WHERE "id" = ${jobId} FOR UPDATE`;
-    if (!(await tx.job.count({ where: { id: jobId, status: "REQUESTED", createdById: user.id } }))) return false;
-    if (!(await pendingApproval({ kind: "JOB", jobId }, tx))) return false;
-    await cancelApproval({ kind: "JOB", jobId }, tx);
+    const job = await tx.job.findFirst({ where: { id: jobId, status: "REQUESTED" }, select: { createdById: true, approvals: { orderBy: { createdAt: "desc" }, take: 1, select: { id: true, status: true } } } });
+    const last = job?.approvals[0];
+    if (!last || last.status === "CANCELLED") return false;
+    if (job.createdById !== user.id && !(last.status === "REJECTED" && can(user, "jobs.approve"))) return false;
+    // الخطوات تبقى بقراراتها وأسبابها
+    await tx.approvalRequest.update({ where: { id: last.id }, data: { status: "CANCELLED", decidedAt: new Date() } });
     return true;
   });
   if (withdrawn) await logActivity({ actorId: user.id, action: "requisition.withdrawn", entityType: "Job", entityId: jobId });
