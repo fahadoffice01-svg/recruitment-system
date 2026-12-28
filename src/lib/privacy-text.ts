@@ -78,7 +78,8 @@ export function defaultNotice({ months, days }: { months: number | null; days: n
 - تصحيح بياناتك من الصفحة نفسها.
 - سحب طلبك من صفحة حسابك.
 - سحب موافقتك وحذف حسابك وبياناتك من صفحة ملفك الشخصي.
-- طلب ما لا تجده في هذه الصفحات، أو الاعتراض، بالتواصل معنا.
+- طلب ما لا تجده في هذه الصفحات، أو الاعتراض، من صفحة ملفك الشخصي أو بالتواصل معنا. نرد خلال 30 يومًا، وقد نمددها مرة واحدة مع بيان السبب.
+- نحتفظ بسجل طلبك وتاريخه ونتيجته إثباتًا للرد، ويُمحى النص واسمك من طلب أرسلته من حسابك عند حذف الحساب. ولمحوهما من طلب أرسلته بغيره تواصل معنا.
 - تقديم شكوى إلى الهيئة السعودية للبيانات والذكاء الاصطناعي (سدايا).`,
     bodyEn: `This notice explains how we use your data when you create an account or apply for a job here.
 
@@ -118,7 +119,8 @@ We use your data for recruitment only: to review your application, contact you, 
 - Correct your data on the same page.
 - Withdraw an application from your account page.
 - Withdraw your consent and delete your account and data from your profile page.
-- Contact us to object, or to ask for anything you cannot find on these pages.
+- Object, or ask for anything you cannot find on these pages, from your profile page or by contacting us. We reply within 30 days, and may extend this once and tell you why.
+- We keep a record of your request, its dates and its outcome as proof of our reply. For a request sent from your account, its text and your name are erased when you delete the account. For a request sent another way, contact us to erase them.
 - Complain to the Saudi Data and Artificial Intelligence Authority (SDAIA).`,
   };
 }

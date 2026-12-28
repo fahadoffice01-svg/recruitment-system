@@ -595,6 +595,7 @@ export async function notifyFeedbackLate(interviewId: string, alert: boolean) {
   );
 }
 
+const longDate = (date: Date, locale: Loc) => new Intl.DateTimeFormat(locale === "ar" ? "ar-SA-u-ca-gregory-nu-latn" : "en-GB", { dateStyle: "long", timeZone: APP_TIMEZONE }).format(date);
 const leaveUrl = (profileId: string, locale: Loc) => `${appUrl()}/${locale}/talent-pool/leave?p=${profileId}&t=${leaveToken(profileId, process.env.AUTH_SECRET ?? "")}`;
 const companyName = (company: { nameAr: string; nameEn: string }, locale: Loc) => (locale === "ar" ? company.nameAr : company.nameEn);
 
@@ -636,7 +637,7 @@ export async function notifyTalentExpiring(consentId: string): Promise<boolean> 
   if (!consent) return true;
   const { user } = consent.profile;
   const l = user.locale;
-  const date = new Intl.DateTimeFormat(l === "ar" ? "ar-SA-u-ca-gregory-nu-latn" : "en-GB", { dateStyle: "long", timeZone: APP_TIMEZONE }).format(consent.expiresAt);
+  const date = longDate(consent.expiresAt, l);
   const job: EmailJob = {
     event: "pool.expiring",
     userId: user.id,
@@ -651,4 +652,28 @@ export async function notifyTalentExpiring(consentId: string): Promise<boolean> 
     },
   };
   return enqueueEmails([job], { delaySeconds: 6 * 3600 });
+}
+
+/** إلى مسؤول الطلب ما دام مدير نظام نشطًا، وإلا كل مدراء النظام. بلا اسم صاحبه ولا نصه */
+export async function notifyDataRequestStaff(requestId: string, event: "data_request.received" | "data_request.due" | "data_request.overdue"): Promise<boolean> {
+  const request = await db.dataRequest.findUnique({ where: { id: requestId }, select: { number: true, dueAt: true, assigneeId: true } });
+  if (!request) return true;
+  const admins = await db.user.findMany({ where: { role: "ADMIN", isActive: true }, select: { id: true, locale: true } });
+  const assignee = admins.filter((a) => a.id === request.assigneeId);
+  return enqueueEmails(
+    jobsFor(event, assignee.length ? assignee : admins, (l) => ({ number: String(request.number), date: longDate(request.dueAt, l), link: `${appUrl()}/${l}/dashboard/data-requests` })),
+  );
+}
+
+/** إلى صاحب الطلب إن أرسله من حسابه. نص الرد لا يخرج في البريد. تعيد false إن لم تُرسل رسالة، فيبلغه المدير بنفسه */
+export async function notifyDataRequestCandidate(requestId: string, event: "data_request.extended" | "data_request.closed"): Promise<boolean> {
+  const request = await db.dataRequest.findUnique({
+    where: { id: requestId },
+    select: { number: true, dueAt: true, extensionReason: true, profile: { select: { user: { select: { id: true, name: true, email: true, locale: true } } } } },
+  });
+  const user = request?.profile?.user;
+  if (!user) return false;
+  const vars: Record<string, string> = { name: user.name ?? user.email, number: String(request.number), link: `${appUrl()}/${user.locale}/account/profile#data-requests` };
+  if (event === "data_request.extended") Object.assign(vars, { date: longDate(request.dueAt, user.locale), reason: request.extensionReason ?? "" });
+  return enqueueEmails([{ event, userId: user.id, vars }]);
 }

@@ -13,6 +13,7 @@ import { appUrl, notifyInterview } from "@/lib/notify";
 import { runAutomations } from "@/lib/automation";
 import { AUTOMATION_QUEUE, EMAIL_QUEUE, REMINDER_QUEUE, RETENTION_QUEUE, getBoss, type EmailJob } from "@/lib/queue";
 import { startWebhooks } from "@/lib/webhooks";
+import { maintainDataRequests } from "@/lib/data-requests";
 import { deleteObjects } from "@/lib/storage";
 import { liveConsent, maintainTalentPool, pooledWhere } from "@/lib/talent-pool";
 import { purgeDocuments, retentionMonths } from "@/lib/requirements";
@@ -168,13 +169,10 @@ export async function startWorker() {
     await processInvites();
   });
   await boss.work(RETENTION_QUEUE, async () => {
-    // تعطل تخزين الملفات لا يوقف تنبيه المفاتيح وحذف سجلاتها
-    try {
-      await maintainTalentPool();
-      await applyRetention();
-    } finally {
-      await maintainApi();
-    }
+    // خلل في مهمة لا يوقف ما بعدها، ومهلة طلبات البيانات نظامية فهي الأولى
+    const failed: unknown[] = [];
+    for (const task of [maintainDataRequests, maintainTalentPool, applyRetention, maintainApi]) await task().catch((error: unknown) => failed.push(error));
+    if (failed.length) throw new AggregateError(failed, "daily maintenance failed");
   });
   await boss.work(AUTOMATION_QUEUE, async () => {
     await runAutomations();

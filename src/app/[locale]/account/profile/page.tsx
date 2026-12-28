@@ -6,6 +6,7 @@ import { requireCandidate } from "@/lib/dal";
 import { FormError, secondaryButtonClass } from "@/components/ui";
 import { Section } from "@/components/ui-extra";
 import { ConsentHistory, NoticeBanner } from "@/components/privacy/notice-banner";
+import { RequestsSection } from "@/components/candidate/requests-section";
 import { PoolSection } from "@/components/candidate/pool-section";
 import { DeleteAccountForm, ProfileForm, UploadResumeForm } from "@/components/candidate/profile-forms";
 
@@ -82,6 +83,8 @@ export default async function ProfilePage({ searchParams }: PageProps<"/[locale]
         <a href={`/api/account/export?locale=${locale}`} className={secondaryButtonClass}>{t("dataDownload")}</a>
         <ConsentHistory locale={locale} profileId={profile.id} />
       </Section>
+
+      <RequestsSection locale={locale} profileId={profile.id} />
 
       <Section title={t("deleteTitle")}>
         <DeleteAccountForm />
