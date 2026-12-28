@@ -5,10 +5,11 @@ import { useLocale, useTranslations } from "next-intl";
 import { archiveCompanyAction, saveCompanyAction, setLogoAction } from "@/actions/companies";
 import { CompanyLogo } from "@/components/company-logo";
 import { ConfirmButton } from "@/components/confirm-button";
-import { Field, FormError, buttonClass, secondaryButtonClass } from "@/components/ui";
+import { Field, FormError, buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
 import { MAX_LOGO_BYTES } from "@/lib/logo-type";
+import { POOL_MONTHS } from "@/lib/validation";
 
-export function CompanyForm({ company }: { company?: { id: string; version: string; nameAr: string; nameEn: string; requireRequisition: boolean } }) {
+export function CompanyForm({ company }: { company?: { id: string; version: string; nameAr: string; nameEn: string; requireRequisition: boolean; talentPoolMonths: number } }) {
   const t = useTranslations("Companies");
   const locale = useLocale();
   const [state, action, pending] = useActionState(saveCompanyAction, undefined);
@@ -30,6 +31,12 @@ export function CompanyForm({ company }: { company?: { id: string; version: stri
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" name="requireRequisition" defaultChecked={company?.requireRequisition} className="mt-1" />
         <span>{t("requireRequisition")}<span className="block text-xs text-slate-500">{t("requireRequisitionHint")}</span></span>
+      </label>
+      <label className="block space-y-1.5 text-sm">
+        <span>{t("talentPool")}<span className="block text-xs text-slate-500">{t("talentPoolHint")}</span></span>
+        <select name="talentPoolMonths" defaultValue={company?.talentPoolMonths ?? 0} className={`${inputClass} max-w-48`}>
+          {POOL_MONTHS.map((n) => <option key={n} value={n}>{t("talentPoolMonths", { count: n })}</option>)}
+        </select>
       </label>
     </form>
   );

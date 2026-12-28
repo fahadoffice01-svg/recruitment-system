@@ -31,7 +31,7 @@ export default async function CompaniesPage() {
             </span>
           </summary>
           <div className="mt-4 space-y-4">
-            <CompanyForm key={c.updatedAt.toISOString()} company={{ id: c.id, version: c.updatedAt.toISOString(), nameAr: c.nameAr, nameEn: c.nameEn, requireRequisition: c.requireRequisition }} />
+            <CompanyForm key={c.updatedAt.toISOString()} company={{ id: c.id, version: c.updatedAt.toISOString(), nameAr: c.nameAr, nameEn: c.nameEn, requireRequisition: c.requireRequisition, talentPoolMonths: c.talentPoolMonths }} />
             <LogoForm companyId={c.id} logo={c.logo} name={ar ? c.nameAr : c.nameEn} />
             <ArchiveForm companyId={c.id} archived={!!c.archivedAt} />
           </div>

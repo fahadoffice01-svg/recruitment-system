@@ -60,6 +60,7 @@ export function defaultNotice({ months, days }: { months: number | null; days: n
 
 ## من يطلع عليها
 - فريق التوظيف والمدير المباشر والمقيّمون في الشركة صاحبة الوظيفة، ومن يدير التوظيف في مجموعتها.
+- إن وافقت على بنك المواهب، يرى فريق التوظيف في الشركات المذكورة في موافقتك ملفك وسيرك، وقد يدعوك إلى التقديم.
 - من يعتمد العرض الوظيفي يرى اسمك وراتب العرض.
 - عند تعيينك قد تُنقل بياناتك إلى أنظمة الموارد البشرية في الشركة. وقد يصل إلى أنظمتها المتصلة وضع الطلبات دون أسماء أصحابها.
 - لا نبيع بياناتك، ولا نرسل سيرتك إلى خدمة خارجية لتحليلها.
@@ -67,6 +68,7 @@ export function defaultNotice({ months, days }: { months: number | null; days: n
 ## مدة الاحتفاظ
 - ${months ? `تُحذف الطلبات المرفوضة والمنسحبة بعد ${arMonths(months)}، ومعها السير غير المرتبطة بأي طلب.` : "لا يوجد حذف تلقائي للطلبات المغلقة حاليًا، ويمكنك حذف حسابك في أي وقت."}
 - ${days ? `تُحذف المستندات المرفوعة في المراحل بعد ${arDays(days)} من رفض الطلب أو سحبه.` : "تُحذف المستندات المرفوعة في المراحل مع حذف الطلب."}
+- إن وافقت على بنك المواهب، وهي موافقة مستقلة واختيارية، يبقى ملفك وسيرك لوظائف قادمة حتى تنتهي مدتها أو تسحبها.
 - يبقى حسابك وطلبك القائم وبيانات تعيينك حتى تحذف الحساب.
 - قد تبقى نسخة من المحذوف في النسخ الاحتياطية حتى تنتهي مدتها.
 - نحتفظ بأعداد عامة عن كل وظيفة لا تدل عليك، وبسجل للإجراءات في النظام برموز داخلية دون اسمك أو بيانات تواصلك.
@@ -98,6 +100,7 @@ We use your data for recruitment only: to review your application, contact you, 
 
 ## Who can see it
 - The hiring team, hiring manager and interviewers of the company that posted the job, and those who manage hiring in its group.
+- If you agree to join the talent pool, the hiring teams of the companies named in your consent can see your profile and resumes, and may invite you to apply.
 - Those who approve a job offer see your name and the offered salary.
 - If you are hired, your data may be transferred to the company's HR systems. Its connected systems may also receive the status of applications, without applicants' names.
 - We do not sell your data or send your resume to an outside service for analysis.
@@ -105,6 +108,7 @@ We use your data for recruitment only: to review your application, contact you, 
 ## How long we keep it
 - ${months ? `Rejected and withdrawn applications are deleted after ${en(months, "month")}, along with resumes not attached to any application.` : "Closed applications are not deleted automatically at present. You can delete your account at any time."}
 - ${days ? `Documents uploaded during the stages are deleted ${en(days, "day")} after an application is rejected or withdrawn.` : "Documents uploaded during the stages are deleted with the application."}
+- If you agree to join the talent pool, which is a separate and optional consent, your profile and resumes stay for future jobs until it ends or you withdraw it.
 - Your account, open applications and hiring data remain until you delete the account.
 - Deleted data may remain in backups until those expire.
 - We keep general counts for each job that do not identify you, and a log of actions in the system that uses internal codes, without your name or contact details.

@@ -19,7 +19,7 @@ export type CareersFilters = {
 };
 
 /** شرط الوظيفة المنشورة التي لم ينتهِ موعد التقديم عليها */
-function openJobsWhere(): Prisma.JobWhereInput {
+export function openJobsWhere(): Prisma.JobWhereInput {
   return {
     status: "PUBLISHED",
     OR: [{ closesAt: null }, { closesAt: { gte: new Date() } }],
@@ -29,6 +29,7 @@ function openJobsWhere(): Prisma.JobWhereInput {
 const publicJobSelect = {
   id: true,
   slug: true,
+  companyId: true,
   titleAr: true,
   titleEn: true,
   location: true,

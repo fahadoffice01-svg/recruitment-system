@@ -99,7 +99,10 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
 
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-6 py-12">
-      <h1 className="text-3xl font-bold">{t("candidatesTitle")}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-3xl font-bold">{t("candidatesTitle")}</h1>
+        <Link href="/dashboard/talent-pool" className={secondaryButtonClass}>{t("talentPool")}</Link>
+      </div>
 
       <form className="grid gap-3 rounded-xl border border-slate-200 p-4 sm:grid-cols-6 dark:border-slate-800" role="search">
         <input name="q" defaultValue={q} placeholder={t("searchPlaceholder")} aria-label={t("searchPlaceholder")} className={`${inputClass} sm:col-span-2`} />

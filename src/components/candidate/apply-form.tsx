@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { applyAction } from "@/actions/candidate";
 import { FormError, buttonClass, inputClass } from "@/components/ui";
 import { Section } from "@/components/ui-extra";
+import { PoolField, type PoolChoice } from "@/components/candidate/pool-field";
 import { ConsentField, noticeLink, type ShownNotice } from "@/components/privacy/consent-field";
 
 export type ApplyQuestion = {
@@ -20,12 +21,14 @@ export function ApplyForm({
   resumes,
   questions,
   notice,
+  pool,
 }: {
   slug: string;
   source: string | null;
   resumes: { id: string; fileName: string }[];
   questions: ApplyQuestion[];
   notice: ShownNotice;
+  pool: PoolChoice[];
 }) {
   const t = useTranslations("Apply");
   const locale = useLocale();
@@ -129,6 +132,12 @@ export function ApplyForm({
       </label>
 
       <ConsentField notice={notice}>{t.rich("consent", { link: noticeLink(notice) })}</ConsentField>
+
+      {pool.length ? (
+        <Section title={t("poolTitle")}>
+          <PoolField key={pool.map((o) => o.text).join()} options={pool} />
+        </Section>
+      ) : null}
 
       <button type="submit" disabled={pending} className={buttonClass}>
         {pending ? t("pending") : t("submit")}

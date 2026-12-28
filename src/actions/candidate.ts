@@ -17,6 +17,8 @@ import { cleanSource } from "@/lib/source";
 import { answerPasses, isValidAnswer, screeningScore } from "@/lib/screening";
 import { deleteFolder, deleteObjects } from "@/lib/storage";
 import { answerableOffer } from "@/lib/offers";
+import { chosenOption } from "@/lib/talent-options";
+import { recordConsent, type PoolOption } from "@/lib/talent-pool";
 import { inTransaction } from "@/lib/transaction";
 import { redirect } from "@/i18n/navigation";
 import { routing } from "@/i18n/routing";
@@ -112,6 +114,18 @@ export async function deleteResumeAction(formData: FormData) {
   revalidatePath("/[locale]/account", "layout");
 }
 
+async function joinFromApplication(userId: string, profileId: string, option: PoolOption | null): Promise<boolean> {
+  if (!option) return false;
+  try {
+    const id = await db.$transaction((tx) => recordConsent(tx, profileId, option, "APPLICATION"));
+    if (id) await logActivity({ actorId: userId, action: "talent_pool.joined", entityType: "TalentConsent", entityId: id });
+    return true;
+  } catch (error) {
+    console.error("[talent-pool] consent not recorded", error);
+    return false;
+  }
+}
+
 export async function applyAction(
   _prev: CandidateFormState,
   formData: FormData,
@@ -136,6 +150,8 @@ export async function applyAction(
 
   const noticeId = formData.get("consent") === "on" ? await shownNotice(formData) : null;
   if (!noticeId) return { error: "consentRequired" };
+  // موافقة مستقلة، وغيابها أو تغيّر عرضها لا يمنع التقديم
+  const pool = await chosenOption(formData, locale);
 
   // الإجابات: نتحقق من كل سؤال ونحسب الاجتياز في الخادم
   const answers: { questionId: string; value: string; passed: boolean | null }[] = [];
@@ -205,8 +221,10 @@ export async function applyAction(
     metadata: { jobId: job.id },
   });
   await notifyApplicationSubmitted(application.id, knockedOut);
+  // الطلب وصل. خلل هنا لا يظهر كأنه فشل التقديم، ويُبلَّغ من وضع العلامة ولم تُسجل موافقته
+  const missed = formData.get("pool") === "on" && !(await joinFromApplication(user.id, profile.id, pool));
 
-  return redirect({ href: `/account?applied=${application.id}`, locale });
+  return redirect({ href: `/account?applied=${application.id}${missed ? "&pool=missed" : ""}`, locale });
 }
 
 export async function withdrawAction(formData: FormData) {

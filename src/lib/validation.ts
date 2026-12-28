@@ -210,7 +210,10 @@ export type ScreeningQuestionInput = z.infer<typeof screeningQuestionSchema>;
 
 const names = { nameAr: z.string().trim().min(2).max(100), nameEn: z.string().trim().min(2).max(100) };
 
-export const companySchema = z.object({ ...names, requireRequisition: z.preprocess((v) => v === "on", z.boolean()) });
+/** مدد بنك المواهب بالشهور، و0 يعني أن الشركة لا تستخدمه */
+export const POOL_MONTHS = [0, 6, 12, 18, 24] as const;
+
+export const companySchema = z.object({ ...names, talentPoolMonths: z.coerce.number().pipe(z.literal(POOL_MONTHS)), requireRequisition: z.preprocess((v) => v === "on", z.boolean()) });
 export const departmentSchema = z.object({ ...names, sector: z.string().trim().max(100).transform((s) => s || null) });
 
 export const privacyNoticeSchema = z.object({

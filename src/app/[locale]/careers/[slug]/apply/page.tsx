@@ -9,6 +9,8 @@ import { buttonClass } from "@/components/ui";
 import { ApplyForm } from "@/components/candidate/apply-form";
 import { currentNotice } from "@/lib/privacy";
 import { cleanSource } from "@/lib/source";
+import { poolOptions, uncovered } from "@/lib/talent-options";
+import { GROUP, liveConsents } from "@/lib/talent-pool";
 
 export default async function ApplyPage({ params, searchParams }: PageProps<"/[locale]/careers/[slug]/apply">) {
   const { slug } = await params;
@@ -29,7 +31,7 @@ export default async function ApplyPage({ params, searchParams }: PageProps<"/[l
   const ar = locale === "ar";
   const title = ar ? job.titleAr : job.titleEn;
 
-  const [existing, resumes, notice] = await Promise.all([
+  const [existing, resumes, notice, pool, live] = await Promise.all([
     db.application.findUnique({
       where: { jobId_profileId: { jobId: job.id, profileId: profile.id } },
       select: { id: true },
@@ -40,7 +42,10 @@ export default async function ApplyPage({ params, searchParams }: PageProps<"/[l
       select: { id: true, fileName: true },
     }),
     currentNotice(),
+    poolOptions(locale),
+    liveConsents(profile.id),
   ]);
+  const poolChoices = uncovered(pool, live).filter((o) => o.target === GROUP || o.target === job.companyId);
 
   return (
     <div className="mx-auto max-w-3xl px-6 py-12">
@@ -56,6 +61,7 @@ export default async function ApplyPage({ params, searchParams }: PageProps<"/[l
             slug={job.slug}
             source={source}
             resumes={resumes}
+            pool={poolChoices.some((o) => o.target === job.companyId) ? poolChoices : []}
             notice={{ id: notice.id, number: notice.number }}
             questions={job.questions.map((q) => ({
               id: q.id,

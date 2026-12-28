@@ -6,6 +6,7 @@ import { requireCandidate } from "@/lib/dal";
 import { FormError, secondaryButtonClass } from "@/components/ui";
 import { Section } from "@/components/ui-extra";
 import { ConsentHistory, NoticeBanner } from "@/components/privacy/notice-banner";
+import { PoolSection } from "@/components/candidate/pool-section";
 import { DeleteAccountForm, ProfileForm, UploadResumeForm } from "@/components/candidate/profile-forms";
 
 export default async function ProfilePage({ searchParams }: PageProps<"/[locale]/account/profile">) {
@@ -72,6 +73,8 @@ export default async function ProfilePage({ searchParams }: PageProps<"/[locale]
         )}
         <UploadResumeForm />
       </Section>
+
+      <PoolSection locale={locale} profileId={profile.id} />
 
       <Section title={t("dataTitle")}>
         <FormError message={exported === "limit" ? t("dataLimit") : undefined} />

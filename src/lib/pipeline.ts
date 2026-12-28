@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import type { CurrentUser } from "@/lib/dal";
 import { can, isStaff } from "@/lib/roles";
 import { applicationScope } from "@/lib/scope";
+import { isPooledResume } from "@/lib/talent-pool";
 
 export { APP_TIMEZONE, endOfZonedDay, utcToZonedLocal, zonedLocalToUtc } from "@/lib/zoned-time";
 
@@ -47,9 +48,10 @@ export async function editsApplication(user: CurrentUser, applicationId: string)
   return !user.companyId || (await db.application.count({ where: { id: applicationId, ...applicationScope(user) } })) > 0;
 }
 
-/** سيرة قُدّم بها على وظيفة ضمن نطاق فريق التوظيف، أو أُسند صاحبها إلى هذا الموظف */
+/** سيرة قُدّم بها على وظيفة ضمن نطاق فريق التوظيف، أو وافق صاحبها على بنك المواهب لشركته، أو أُسند إلى هذا الموظف */
 export async function staffCanSeeResume(user: CurrentUser, resumeId: string): Promise<boolean> {
   if (can(user, "candidates.manage") && (!user.companyId || (await db.application.count({ where: { resumeId, ...applicationScope(user) } })) > 0)) return true;
+  if (can(user, "candidates.manage") && (await isPooledResume(user, resumeId))) return true;
   return isStaff(user.role) && interviewerCanSeeResume(user.id, resumeId);
 }
 
