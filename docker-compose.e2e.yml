@@ -1,6 +1,6 @@
 # للاختبارات الآلية فقط:
 #   docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --build
-# يضيف جهة هوية تجريبية، ونسخة ثانية من التطبيق على المنفذ 3001 يُلزم فيها الدخول الموحد.
+# يضيف جهة هوية تجريبية، ومستقبل إشعارات (Webhooks)، ونسخة ثانية من التطبيق على المنفذ 3001 يُلزم فيها الدخول الموحد.
 
 services:
   idp:
@@ -11,8 +11,17 @@ services:
     ports:
       - "127.0.0.1:9400:9400"
 
+  receiver:
+    image: node:22-alpine
+    command: ["node", "/mock-receiver.mjs"]
+    volumes:
+      - ./e2e/fixtures/mock-receiver.mjs:/mock-receiver.mjs:ro
+    ports:
+      - "127.0.0.1:9500:9500"
+
   app:
     environment: &sso
+      WEBHOOK_INTERNAL_ORIGINS: http://receiver:9500
       OIDC_ISSUER: http://idp:9400
       OIDC_CLIENT_ID: ats-e2e
       OIDC_CLIENT_SECRET: e2e-only-secret

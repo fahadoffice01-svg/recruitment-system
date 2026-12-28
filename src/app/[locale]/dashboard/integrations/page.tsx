@@ -2,6 +2,8 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
 import { io } from "next/cache";
 import { revokeApiKeyAction } from "@/actions/api-keys";
+import { Link } from "@/i18n/navigation";
+import { secondaryButtonClass } from "@/components/ui";
 import { ConfirmButton } from "@/components/confirm-button";
 import { Section } from "@/components/ui-extra";
 import { normalizeScopes, scopeKey } from "@/lib/api-scopes";
@@ -41,6 +43,7 @@ export default async function IntegrationsPage() {
         <h1 className="text-3xl font-bold">{t("title")}</h1>
         <p className="text-sm text-slate-600 dark:text-slate-400">{t("intro")}</p>
         <p className="text-sm text-slate-600 dark:text-slate-400">{t("address")} <code dir="ltr">{appUrl()}/api/v1</code></p>
+        <p><Link href="/dashboard/integrations/webhooks" className={secondaryButtonClass}>{t("webhooksLink")}</Link></p>
       </div>
 
       <Section title={t("new")}>

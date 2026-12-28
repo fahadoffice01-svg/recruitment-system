@@ -79,6 +79,7 @@ model User {
   recruitedJobs        Job[]                    @relation("JobRecruiter")
   closedJobs           JobClosing[]
   privacyNotices       PrivacyNotice[]
+  webhooksCreated      WebhookEndpoint[]
   reviewsRequested     ManagerReview[]          @relation("ReviewRequestedBy")
   reviewsDecided       ManagerReview[]          @relation("ReviewDecidedBy")
   approvalRequests     ApprovalRequest[]
@@ -199,6 +200,7 @@ model Company {
   customRules      CustomRule[]
   approvalPolicies ApprovalPolicy[]
   apiKeys          ApiKey[]
+  webhooks         WebhookEndpoint[]
 }
 
 model Department {
@@ -1215,4 +1217,61 @@ model PrivacyConsent {
   @@index([profileId, createdAt])
   @@index([noticeId])
   @@index([applicationId])
+}
+
+// ───────────── الإشعارات الفورية (Webhooks) ─────────────
+
+// عنوان في نظام آخر يُبلَّغ بالأحداث. الإشعار بمعرّف السجل فقط، والتفاصيل من واجهة الربط بمفتاحها
+model WebhookEndpoint {
+  id             String    @id @default(cuid())
+  name           String
+  url            String
+  events         String[]
+  // السر مشفّر بمفتاح مشتق من AUTH_SECRET، لأن التوقيع يحتاجه نفسه لا بصمته
+  secret         String
+  // السر السابق يوقّع معه حتى هذا الوقت، ليُبدَّل في النظام الآخر دون انقطاع
+  oldSecret      String?
+  oldSecretUntil DateTime?
+  active         Boolean   @default(true)
+  // وقت الإيقاف التلقائي بعد يوم من الفشل المتصل
+  failedAt       DateTime?
+  // وقت إبلاغ مدراء النظام بذلك الإيقاف
+  notifiedAt     DateTime?
+  lastSuccessAt  DateTime?
+  createdAt      DateTime  @default(now())
+  // فارغ يعني كل الشركات
+  companyId      String?
+  createdById    String?
+
+  company    Company?          @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  createdBy  User?             @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  deliveries WebhookDelivery[]
+}
+
+enum DeliveryStatus {
+  PENDING
+  DELIVERED
+  FAILED
+}
+
+// إشعار واحد لعنوان واحد. يكتبه مشغّل (trigger) في معاملة التغيير نفسها مهما كان مصدره، فلا يضيع ولا يسبق الحفظ
+model WebhookDelivery {
+  id            String         @id
+  endpointId    String
+  type          String
+  recordId      String
+  status        DeliveryStatus @default(PENDING)
+  attempts      Int            @default(0)
+  nextAttemptAt DateTime
+  // رد النظام الآخر: رمز HTTP، أو رمز الخطأ إن لم يصل رد. نص الرد لا يُحفظ
+  httpStatus    Int?
+  error         String?
+  createdAt     DateTime
+  attemptedAt   DateTime?
+
+  endpoint WebhookEndpoint @relation(fields: [endpointId], references: [id], onDelete: Cascade)
+
+  @@index([endpointId, status, nextAttemptAt])
+  @@index([endpointId, createdAt])
+  @@index([createdAt])
 }

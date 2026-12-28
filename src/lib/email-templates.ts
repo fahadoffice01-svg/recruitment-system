@@ -28,6 +28,14 @@ export const EMAIL_EVENTS = {
     bodyAr: "ينتهي مفتاح الربط «{{key}}» في {{date}}، ثم يتوقف النظام المتصل به عن قراءة البيانات.\n\nأنشئ مفتاحًا جديدًا وضعه في النظام الآخر، ثم أوقف القديم.",
     bodyEn: "The API key “{{key}}” expires on {{date}}. After that, the connected system can no longer read data.\n\nCreate a new key, put it in the other system, then revoke the old one.",
   },
+  "webhook.disabled": {
+    audience: "staff",
+    vars: ["name", "link"],
+    subjectAr: "توقفت الإشعارات إلى «{{name}}»",
+    subjectEn: "Notifications to “{{name}}” have stopped",
+    bodyAr: "لم يستجب «{{name}}» منذ يوم كامل رغم تكرار المحاولة، فأوقفنا الإشعارات الفورية إليه.\n\nراجع سجل الإرسال، ثم شغّله بعد إصلاح الخلل واضغط «إعادة كل ما فشل». ما حدث أثناء التوقف يقرؤه النظام الآخر من واجهة الربط.",
+    bodyEn: "“{{name}}” has not accepted any notification for a full day despite repeated attempts, so we stopped sending to it.\n\nCheck the delivery log, then turn it on again once the problem is fixed and choose “Retry all failed”. The other system can read what happened meanwhile from the API.",
+  },
   "application.received": {
     audience: "candidate",
     vars: ["name", "job", "link"],
@@ -325,7 +333,7 @@ export type EmailEvent = keyof typeof EMAIL_EVENTS;
  * نص معدّل قد يرسل الرابط إلى موقع آخر ويتيح الاستيلاء على حساب المدير.
  * وتنبيهات مدير النظام ثابتة أيضًا حتى لا تُخفى.
  */
-const FIXED_EVENTS: readonly EmailEvent[] = ["auth.password_reset", "auth.emergency_login", "api.key_expiring"];
+const FIXED_EVENTS: readonly EmailEvent[] = ["auth.password_reset", "auth.emergency_login", "api.key_expiring", "webhook.disabled"];
 export const isCustomizable = (event: EmailEvent) => !FIXED_EVENTS.includes(event);
 
 export function isEmailEvent(value: string): value is EmailEvent {

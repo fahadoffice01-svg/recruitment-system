@@ -3,6 +3,7 @@ import { ACCESS_LOG_DAYS, DELETION_DAYS } from "@/lib/api";
 import { db } from "@/lib/db";
 import { appUrl } from "@/lib/notify";
 import { enqueueEmails } from "@/lib/queue";
+import { WEBHOOK_LOG_DAYS, reportStopped } from "@/lib/webhooks";
 
 const DAY = 24 * 3600 * 1000;
 export const WARN_DAYS = 14;
@@ -12,6 +13,11 @@ export async function maintainApi(now = new Date()) {
   const before = (days: number) => ({ lt: new Date(now.getTime() - days * DAY) });
   await db.apiAccess.deleteMany({ where: { createdAt: before(ACCESS_LOG_DAYS) } });
   await db.deletedApplication.deleteMany({ where: { deletedAt: before(DELETION_DAYS) } });
+
+  // سجل الإشعارات الفورية، والأسرار التي انتهى تداخلها
+  await db.webhookDelivery.deleteMany({ where: { createdAt: before(WEBHOOK_LOG_DAYS) } });
+  await db.webhookEndpoint.updateMany({ where: { oldSecretUntil: { lt: now } }, data: { oldSecret: null, oldSecretUntil: null } });
+  await reportStopped();
 
   const expiring = await db.apiKey.findMany({
     where: { revokedAt: null, warnedAt: null, lastUsedAt: { not: null }, expiresAt: { gt: now, lte: new Date(now.getTime() + WARN_DAYS * DAY) } },

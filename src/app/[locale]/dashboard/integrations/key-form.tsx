@@ -23,7 +23,7 @@ export function ApiKeyForm({ companies }: { companies: { id: string; name: strin
 
   return (
     <div className="space-y-6">
-      {result?.key ? <NewKey key={result.key} value={result.key} /> : null}
+      {result?.key ? <SecretOnce key={result.key} value={result.key} message={t("copyNow")} /> : null}
       <form
         key={added}
         className="space-y-4"
@@ -77,13 +77,13 @@ export function ApiKeyForm({ companies }: { companies: { id: string; name: strin
   );
 }
 
-/** المفتاح يظهر هنا مرة واحدة، ولا يمكن استرجاعه بعدها */
-function NewKey({ value }: { value: string }) {
+/** مفتاح أو سر يظهر هنا مرة واحدة، ولا يمكن استرجاعه بعدها */
+export function SecretOnce({ value, message }: { value: string; message: string }) {
   const t = useTranslations("Integrations");
   const [copied, setCopied] = useState(false);
   return (
     <div role="status" className="space-y-3 rounded-md bg-amber-50 p-4 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
-      <p className="font-medium">{t("copyNow")}</p>
+      <p className="font-medium">{message}</p>
       <div className="flex flex-wrap items-center gap-3">
         <code data-api-key dir="ltr" className="select-all break-all">{value}</code>
         <button

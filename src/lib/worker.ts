@@ -12,6 +12,7 @@ import { maintainApi } from "@/lib/api-maintenance";
 import { appUrl, notifyInterview } from "@/lib/notify";
 import { runAutomations } from "@/lib/automation";
 import { AUTOMATION_QUEUE, EMAIL_QUEUE, REMINDER_QUEUE, RETENTION_QUEUE, getBoss, type EmailJob } from "@/lib/queue";
+import { startWebhooks } from "@/lib/webhooks";
 import { deleteObjects } from "@/lib/storage";
 import { purgeDocuments, retentionMonths } from "@/lib/requirements";
 import { createResetToken } from "@/lib/password-reset";
@@ -172,5 +173,6 @@ export async function startWorker() {
   await boss.schedule(REMINDER_QUEUE, "*/15 * * * *", null, { tz });
   await boss.schedule(AUTOMATION_QUEUE, "* * * * *", null, { tz });
   await boss.schedule(RETENTION_QUEUE, "0 3 * * *", null, { tz });
+  startWebhooks();
   console.log("[worker] started");
 }

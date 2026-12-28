@@ -1691,7 +1691,8 @@
     "errors": {
       "invalid": "Enter a name and choose what the key can read.",
       "companyGone": "This company is no longer available. Refresh the page."
-    }
+    },
+    "webhooksLink": "Notifications (webhooks)"
   },
   "Requisitions": {
     "title": "Hiring requests",
@@ -1832,5 +1833,86 @@
     "document": "Document",
     "reason": "Reason",
     "none": "None"
+  },
+  "Webhooks": {
+    "title": "Notifications (webhooks)",
+    "intro": "The other system is told within seconds, for example when a job is published or a candidate is hired, instead of asking again and again. A notification carries only the record ID. The system reads the details with its API key.",
+    "back": "API keys",
+    "new": "New endpoint",
+    "name": "Name",
+    "nameHint": "The system that receives notifications",
+    "url": "URL",
+    "urlHint": "Starts with https and is public. Systems inside the company network must first be allowed by whoever runs the server.",
+    "company": "Company",
+    "allCompanies": "All companies",
+    "chooseEvents": "Events",
+    "create": "Add",
+    "save": "Save",
+    "saved": "Saved.",
+    "edit": "Edit",
+    "copySecret": "Copy the signing secret now and store it in the other system, so it can check that notifications come from us. It will not be shown again.",
+    "copyRotated": "This is the new secret. Put it in the other system within 24 hours; the previous one stays valid until then. It will not be shown again.",
+    "events": {
+      "job_published": "Job published",
+      "job_closed": "Job closed",
+      "application_created": "New application",
+      "application_updated": "Application stage or status changed",
+      "application_hired": "Candidate hired",
+      "application_deleted": "Applicant data permanently deleted",
+      "ping": "Test"
+    },
+    "states": {
+      "active": "Active",
+      "paused": "Paused",
+      "failed": "Stopped automatically after a day of failures"
+    },
+    "lastSuccess": "Last delivered {date}",
+    "neverSent": "Nothing delivered yet",
+    "oldSecret": "Previous secret valid until {date}",
+    "ping": "Send a test",
+    "pingOk": "The test arrived and the system answered {status}.",
+    "pingFailed": "The test failed: {reason}",
+    "pause": "Pause",
+    "pauseConfirm": "What happens while paused will not be sent to “{name}” later. Continue?",
+    "resume": "Turn on",
+    "rotate": "New secret",
+    "rotateConfirm": "A new secret will be created and the previous one stops after 24 hours. Any older secret stops now. Continue?",
+    "delete": "Delete",
+    "deleteConfirm": "“{name}” and its delivery log will be permanently deleted. Continue?",
+    "log": "Delivery log",
+    "logHint": "The last {count} notifications. The log is kept for 30 days.",
+    "columns": {
+      "time": "Time",
+      "event": "Event",
+      "record": "Record",
+      "status": "Status",
+      "attempts": "Attempts",
+      "action": "Action"
+    },
+    "status": {
+      "PENDING": "Waiting",
+      "DELIVERED": "Delivered",
+      "FAILED": "Failed"
+    },
+    "next": "Next {date}",
+    "retry": "Retry",
+    "retryAll": "Retry all failed",
+    "reasons": {
+      "status": "The system answered {status}",
+      "timeout": "No answer within 10 seconds",
+      "dns": "Server name not found",
+      "tls": "Invalid https certificate",
+      "connection": "Could not connect to the server",
+      "blocked": "The URL points to an address that is not allowed",
+      "secret": "The secret cannot be read. Create a new one"
+    },
+    "errors": {
+      "invalid": "Enter a name and URL, and choose at least one event.",
+      "url": "The URL must be a full https address without a username or password.",
+      "blocked": "This URL points to the internal network or a reserved address. If it is an internal system, add its address to WEBHOOK_INTERNAL_ORIGINS on the server.",
+      "companyGone": "This company is no longer available. Refresh the page.",
+      "gone": "This endpoint was changed or deleted. Refresh the page.",
+      "tooMany": "Too many tests. Wait a minute."
+    }
   }
 }
