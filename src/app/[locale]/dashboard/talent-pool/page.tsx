@@ -141,7 +141,8 @@ export default async function TalentPoolPage({ searchParams }: PageProps<"/[loca
                 <div className="min-w-0 flex-1 space-y-1">
                   <p className="font-semibold" dir="auto">{r.user.name ?? t("noName")}</p>
                   <p className="text-slate-600 dark:text-slate-400">
-                    {[r.city, r.yearsOfExperience != null ? t("years", { count: r.yearsOfExperience }) : null, t("until", { date: day(r.talentConsents[0]?.expiresAt ?? now) })].filter(Boolean).join(" · ")}
+                    {r.city ? <><bdi>{r.city}</bdi> · </> : null}
+                    {[r.yearsOfExperience != null ? t("years", { count: r.yearsOfExperience }) : null, t("until", { date: day(r.talentConsents[0]?.expiresAt ?? now) })].filter(Boolean).join(" · ")}
                   </p>
                   {titles.length ? <p className="text-slate-600 dark:text-slate-400">{t("appliedTo", { jobs: format.list(titles.slice(0, 5)) })}</p> : null}
                 </div>
