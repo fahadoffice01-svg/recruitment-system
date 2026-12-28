@@ -23,6 +23,7 @@ async function readData(profileId: string) {
       privacyConsentAt: true,
       user: { select: { name: true, email: true, createdAt: true } },
       consents: { orderBy: { createdAt: "asc" }, select: { event: true, createdAt: true, notice: { select: { number: true } } } },
+      dataRequests: { orderBy: { receivedAt: "asc" }, select: { number: true, type: true, details: true, receivedAt: true, dueAt: true, extensionReason: true, outcome: true, reply: true, closedAt: true } },
       talentConsents: { orderBy: { createdAt: "asc" }, select: { text: true, createdAt: true, expiresAt: true, endedAt: true, endReason: true, company: { select: { nameAr: true, nameEn: true } } } },
       talentInvites: { orderBy: { createdAt: "asc" }, select: { createdAt: true, job: { select: { titleAr: true, titleEn: true, company: { select: { nameAr: true, nameEn: true } } } } } },
       resumes: { orderBy: { createdAt: "asc" }, select: { id: true, fileName: true, storageKey: true, createdAt: true } },
@@ -77,7 +78,7 @@ export async function prepareExport(profileId: string, locale: "ar" | "en") {
     })),
   }));
 
-  const [t, tAccount, tProfile, tEnums, tPrivacy, tApply, tPool, format, notice] = await Promise.all([
+  const [t, tAccount, tProfile, tEnums, tPrivacy, tApply, tPool, tRequest, format, notice] = await Promise.all([
     getTranslations({ locale, namespace: "Export" }),
     getTranslations({ locale, namespace: "Account" }),
     getTranslations({ locale, namespace: "Profile" }),
@@ -85,6 +86,7 @@ export async function prepareExport(profileId: string, locale: "ar" | "en") {
     getTranslations({ locale, namespace: "Privacy" }),
     getTranslations({ locale, namespace: "Apply" }),
     getTranslations({ locale, namespace: "TalentPool" }),
+    getTranslations({ locale, namespace: "DataRequests" }),
     getFormatter({ locale }),
     db.privacyNotice.findFirst({ orderBy: { number: "desc" }, select: { contact: true } }),
   ]);
@@ -99,6 +101,7 @@ export async function prepareExport(profileId: string, locale: "ar" | "en") {
         excluded: t("excluded"),
         account: { ...data.user, phone: data.phone, city: data.city, yearsOfExperience: data.yearsOfExperience, linkedinUrl: data.linkedinUrl, githubUrl: data.githubUrl, portfolioUrl: data.portfolioUrl },
         consents: { registeredAt: data.privacyConsentAt, versions: data.consents.map((c) => ({ event: c.event, noticeVersion: c.notice.number, at: c.createdAt })) },
+        dataRequests: data.dataRequests,
         talentPool: { consents: data.talentConsents, invitations: data.talentInvites },
         resumes: resumes.map((r) => ({ fileName: r.fileName, uploadedAt: r.createdAt, file: file(r.path) })),
         applications: applications.map((a) => ({
@@ -156,6 +159,22 @@ export async function prepareExport(profileId: string, locale: "ar" | "en") {
           ),
           ...data.talentInvites.map((i) => [`${t("invitation")}: ${ar ? i.job.titleAr : i.job.titleEn}`, `${pick(i.job.company)} · ${time(i.createdAt)}`] as [string, string]),
         ],
+      },
+      {
+        title: tRequest("mine"),
+        rows: data.dataRequests.map((r) => [
+          tRequest("numbered", { number: r.number, type: tRequest(`type.${r.type}`) }),
+          [
+            r.details,
+            `${tRequest("receivedAt")}: ${time(r.receivedAt)}`,
+            r.outcome ? null : `${tRequest("dueAt")}: ${format.dateTime(r.dueAt, { dateStyle: "long" })}`,
+            r.extensionReason ? `${tRequest("extensionReason")}: ${r.extensionReason}` : null,
+            r.outcome ? `${tRequest(`outcome.${r.outcome}`)}: ${time(r.closedAt)}` : null,
+            r.reply ? `${tRequest("reply")}: ${r.reply}` : null,
+          ]
+            .filter(Boolean)
+            .join("\n"),
+        ]),
       },
       { title: t("resumes"), rows: resumes.flatMap((r) => [[r.fileName, file(r.path)]]) },
       ...applications.map(

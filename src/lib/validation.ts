@@ -223,3 +223,13 @@ export const privacyNoticeSchema = z.object({
   contact: z.string().trim().toLowerCase().pipe(z.email()).pipe(z.string().max(200)),
   acknowledge: z.boolean(),
 });
+
+const requestDetails = z.string().trim().min(10).max(3000);
+export const dataRequestSchema = z.object({ type: z.enum(["ACCESS", "CORRECTION", "DELETION", "OBJECTION", "OTHER"]), details: requestDetails });
+export const externalRequestSchema = dataRequestSchema.extend({
+  channel: z.enum(["EMAIL", "PHONE", "IN_PERSON"]),
+  requester: z.string().trim().min(3).max(300),
+  received: z.iso.date(),
+});
+export const extendRequestSchema = (max: number) => z.object({ days: z.coerce.number().int().min(1).max(max), reason: z.string().trim().min(10).max(1000) });
+export const closeRequestSchema = z.object({ outcome: z.enum(["DONE", "PARTIAL", "REFUSED"]), reply: requestDetails });

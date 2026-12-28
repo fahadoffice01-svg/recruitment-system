@@ -15,6 +15,7 @@ import { uploadDocument } from "@/lib/requirements";
 import { shownNotice } from "@/lib/privacy";
 import { cleanSource } from "@/lib/source";
 import { answerPasses, isValidAnswer, screeningScore } from "@/lib/screening";
+import { clearRequestsOf } from "@/lib/data-requests";
 import { deleteFolder, deleteObjects } from "@/lib/storage";
 import { answerableOffer } from "@/lib/offers";
 import { chosenOption } from "@/lib/talent-options";
@@ -264,6 +265,7 @@ export async function deleteAccountAction(
     await lockCandidate(tx, profile.id);
     // أعداد فقط لتقارير الوظائف، لا شيء يدل على صاحبها
     await archiveApplications(tx, { profileId: profile.id });
+    await clearRequestsOf(tx, profile.id);
     await tx.user.delete({ where: { id: user.id } });
   });
   // ملف رُفع من نافذة أخرى أثناء الحذف

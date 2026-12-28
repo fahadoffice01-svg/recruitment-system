@@ -81,6 +81,7 @@ model User {
   privacyNotices       PrivacyNotice[]
   webhooksCreated      WebhookEndpoint[]
   talentInvitesSent    TalentInvite[]
+  dataRequests         DataRequest[]
   reviewsRequested     ManagerReview[]          @relation("ReviewRequestedBy")
   reviewsDecided       ManagerReview[]          @relation("ReviewDecidedBy")
   approvalRequests     ApprovalRequest[]
@@ -513,6 +514,7 @@ model CandidateProfile {
 
   talentConsents TalentConsent[]
   talentInvites  TalentInvite[]
+  dataRequests   DataRequest[]
 }
 
 model Resume {
@@ -1226,6 +1228,72 @@ model PrivacyConsent {
   @@index([profileId, createdAt])
   @@index([noticeId])
   @@index([applicationId])
+}
+
+// ───────────── طلبات أصحاب البيانات ─────────────
+
+enum DataRequestType {
+  ACCESS
+  CORRECTION
+  DELETION
+  OBJECTION
+  OTHER
+}
+
+enum DataRequestChannel {
+  ACCOUNT
+  EMAIL
+  PHONE
+  IN_PERSON
+}
+
+enum DataRequestOutcome {
+  DONE
+  PARTIAL
+  REFUSED
+  WITHDRAWN
+  // حذف صاحبه حسابه قبل الرد
+  ACCOUNT_DELETED
+}
+
+/// طلب يمارس به شخص حقه في بياناته. بعد حذف حسابه، أو بعد مدة الاحتفاظ من الرد، يبقى السجل بلا نص ولا اسم إثباتًا للالتزام.
+/// من فعل ماذا ومتى يُحفظ في ActivityLog
+model DataRequest {
+  id              String              @id @default(cuid())
+  number          Int                 @unique @default(autoincrement())
+  type            DataRequestType
+  channel         DataRequestChannel
+  // فارغ لطلب وصل من خارج النظام، أو بعد حذف الحساب
+  profileId       String?
+  // اسم صاحب الطلب وبيانات تواصله إن وصل من خارج النظام
+  requester       String?
+  details         String?
+  receivedAt      DateTime
+  // آخر يوم للرد، بعد التمديد إن مُدد
+  dueAt           DateTime
+  extendedAt      DateTime?
+  extensionReason String?
+  verifiedAt      DateTime?
+  assigneeId      String?
+  outcome         DataRequestOutcome?
+  reply           String?
+  closedAt        DateTime?
+  // آخر تذكير أُرسل للموعد الحالي
+  warnedAt        DateTime?
+  overdueSentAt   DateTime?
+  // تعذر إرسال البريد إلى صاحبه بالتمديد أو الرد، فيبلغه المدير بنفسه
+  mailFailedAt    DateTime?
+  // حُذف النص وبيانات صاحبه
+  clearedAt       DateTime?
+  createdAt       DateTime            @default(now())
+  updatedAt       DateTime            @updatedAt
+
+  profile  CandidateProfile? @relation(fields: [profileId], references: [id], onDelete: SetNull)
+  assignee User?             @relation(fields: [assigneeId], references: [id], onDelete: SetNull)
+
+  @@index([outcome, dueAt])
+  @@index([profileId])
+  @@index([closedAt])
 }
 
 // ───────────── بنك المواهب ─────────────

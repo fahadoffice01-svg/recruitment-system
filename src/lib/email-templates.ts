@@ -340,6 +340,46 @@ export const EMAIL_EVENTS = {
     bodyAr: "مرحبًا {{name}}،\n\nتنتهي موافقتك على بقاء ملفك في بنك المواهب لدى {{company}} في {{date}}.\n\nإن أردت البقاء فمدّد الموافقة من صفحة ملفك الشخصي، وحدّث سيرتك إن تغيّرت. إن لم تفعل شيئًا يخرج ملفك من بنك المواهب في ذلك التاريخ، وقد تُحذف بعده السير القديمة غير المرتبطة بأي طلب.",
     bodyEn: "Hello {{name}},\n\nYour consent to stay in the talent pool of {{company}} ends on {{date}}.\n\nTo stay, extend it from your profile page, and update your resume if it has changed. If you do nothing, your profile leaves the pool on that date, and old resumes not attached to an application may then be deleted.",
   },
+  "data_request.received": {
+    audience: "staff",
+    vars: ["number", "date", "link"],
+    subjectAr: "طلب جديد من صاحب بيانات: رقم {{number}}",
+    subjectEn: "New data request: no. {{number}}",
+    bodyAr: "وصل طلب بيانات رقم {{number}} من متقدم. آخر موعد للرد {{date}}.\n\nعيّن مسؤولًا عنه وردّ عليه من سجل طلبات البيانات.",
+    bodyEn: "An applicant sent data request no. {{number}}. The reply is due by {{date}}.\n\nAssign someone and reply from the data requests register.",
+  },
+  "data_request.due": {
+    audience: "staff",
+    vars: ["number", "date", "link"],
+    subjectAr: "طلب بيانات يقترب موعده: رقم {{number}}",
+    subjectEn: "Data request due soon: no. {{number}}",
+    bodyAr: "لم يُرد بعد على طلب البيانات رقم {{number}}، وآخر موعد للرد {{date}}.",
+    bodyEn: "Data request no. {{number}} has no reply yet. It is due by {{date}}.",
+  },
+  "data_request.overdue": {
+    audience: "staff",
+    vars: ["number", "date", "link"],
+    subjectAr: "طلب بيانات تجاوز المهلة: رقم {{number}}",
+    subjectEn: "Data request overdue: no. {{number}}",
+    bodyAr: "انتهت مهلة الرد على طلب البيانات رقم {{number}} في {{date}} دون رد. ردّ عليه الآن، فلصاحبه أن يشتكي إلى الجهة المختصة.",
+    bodyEn: "The deadline for data request no. {{number}} passed on {{date}} without a reply. Reply now, as the person may complain to the authority.",
+  },
+  "data_request.extended": {
+    audience: "candidate",
+    vars: ["name", "number", "date", "reason", "link"],
+    subjectAr: "مددنا مهلة الرد على طلبك رقم {{number}}",
+    subjectEn: "More time needed for your data request no. {{number}}",
+    bodyAr: "مرحبًا {{name}}،\n\nنحتاج إلى وقت أطول للرد على طلب بياناتك رقم {{number}}. الموعد الجديد {{date}}.\n\nالسبب: {{reason}}",
+    bodyEn: "Hello {{name}},\n\nWe need more time to answer your data request no. {{number}}. The new date is {{date}}.\n\nReason: {{reason}}",
+  },
+  "data_request.closed": {
+    audience: "candidate",
+    vars: ["name", "number", "link"],
+    subjectAr: "ردنا على طلبك رقم {{number}}",
+    subjectEn: "Our reply to your data request no. {{number}}",
+    bodyAr: "مرحبًا {{name}}،\n\nرددنا على طلب بياناتك رقم {{number}}. اقرأ الرد من صفحة ملفك الشخصي بعد الدخول.",
+    bodyEn: "Hello {{name}},\n\nWe have replied to your data request no. {{number}}. Sign in and read the reply on your profile page.",
+  },
 } as const;
 
 export type EmailEvent = keyof typeof EMAIL_EVENTS;
@@ -347,9 +387,9 @@ export type EmailEvent = keyof typeof EMAIL_EVENTS;
 /**
  * رسالة إعادة التعيين تحمل رابطًا سريًا، فلا يعدّلها أحد من لوحة التحكم:
  * نص معدّل قد يرسل الرابط إلى موقع آخر ويتيح الاستيلاء على حساب المدير.
- * وتنبيهات مدير النظام ثابتة أيضًا حتى لا تُخفى.
+ * وتنبيهات مدير النظام ثابتة أيضًا حتى لا تُخفى، ومعها رسائل طلبات البيانات لأن مضمونها مطلوب نظامًا.
  */
-const FIXED_EVENTS: readonly EmailEvent[] = ["auth.password_reset", "auth.emergency_login", "api.key_expiring", "webhook.disabled"];
+const FIXED_EVENTS: readonly EmailEvent[] = ["auth.password_reset", "auth.emergency_login", "api.key_expiring", "webhook.disabled", "data_request.received", "data_request.due", "data_request.overdue", "data_request.extended", "data_request.closed"];
 export const isCustomizable = (event: EmailEvent) => !FIXED_EVENTS.includes(event);
 
 export function isEmailEvent(value: string): value is EmailEvent {
