@@ -29,7 +29,7 @@ function refresh() {
 /** إضافة شركة أو تعديل اسمها */
 export async function saveCompanyAction(_prev: CompanyState, formData: FormData): Promise<CompanyState> {
   const admin = await requireAdmin(formData);
-  const parsed = companySchema.safeParse({ nameAr: formData.get("nameAr"), nameEn: formData.get("nameEn"), requireRequisition: formData.get("requireRequisition") });
+  const parsed = companySchema.safeParse({ nameAr: formData.get("nameAr"), nameEn: formData.get("nameEn"), requireRequisition: formData.get("requireRequisition"), talentPoolMonths: formData.get("talentPoolMonths") ?? undefined });
   if (!parsed.success) return { error: "invalid" };
   let id = String(formData.get("companyId") ?? "");
   if (id) {

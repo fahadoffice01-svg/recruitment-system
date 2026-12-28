@@ -80,6 +80,7 @@ model User {
   closedJobs           JobClosing[]
   privacyNotices       PrivacyNotice[]
   webhooksCreated      WebhookEndpoint[]
+  talentInvitesSent    TalentInvite[]
   reviewsRequested     ManagerReview[]          @relation("ReviewRequestedBy")
   reviewsDecided       ManagerReview[]          @relation("ReviewDecidedBy")
   approvalRequests     ApprovalRequest[]
@@ -189,6 +190,8 @@ model Company {
   stageTemplate      StageTemplate? @relation("CompanyDefaultTemplate", fields: [stageTemplateId], references: [id], onDelete: SetNull)
   // لا تُنشأ وظيفة للشركة إلا من طلب احتياج معتمد
   requireRequisition Boolean        @default(false)
+  // شهور بقاء من وافق في بنك المواهب، و0 يعني أن الشركة لا تستخدمه
+  talentPoolMonths   Int            @default(0)
 
   departments      Department[]
   jobs             Job[]
@@ -201,6 +204,7 @@ model Company {
   approvalPolicies ApprovalPolicy[]
   apiKeys          ApiKey[]
   webhooks         WebhookEndpoint[]
+  talentConsents   TalentConsent[]
 }
 
 model Department {
@@ -278,6 +282,8 @@ model Job {
   criteria     JobCriterion[]
   automations  AutomationRun[]
   applications Application[]
+
+  talentInvites TalentInvite[]
 
   @@index([status, publishedAt])
   @@index([companyId])
@@ -504,6 +510,9 @@ model CandidateProfile {
   resumes      Resume[]
   applications Application[]
   consents     PrivacyConsent[]
+
+  talentConsents TalentConsent[]
+  talentInvites  TalentInvite[]
 }
 
 model Resume {
@@ -1217,6 +1226,63 @@ model PrivacyConsent {
   @@index([profileId, createdAt])
   @@index([noticeId])
   @@index([applicationId])
+}
+
+// ───────────── بنك المواهب ─────────────
+
+enum TalentSource {
+  APPLICATION
+  ACCOUNT
+  RENEWAL
+}
+
+enum TalentEnd {
+  WITHDRAWN
+  EXPIRED
+  // حلت محلها موافقة أحدث أو أوسع
+  REPLACED
+}
+
+/// موافقة مستقلة على الاحتفاظ بالملف لوظائف قادمة. لا تُعدّل بعد تسجيلها إلا بإنهائها.
+/// موافقة قائمة واحدة لكل متقدم وشركة، يفرضها فهرس جزئي في قاعدة البيانات
+model TalentConsent {
+  id         String       @id @default(cuid())
+  profileId  String
+  // فارغ يعني كل شركات المجموعة، ويختاره المتقدم صراحة
+  companyId  String?
+  // الشركات المذكورة في النص. شركة تنضم لاحقًا لا تشملها موافقة سابقة
+  companyIds String[]
+  // النص الذي رآه ووافق عليه، بلغته
+  text       String
+  source     TalentSource
+  createdAt  DateTime     @default(now())
+  expiresAt  DateTime
+  remindedAt DateTime?
+  endedAt    DateTime?
+  endReason  TalentEnd?
+
+  profile CandidateProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  company Company?         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([profileId, createdAt])
+  @@index([companyId])
+  @@index([endedAt, expiresAt])
+}
+
+/// دعوة إلى التقديم. لا تنشئ طلبًا، فالتقديم قرار صاحبه
+model TalentInvite {
+  id          String   @id @default(cuid())
+  profileId   String
+  jobId       String
+  invitedById String?
+  createdAt   DateTime @default(now())
+
+  profile   CandidateProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+  job       Job              @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  invitedBy User?            @relation(fields: [invitedById], references: [id], onDelete: SetNull)
+
+  @@unique([jobId, profileId])
+  @@index([profileId, createdAt])
 }
 
 // ───────────── الإشعارات الفورية (Webhooks) ─────────────

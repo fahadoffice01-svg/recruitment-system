@@ -324,6 +324,22 @@ export const EMAIL_EVENTS = {
     bodyAr: "{{candidate}} {{answer}} العرض الوظيفي لوظيفة {{job}}.",
     bodyEn: "{{candidate}} {{answer}} the offer for {{job}}.",
   },
+  "pool.invited": {
+    audience: "candidate",
+    vars: ["name", "job", "company", "location", "link"],
+    subjectAr: "ندعوك إلى التقديم: {{job}}",
+    subjectEn: "You're invited to apply: {{job}}",
+    bodyAr: "مرحبًا {{name}}،\n\nأنت في بنك المواهب لدينا بموافقتك، ونرى أن وظيفة {{job}} في {{company}} قد تناسبك.\nالمكان: {{location}}\n\nاقرأ تفاصيل الوظيفة، وقدّم عليها إن رغبت. لم ننشئ طلبًا باسمك.",
+    bodyEn: "Hello {{name}},\n\nYou agreed to be in our talent pool, and we think the {{job}} role at {{company}} may suit you.\nLocation: {{location}}\n\nRead the details and apply if you are interested. We have not created an application for you.",
+  },
+  "pool.expiring": {
+    audience: "candidate",
+    vars: ["name", "company", "date", "link"],
+    subjectAr: "هل نبقي ملفك لوظائف قادمة؟",
+    subjectEn: "Shall we keep your profile for future jobs?",
+    bodyAr: "مرحبًا {{name}}،\n\nتنتهي موافقتك على بقاء ملفك في بنك المواهب لدى {{company}} في {{date}}.\n\nإن أردت البقاء فمدّد الموافقة من صفحة ملفك الشخصي، وحدّث سيرتك إن تغيّرت. إن لم تفعل شيئًا يخرج ملفك من بنك المواهب في ذلك التاريخ، وقد تُحذف بعده السير القديمة غير المرتبطة بأي طلب.",
+    bodyEn: "Hello {{name}},\n\nYour consent to stay in the talent pool of {{company}} ends on {{date}}.\n\nTo stay, extend it from your profile page, and update your resume if it has changed. If you do nothing, your profile leaves the pool on that date, and old resumes not attached to an application may then be deleted.",
+  },
 } as const;
 
 export type EmailEvent = keyof typeof EMAIL_EVENTS;
@@ -360,11 +376,11 @@ export function renderEmail(
   template: TemplateText,
   vars: Record<string, string>,
   locale: "ar" | "en",
-  opts: { company: string; linkLabel: string; logo?: { cid: string; width: number; height: number } | null },
+  opts: { company: string; linkLabel: string; leaveLabel?: string; logo?: { cid: string; width: number; height: number } | null },
 ) {
   // الموضوع سطر واحد دائمًا، حتى لا يُحقن أي ترويسة بريد
   const subject = fill(template.subject, vars, (s) => s).replace(/[\r\n]+/g, " ").slice(0, 200);
-  const text = fill(template.body, vars, (s) => s) + (vars.link ? `\n\n${opts.linkLabel}: ${vars.link}` : "");
+  const text = fill(template.body, vars, (s) => s) + (vars.link ? `\n\n${opts.linkLabel}: ${vars.link}` : "") + (vars.leave ? `\n\n${opts.leaveLabel}: ${vars.leave}` : "");
   const dir = locale === "ar" ? "rtl" : "ltr";
   // نص القالب نفسه يُهرَّب أيضًا، فهو نص عادي وليس HTML
   const paragraphs = fill(escapeHtml(template.body), vars, escapeHtml)
@@ -374,9 +390,11 @@ export function renderEmail(
   const button = vars.link
     ? `<p style="margin:24px 0"><a href="${escapeHtml(vars.link)}" style="background:#0f172a;color:#fff;padding:10px 18px;border-radius:6px;text-decoration:none">${escapeHtml(opts.linkLabel)}</a></p>`
     : "";
+  // خارج نص القالب، فلا يحذفه من يعدّله
+  const leave = vars.leave ? `<p style="margin:24px 0 0;font-size:12px"><a href="${escapeHtml(vars.leave)}" style="color:#475569">${escapeHtml(opts.leaveLabel ?? "")}</a></p>` : "";
   const brand = opts.logo
     ? `<img src="cid:${opts.logo.cid}" alt="${escapeHtml(opts.company)}" width="${opts.logo.width}" height="${opts.logo.height}" style="border:0">`
     : escapeHtml(opts.company);
-  const html = `<!doctype html><html lang="${locale}" dir="${dir}"><body style="margin:0;background:#f8fafc;font-family:Tahoma,Arial,sans-serif;color:#0f172a"><div style="max-width:560px;margin:0 auto;padding:32px 24px;text-align:${dir === "rtl" ? "right" : "left"}"><h1 style="font-size:18px;margin:0 0 24px">${brand}</h1>${paragraphs}${button}</div></body></html>`;
+  const html = `<!doctype html><html lang="${locale}" dir="${dir}"><body style="margin:0;background:#f8fafc;font-family:Tahoma,Arial,sans-serif;color:#0f172a"><div style="max-width:560px;margin:0 auto;padding:32px 24px;text-align:${dir === "rtl" ? "right" : "left"}"><h1 style="font-size:18px;margin:0 0 24px">${brand}</h1>${paragraphs}${button}${leave}</div></body></html>`;
   return { subject, text, html };
 }

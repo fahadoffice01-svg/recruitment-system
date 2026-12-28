@@ -5,6 +5,7 @@ import { enqueueEmails, type EmailJob } from "@/lib/queue";
 import { JOB_VIEWERS, STAFF_ROLES, allows, holdersOf, isStaff, permissionsOf, type Access, type Permission } from "@/lib/roles";
 import { covers, staffOf } from "@/lib/scope";
 import { awaitingCandidate } from "@/lib/requirement-rules";
+import { leaveToken } from "@/lib/talent-token";
 import type { EmailEvent } from "@/lib/email-templates";
 import type { Prisma } from "@/generated/prisma/client";
 import type { InterviewType, Role } from "@/generated/prisma/enums";
@@ -592,4 +593,62 @@ export async function notifyFeedbackLate(interviewId: string, alert: boolean) {
       link: link(l),
     })),
   );
+}
+
+const leaveUrl = (profileId: string, locale: Loc) => `${appUrl()}/${locale}/talent-pool/leave?p=${profileId}&t=${leaveToken(profileId, process.env.AUTH_SECRET ?? "")}`;
+const companyName = (company: { nameAr: string; nameEn: string }, locale: Loc) => (locale === "ar" ? company.nameAr : company.nameEn);
+
+/** دعوة من بنك المواهب. تعيد false إن لم تدخل الطابور */
+export async function notifyTalentInvite(inviteId: string): Promise<boolean> {
+  const invite = await db.talentInvite.findUnique({
+    where: { id: inviteId },
+    select: {
+      profileId: true,
+      job: { select: { slug: true, titleAr: true, titleEn: true, location: true, companyId: true, company: { select: { nameAr: true, nameEn: true } } } },
+      profile: { select: { user: { select: { id: true, name: true, email: true, locale: true } } } },
+    },
+  });
+  if (!invite) return false;
+  const { job, profile: { user } } = invite;
+  return send(job, [
+    {
+      event: "pool.invited",
+      userId: user.id,
+      pool: { companyId: job.companyId },
+      vars: {
+        name: user.name ?? user.email,
+        job: title(job, user.locale),
+        company: companyName(job.company, user.locale),
+        location: job.location,
+        link: `${appUrl()}/${user.locale}/careers/${job.slug}?source=talent-pool`,
+        leave: leaveUrl(invite.profileId, user.locale),
+      },
+    },
+  ]);
+}
+
+/** قرب انتهاء موافقة بنك المواهب. المهمة ليلية، فتصل الرسالة في الصباح */
+export async function notifyTalentExpiring(consentId: string): Promise<boolean> {
+  const consent = await db.talentConsent.findUnique({
+    where: { id: consentId },
+    select: { profileId: true, companyId: true, expiresAt: true, company: { select: { nameAr: true, nameEn: true } }, profile: { select: { user: { select: { id: true, name: true, email: true, locale: true } } } } },
+  });
+  if (!consent) return true;
+  const { user } = consent.profile;
+  const l = user.locale;
+  const date = new Intl.DateTimeFormat(l === "ar" ? "ar-SA-u-ca-gregory-nu-latn" : "en-GB", { dateStyle: "long", timeZone: APP_TIMEZONE }).format(consent.expiresAt);
+  const job: EmailJob = {
+    event: "pool.expiring",
+    userId: user.id,
+    pool: { consentId },
+    companyId: consent.companyId ?? undefined,
+    vars: {
+      name: user.name ?? user.email,
+      company: consent.company ? companyName(consent.company, l) : l === "ar" ? "كل شركات المجموعة" : "all companies in the group",
+      date,
+      link: `${appUrl()}/${l}/account/profile#talent-pool`,
+      leave: leaveUrl(consent.profileId, l),
+    },
+  };
+  return enqueueEmails([job], { delaySeconds: 6 * 3600 });
 }

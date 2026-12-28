@@ -14,6 +14,8 @@ import { documentRetentionDays } from "@/lib/requirements";
 import { NoticeBanner } from "@/components/privacy/notice-banner";
 import { DocumentUpload } from "@/components/candidate/document-upload";
 import { requireCandidate } from "@/lib/dal";
+import { poolOptions, uncovered } from "@/lib/talent-options";
+import { liveConsents } from "@/lib/talent-pool";
 import { Link } from "@/i18n/navigation";
 import { buttonClass, secondaryButtonClass } from "@/components/ui";
 import { StatusBadge } from "@/components/ui-extra";
@@ -29,7 +31,7 @@ const STATUS_STYLE: Record<string, string> = {
 export default async function AccountPage({ searchParams }: PageProps<"/[locale]/account">) {
   const locale = await rootLocale();
   const { user, profile } = await requireCandidate(locale);
-  const { applied } = await searchParams;
+  const { applied, pool: poolResult } = await searchParams;
   await connection();
   const now = new Date();
   const [t, tEnums, format, companies, applications] = await Promise.all([
@@ -46,6 +48,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
             titleAr: true,
             titleEn: true,
             slug: true,
+            companyId: true,
             company: { select: { nameAr: true, nameEn: true, logo: true } },
             // بنود التحقق الداخلية لا تُجلب هنا
             stages: { orderBy: { order: "asc" }, select: { order: true, requirements: { where: { type: "DOCUMENT" }, orderBy: { order: "asc" } } } },
@@ -65,6 +68,9 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
     }),
   ]);
   const ar = locale === "ar";
+  // من لم يُختر يُعرض عليه البقاء لوظائف قادمة، ما لم تشمله موافقة قائمة
+  const poolTargets = uncovered(await poolOptions(locale), await liveConsents(profile.id)).map((o) => o.target);
+  const poolOffer = applications.some((a) => a.status === "REJECTED" && poolTargets.includes(a.job.companyId));
   // المتصفح يستلم الأوقات فقط
   const retention = documentRetentionDays();
   const documentsOf = (a: (typeof applications)[number]) =>
@@ -91,6 +97,17 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
       {applied ? (
         <p role="status" className="rounded-md bg-green-50 px-4 py-3 text-green-800 dark:bg-green-950 dark:text-green-300">
           {t("applied")}
+        </p>
+      ) : null}
+      {poolResult === "missed" ? (
+        <p role="status" className="rounded-md bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+          {t.rich("poolMissed", { link: (text) => <Link href="/account/profile#talent-pool" className="font-medium underline">{text}</Link> })}
+        </p>
+      ) : null}
+
+      {poolOffer ? (
+        <p data-pool-offer className="rounded-md bg-slate-50 px-4 py-3 text-sm dark:bg-slate-900">
+          {t.rich("poolOffer", { link: (text) => <Link href="/account/profile#talent-pool" className="font-medium underline">{text}</Link> })}
         </p>
       ) : null}
 

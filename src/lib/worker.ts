@@ -14,11 +14,13 @@ import { runAutomations } from "@/lib/automation";
 import { AUTOMATION_QUEUE, EMAIL_QUEUE, REMINDER_QUEUE, RETENTION_QUEUE, getBoss, type EmailJob } from "@/lib/queue";
 import { startWebhooks } from "@/lib/webhooks";
 import { deleteObjects } from "@/lib/storage";
+import { liveConsent, maintainTalentPool, pooledWhere } from "@/lib/talent-pool";
 import { purgeDocuments, retentionMonths } from "@/lib/requirements";
 import { createResetToken } from "@/lib/password-reset";
 import type { Prisma } from "@/generated/prisma/client";
 
 const LINK_LABEL = { ar: "فتح النظام", en: "Open" } as const;
+const LEAVE_LABEL = { ar: "مغادرة بنك المواهب", en: "Leave the talent pool" } as const;
 
 /** إرسال رسالة واحدة: قالب شركة الرسالة، ثم قالب المجموعة إن عُدّل، وإلا القالب الافتراضي */
 const LOGO_CID = "company-logo";
@@ -32,6 +34,8 @@ export async function sendEmailJob(job: EmailJob) {
     const back = await db.interviewerOnInterview.findUnique({ where: { interviewId_userId: { interviewId: job.interviewId, userId: job.userId } } });
     if (back) return;
   }
+  // غادر بنك المواهب أو مدّد موافقته بعد إضافة الرسالة
+  if (job.pool && !(await stillPooled(job.userId, job.pool))) return;
   const locale = user.locale;
   const defaults = EMAIL_EVENTS[job.event];
   const { event, companyId } = job;
@@ -51,7 +55,7 @@ export async function sendEmailJob(job: EmailJob) {
       : job.vars;
   // الشعار مرفق داخل الرسالة، فلا يطلبه برنامج البريد من الخادم ولا يكشف وقت فتحها. إن تعذرت قراءته تصل الرسالة باسم الشركة
   const image = logo ? await loadLogo(logo) : null;
-  const message = renderEmail(template, vars, locale, { company, linkLabel: LINK_LABEL[locale], logo: image && { cid: LOGO_CID, width: image.width, height: image.height } });
+  const message = renderEmail(template, vars, locale, { company, linkLabel: LINK_LABEL[locale], leaveLabel: LEAVE_LABEL[locale], logo: image && { cid: LOGO_CID, width: image.width, height: image.height } });
 
   const attachments: Mail.Attachment[] = image && logo ? [{ cid: LOGO_CID, filename: logo, content: image.content, contentType: image.contentType, contentDisposition: "inline" }] : [];
   if (job.interviewId) {
@@ -66,6 +70,11 @@ export async function sendEmailJob(job: EmailJob) {
   }
 
   await getTransporter().sendMail({ from: mailFrom(), to: user.email, subject: message.subject, text: message.text, html: message.html, attachments });
+}
+
+async function stillPooled(userId: string, { consentId, companyId }: NonNullable<EmailJob["pool"]>) {
+  if (consentId) return (await db.talentConsent.count({ where: { id: consentId, ...liveConsent() } })) > 0;
+  return (await db.candidateProfile.count({ where: { AND: [{ userId }, pooledWhere(companyId ? [companyId] : [])] } })) > 0;
 }
 
 /** اسم الشركة التي تخصها الرسالة وشعارها. رسائل الحساب، ككلمة المرور، باسم المجموعة أو الشركة الوحيدة */
@@ -101,7 +110,7 @@ export async function sendDueReminders(now = new Date()) {
 
 /**
  * سياسة الاحتفاظ: حذف مستندات الطلبات المغلقة بعد أيام (افتراضيًا 30)، ثم حذف الطلبات المرفوضة والمنسحبة بعد مدة (افتراضيًا 12 شهرًا)،
- * والسير الذاتية القديمة غير المرتبطة بأي طلب، مع ملفاتها من التخزين.
+ * والسير الذاتية القديمة غير المرتبطة بأي طلب، مع ملفاتها من التخزين. وتبقى سيرة من وافق على بنك المواهب ما دامت موافقته.
  */
 export async function applyRetention(now = new Date()) {
   const documents = await purgeDocuments(now);
@@ -127,7 +136,7 @@ export async function applyRetention(now = new Date()) {
     }, { timeout: 60_000 });
   }
   const resumes = await db.resume.findMany({
-    where: { createdAt: { lt: cutoff }, applications: { none: {} } },
+    where: { createdAt: { lt: cutoff }, applications: { none: {} }, profile: { talentConsents: { none: liveConsent(now) } } },
     select: { id: true, storageKey: true },
   });
   if (resumes.length) {
@@ -161,6 +170,7 @@ export async function startWorker() {
   await boss.work(RETENTION_QUEUE, async () => {
     // تعطل تخزين الملفات لا يوقف تنبيه المفاتيح وحذف سجلاتها
     try {
+      await maintainTalentPool();
       await applyRetention();
     } finally {
       await maintainApi();

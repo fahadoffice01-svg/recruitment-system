@@ -310,7 +310,9 @@
     "documentFile": "File for {name}",
     "documentUpload": "Upload document",
     "documentReplace": "Replace document",
-    "documentUploading": "Uploading"
+    "documentUploading": "Uploading",
+    "poolMissed": "Your application arrived, but your talent pool consent was not recorded because its text changed. <link>Review the current text</link> if you wish.",
+    "poolOffer": "Not selected this time? <link>Keep your profile with us for future jobs</link> and we will invite you to apply when a suitable role opens."
   },
   "Enums": {
     "JobStatus": {
@@ -538,7 +540,8 @@
     "closedBecause": "Closed on {date}. Reason: {reason}.",
     "reopenDraft": "Back to draft",
     "report": "Job report",
-    "wrapUpCancelled": "The job was cancelled. Candidates awaiting an answer: {count}, not counting anyone with an offer."
+    "wrapUpCancelled": "The job was cancelled. Candidates awaiting an answer: {count}, not counting anyone with an offer.",
+    "talentPool": "Search the talent pool"
   },
   "Departments": {
     "title": "Departments",
@@ -581,7 +584,10 @@
     "logoSave": "Upload logo",
     "logoRemove": "Remove logo",
     "requireRequisition": "Jobs can only start from an approved hiring request",
-    "requireRequisitionHint": "When on, the hiring team can't start a job for this company directly. Existing jobs are not affected."
+    "requireRequisitionHint": "When on, the hiring team can't start a job for this company directly. Existing jobs are not affected.",
+    "talentPool": "Talent pool: how long people who agree stay",
+    "talentPoolHint": "An optional consent from applicants for future jobs. Review the text and duration with your legal adviser, and check that your privacy notice mentions them, before turning it on. Turning it off hides the search and stops new consents. Existing consents remain until they end.",
+    "talentPoolMonths": "{count, plural, =0 {Off} one {# month} other {# months}}"
   },
   "Careers": {
     "title": "Open positions",
@@ -674,7 +680,8 @@
       "resumeTooLarge": "The file is larger than 5 MB.",
       "resumeType": "The file must be PDF or DOCX.",
       "jobChanged": "The job changed while you were applying. Reload the page and submit again."
-    }
+    },
+    "poolTitle": "Future jobs (optional)"
   },
   "Pipeline": {
     "title": "Candidate pipeline",
@@ -1067,7 +1074,8 @@
     "requirementReason": {
       "reject": "Reason, sent to the candidate",
       "waive": "Reason for the waiver, hidden from the candidate"
-    }
+    },
+    "talentPool": "Talent pool"
   },
   "Settings": {
     "emailsTitle": "Email templates",
@@ -1108,7 +1116,9 @@
       "automation_rule_matched": "Company rule alert",
       "job_assigned": "Job assigned to a recruiter",
       "requisition_approval_requested": "Hiring request awaiting approval",
-      "job_report_ready": "Job closing report"
+      "job_report_ready": "Job closing report",
+      "pool_invited": "Talent pool invitation to apply",
+      "pool_expiring": "Talent pool consent ending soon"
     },
     "audience": {
       "candidate": "To the candidate",
@@ -1832,7 +1842,10 @@
     },
     "document": "Document",
     "reason": "Reason",
-    "none": "None"
+    "none": "None",
+    "agreed": "Agreed",
+    "until": "Ends",
+    "invitation": "Invitation to apply"
   },
   "Webhooks": {
     "title": "Notifications (webhooks)",
@@ -1913,6 +1926,59 @@
       "companyGone": "This company is no longer available. Refresh the page.",
       "gone": "This endpoint was changed or deleted. Refresh the page.",
       "tooMany": "Too many tests. Wait a minute."
+    }
+  },
+  "TalentPool": {
+    "title": "Talent pool",
+    "intro": "An optional consent to keep your profile and resumes with us for future jobs. It does not affect your current applications, and you can leave at any time.",
+    "group": "All companies in the group",
+    "scope": "For",
+    "consent": "I agree that {name} may keep my profile and resumes for {months, plural, one {# month} other {# months}}, so the hiring team can view them and invite me to apply for future jobs. This is optional, does not affect my applications, and I can withdraw it at any time.",
+    "until": "Until {date}",
+    "leave": "Leave the talent pool",
+    "join": "Join",
+    "renew": "Extend consent",
+    "leaveTitle": "Leave the talent pool",
+    "leaveBody": "After you leave, your profile no longer appears in searches and you receive no invitations. Your account and open applications do not change. Old resumes not attached to an application may be deleted.",
+    "leaveDone": "You have left the talent pool. You will receive no more invitations, and you can come back from your profile page.",
+    "leaveInvalid": "This link is not valid. You can leave from <link>your profile page</link>.",
+    "off": "The talent pool is off. The system admin turns it on from the companies page by choosing how long profiles stay.",
+    "staffIntro": "People who agreed to hear about future jobs. We invite a person to apply and never create an application for them, with at most one invitation every {days} days. Every view is logged.",
+    "search": "Name, skill or job title",
+    "city": "City",
+    "minYears": "Minimum years",
+    "allTags": "All tags",
+    "find": "Search",
+    "inviteFor": "Invite to job",
+    "chooseJob": "Choose a published job to show the invite button",
+    "count": "{count, plural, =0 {Nobody} one {# person} other {# people}}",
+    "empty": "Nobody matches this search.",
+    "noName": "No name",
+    "years": "{count, plural, =0 {No experience} one {# year of experience} other {# years of experience}}",
+    "appliedTo": "Previously applied for: {jobs}",
+    "resume": "Resume ({date})",
+    "noResume": "No resume",
+    "invite": "Invite to apply",
+    "invitedOn": "Invited on {date}",
+    "alreadyApplied": "Applied for this job",
+    "inviteAfter": "Can be invited after {date}",
+    "pagination": "Pages",
+    "prev": "Previous",
+    "next": "Next",
+    "pageOf": "Page {page} of {pages}",
+    "end": {
+      "WITHDRAWN": "Withdrawn",
+      "EXPIRED": "Expired",
+      "REPLACED": "Replaced by a newer consent"
+    },
+    "errors": {
+      "changed": "The text or duration changed after you opened this page. Review the current text, then agree to it.",
+      "jobClosed": "This job is not accepting applications now.",
+      "left": "No longer in the talent pool for this company.",
+      "applied": "Already applied for this job.",
+      "invited": "Already invited to this job.",
+      "tooSoon": "Invited recently. Refresh the page to see when they can be invited.",
+      "mail": "The invitation could not be sent now. Try again shortly."
     }
   }
 }
