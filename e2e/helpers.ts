@@ -1,5 +1,6 @@
 import { Client } from "pg";
 import { expect, type Browser, type Page } from "@playwright/test";
+import { totpCode, totpStep } from "../src/lib/totp";
 
 export const ADMIN = {
   email: process.env.ADMIN_EMAIL || "admin@example.com",
@@ -140,4 +141,15 @@ export async function waitForMail(page: Page, to: string, subject: RegExp, timeo
     await page.waitForTimeout(1000);
   }
   throw new Error(`no mail to ${to} matching ${subject}`);
+}
+
+/** تفعيل التحقق بخطوتين من صفحة أمان الحساب المفتوحة */
+export async function enableMfa(page: Page, password: string) {
+  await page.fill("[data-security=start] input[name=current]", password);
+  await page.click("[data-security=start] button[type=submit]");
+  const secret = (await page.locator("[data-secret]").innerText()).replace(/\s/g, "");
+  await page.fill("[data-security=enable] input[name=code]", totpCode(secret, totpStep()));
+  await page.click("[data-security=enable] button[type=submit]");
+  await expect(page.locator("[data-codes] li")).toHaveCount(10);
+  return { secret, codes: await page.locator("[data-codes] li").allInnerTexts() };
 }

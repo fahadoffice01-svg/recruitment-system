@@ -34,6 +34,13 @@ model User {
   passwordHash      String?
   // الجلسات الأقدم من آخر تغيير لكلمة المرور تُرفض
   passwordChangedAt DateTime?
+  // التحقق بخطوتين لمن يدخل بكلمة مرور. السر مشفّر بمفتاح مشتق من AUTH_SECRET، وبلا mfaEnabledAt ينتظر التأكيد
+  mfaSecret         String?
+  mfaEnabledAt      DateTime?
+  // آخر رمز استُخدم، فلا يُقبل مرتين
+  mfaLastStep       Int?
+  // بصمات الرموز الاحتياطية الباقية
+  mfaRecovery       String[]    @default([])
   role              Role        @default(CANDIDATE)
   locale            Locale      @default(ar)
   // دور أنشأته الشركة: صلاحياته منه وحده، وrole يبقى INTERVIEWER فلا يمنح شيئًا (قيد في قاعدة البيانات)

@@ -81,3 +81,9 @@ export function sessionValid(session: { loginAt: number; sso?: string }, user: S
 /** عند إلزام الدخول الموحد لا يدخل الموظف بكلمة مرور. المتقدم لا يتأثر */
 export const passwordAllowed = (user: { email: string; role: string }, env: Env) =>
   user.role === "CANDIDATE" || !ssoRequired(env) || isEmergencyAccount(user, env);
+
+export const mfaRequired = (env: Env) => env.MFA_REQUIRED === "true";
+
+/** موظف دخل بكلمة مرور ولم يفعّل التحقق بخطوتين مع إلزامه. من دخل بحساب الشركة تتولى جهة الهوية خطوته الثانية */
+export const mfaPending = (user: { role: string; mfaEnabledAt: Date | null }, sso: string | undefined, env: Env) =>
+  mfaRequired(env) && user.role !== "CANDIDATE" && !sso && !user.mfaEnabledAt;

@@ -1,14 +1,14 @@
 import { getLocale, getTranslations } from "next-intl/server";
 import { logoutAction } from "@/actions/auth";
 import { Link } from "@/i18n/navigation";
-import { getCurrentUser } from "@/lib/dal";
+import { getAccount } from "@/lib/dal";
 import { homePathFor, isStaff } from "@/lib/roles";
 import { secondaryButtonClass } from "./ui";
 
 /** يقرأ الجلسة، لذلك يُعرض داخل Suspense في الترويسة */
 export async function UserMenu() {
   const [user, t, locale] = await Promise.all([
-    getCurrentUser(),
+    getAccount(),
     getTranslations("Header"),
     getLocale(),
   ]);

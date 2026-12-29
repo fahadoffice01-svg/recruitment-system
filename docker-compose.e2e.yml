@@ -1,6 +1,6 @@
 # للاختبارات الآلية فقط:
 #   docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --build
-# يضيف جهة هوية تجريبية، ومستقبل إشعارات (Webhooks)، ونسخة ثانية من التطبيق على المنفذ 3001 يُلزم فيها الدخول الموحد.
+# يضيف جهة هوية تجريبية، ومستقبل إشعارات (Webhooks)، ونسخة ثانية من التطبيق على المنفذ 3001 يُلزم فيها الدخول الموحد، والتحقق بخطوتين لحساب الطوارئ.
 
 services:
   idp:
@@ -34,6 +34,8 @@ services:
       <<: *sso
       APP_URL: http://localhost:3001
       SSO_REQUIRED: "true"
+      SSO_EMERGENCY_EMAIL: emergency@example.com
+      MFA_REQUIRED: "true"
       WORKER_ENABLED: "false"
     ports: !override
       - "3001:3000"

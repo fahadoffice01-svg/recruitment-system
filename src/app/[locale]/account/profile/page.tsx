@@ -3,6 +3,7 @@ import { locale as rootLocale } from "next/root-params";
 import { deleteResumeAction } from "@/actions/candidate";
 import { db } from "@/lib/db";
 import { requireCandidate } from "@/lib/dal";
+import { Link } from "@/i18n/navigation";
 import { FormError, secondaryButtonClass } from "@/components/ui";
 import { Section } from "@/components/ui-extra";
 import { ConsentHistory, NoticeBanner } from "@/components/privacy/notice-banner";
@@ -85,6 +86,11 @@ export default async function ProfilePage({ searchParams }: PageProps<"/[locale]
       </Section>
 
       <RequestsSection locale={locale} profileId={profile.id} />
+
+      <Section title={t("securityTitle")}>
+        <p className="text-sm text-slate-600 dark:text-slate-400">{t("securityBody")}</p>
+        <Link href="/account/security" className={secondaryButtonClass}>{t("securityLink")}</Link>
+      </Section>
 
       <Section title={t("deleteTitle")}>
         <DeleteAccountForm />

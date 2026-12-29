@@ -12,6 +12,14 @@ export const EMAIL_EVENTS = {
     bodyAr: "مرحبًا {{name}}،\n\nوصلنا طلب لإعادة تعيين كلمة مرور حسابك. افتح الرابط أدناه خلال ساعة واحدة لاختيار كلمة مرور جديدة.\n\nإن لم تطلب ذلك فتجاهل هذه الرسالة، ولن يتغير شيء في حسابك.",
     bodyEn: "Hello {{name}},\n\nWe received a request to reset your account password. Open the link below within one hour to choose a new one.\n\nIf you didn't ask for this, ignore this email and nothing will change.",
   },
+  "auth.security_changed": {
+    audience: "user",
+    vars: ["name", "change", "time"],
+    subjectAr: "تغيير في أمان حسابك",
+    subjectEn: "A change to your account security",
+    bodyAr: "مرحبًا {{name}}،\n\n{{change}} في حسابك، في {{time}}.\n\nإن لم تكن أنت فغيّر كلمة المرور فورًا من «نسيت كلمة المرور»، وأبلغ مسؤول النظام في الشركة.",
+    bodyEn: "Hello {{name}},\n\n{{change}} for your account on {{time}}.\n\nIf this wasn't you, change your password now with “Forgot password” and tell the company's system administrator.",
+  },
   "auth.emergency_login": {
     audience: "staff",
     vars: ["email", "time"],
@@ -397,7 +405,7 @@ export type EmailEvent = keyof typeof EMAIL_EVENTS;
  * نص معدّل قد يرسل الرابط إلى موقع آخر ويتيح الاستيلاء على حساب المدير.
  * وتنبيهات مدير النظام ثابتة أيضًا حتى لا تُخفى، ومعها رسائل طلبات البيانات لأن مضمونها مطلوب نظامًا.
  */
-const FIXED_EVENTS: readonly EmailEvent[] = ["auth.password_reset", "auth.emergency_login", "api.key_expiring", "webhook.disabled", "data_request.received", "data_request.due", "data_request.overdue", "data_request.extended", "data_request.closed"];
+const FIXED_EVENTS: readonly EmailEvent[] = ["auth.password_reset", "auth.security_changed", "auth.emergency_login", "api.key_expiring", "webhook.disabled", "data_request.received", "data_request.due", "data_request.overdue", "data_request.extended", "data_request.closed"];
 export const isCustomizable = (event: EmailEvent) => !FIXED_EVENTS.includes(event);
 
 export function isEmailEvent(value: string): value is EmailEvent {

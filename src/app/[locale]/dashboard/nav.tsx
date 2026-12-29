@@ -37,6 +37,8 @@ export async function DashboardNav() {
     items.push({ href: "/dashboard/integrations", label: t("integrations") });
   }
 
+  items.push({ href: "/account/security", label: t("security") });
+
   return (
     <nav className="flex flex-wrap gap-x-4 gap-y-2 text-sm">
       {items.map((item) => (

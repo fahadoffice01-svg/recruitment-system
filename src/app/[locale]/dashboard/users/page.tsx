@@ -1,6 +1,6 @@
 import { getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
-import { setCompanyAction, toggleActiveAction, unlinkSsoAction } from "@/actions/users";
+import { resetMfaAction, setCompanyAction, toggleActiveAction, unlinkSsoAction } from "@/actions/users";
 import { ConfirmButton } from "@/components/confirm-button";
 import { secondaryButtonClass, inputClass } from "@/components/ui";
 import { companyOptions } from "@/lib/companies";
@@ -37,7 +37,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/[locale]/d
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
-      select: { id: true, name: true, email: true, role: true, customRoleId: true, isActive: true, companyId: true, company: { select: { nameAr: true, nameEn: true } }, manager: { select: { email: true } }, accounts: { where: { provider: SSO_PROVIDER }, select: { provider: true } } },
+      select: { id: true, name: true, email: true, role: true, customRoleId: true, isActive: true, mfaEnabledAt: true, companyId: true, company: { select: { nameAr: true, nameEn: true } }, manager: { select: { email: true } }, accounts: { where: { provider: SSO_PROVIDER }, select: { provider: true } } },
     }),
     db.user.count({ where }),
     db.user.findMany({ where: { ...isStaff, isActive: true }, orderBy: { name: "asc" }, select: { email: true, name: true } }),
@@ -131,6 +131,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/[locale]/d
                       {user.isActive ? t("active") : t("inactive")}
                     </span>
                     {user.accounts.length ? <span className="block text-xs text-slate-500">{t("ssoLinked")}</span> : null}
+                    {user.mfaEnabledAt ? <span className="block text-xs text-slate-500">{t("mfaOn")}</span> : null}
                   </td>
                   <td className="space-y-2 px-4 py-3">
                     {user.accounts.length ? (
@@ -138,6 +139,13 @@ export default async function UsersPage({ searchParams }: PageProps<"/[locale]/d
                         <input type="hidden" name="locale" value={locale} />
                         <input type="hidden" name="userId" value={user.id} />
                         <ConfirmButton message={t("ssoUnlinkConfirm")}>{t("ssoUnlink")}</ConfirmButton>
+                      </form>
+                    ) : null}
+                    {user.mfaEnabledAt && !isSelf ? (
+                      <form action={resetMfaAction}>
+                        <input type="hidden" name="locale" value={locale} />
+                        <input type="hidden" name="userId" value={user.id} />
+                        <ConfirmButton message={t("mfaResetConfirm")}>{t("mfaReset")}</ConfirmButton>
                       </form>
                     ) : null}
                     {isSelf ? null : (
