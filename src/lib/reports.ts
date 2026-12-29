@@ -6,6 +6,8 @@ import { applicationScope, jobScope } from "@/lib/scope";
 
 export const PERIODS = { "30": 30, "90": 90, "365": 365, all: null } as const;
 export type Period = keyof typeof PERIODS;
+/** الفترة من الرابط، وما ليس في القائمة يعني 90 يومًا */
+export const periodOf = (value: unknown): Period => (typeof value === "string" && Object.hasOwn(PERIODS, value) ? (value as Period) : "90");
 
 /** أحدث الوظائف المغلقة في لوحة التقارير */
 const CLOSINGS = 15;

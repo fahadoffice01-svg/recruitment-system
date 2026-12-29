@@ -4,18 +4,19 @@ import { connection } from "next/server";
 import { CompanyTabs } from "@/components/company-tabs";
 import { companyOptions } from "@/lib/companies";
 import { requireRole } from "@/lib/dal";
-import { PERIODS, getReport, type Period } from "@/lib/reports";
+import { PERIODS, getReport, periodOf, type Period } from "@/lib/reports";
 import { JOB_VIEWERS, allows, can } from "@/lib/roles";
 import { Link } from "@/i18n/navigation";
 import { Section } from "@/components/ui-extra";
+import { secondaryButtonClass } from "@/components/ui";
 
 /** لوحة التقارير لمدير التوظيف ومدير النظام */
 export default async function ReportsPage({ searchParams }: PageProps<"/[locale]/dashboard/reports">) {
   const locale = await rootLocale();
   const user = await requireRole(locale, ["reports.view"]);
   await connection();
-  const { period: raw, company: rawCompany } = await searchParams;
-  const period: Period = typeof raw === "string" && raw in PERIODS ? (raw as Period) : "90";
+  const { period: raw, company: rawCompany, export: exported } = await searchParams;
+  const period = periodOf(raw);
   const companies = await companyOptions(user, locale);
   const company = companies.find((c) => c.id === rawCompany)?.id;
   const [t, tJobs, format, report] = await Promise.all([getTranslations("Reports"), getTranslations("Jobs"), getFormatter(), getReport({ companyId: company ?? user.companyId }, period)]);
@@ -57,8 +58,12 @@ export default async function ReportsPage({ searchParams }: PageProps<"/[locale]
             </Link>
           ))}
         </nav>
+        {/* تنزيل لا تنقّل، فلا يُستخدم Link */}
+        <a href={`/api/exports/reports?${new URLSearchParams({ period, locale, ...(company ? { company } : {}) })}`} className={secondaryButtonClass}>{t("export")}</a>
         {companies.length > 1 ? <CompanyTabs label={t("company")} all={t("allCompanies")} companies={companies} current={company} href={(c) => href(period, c)} /> : null}
       </div>
+
+      {exported === "limit" ? <p role="alert" className="text-sm text-red-600">{t("exportLimit")}</p> : null}
 
       <dl className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
         {stats.map((s) => (

@@ -71,7 +71,10 @@ describe("data copy", () => {
       { name: "resumes/2-lost.pdf", open: async () => (lost.push("2"), null) },
       { name: "index.html", open: async () => `lost ${lost.join()}` },
     ])) chunks.push(c);
-    const files = unzipSync(new Uint8Array(Buffer.concat(chunks)));
+    const archive = Buffer.concat(chunks);
+    // حجم كل جزء يأتي بعده، ويعلنه أول الجزء والفهرس معًا، وإلا رفضت بعض البرامج الملف
+    for (const [signature, flags] of [["PK\x03\x04", 6], ["PK\x01\x02", 8]] as const) expect(archive[archive.indexOf(signature, 0, "latin1") + flags] & 8).toBe(8);
+    const files = unzipSync(new Uint8Array(archive));
     expect(Object.keys(files)).toEqual(["resumes/1-سيرة.pdf", "index.html"]);
     expect([...files["resumes/1-سيرة.pdf"]]).toEqual([1, 2, 3]);
     expect(new TextDecoder().decode(files["index.html"])).toBe("lost 2");
