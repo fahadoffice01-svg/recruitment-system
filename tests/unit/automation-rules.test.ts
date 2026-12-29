@@ -5,6 +5,10 @@ describe("ruleConfig", () => {
   it("uses the defaults when the company changed nothing", () => {
     expect(ruleConfig("job_low_applications")).toEqual({ mode: "AUTO", params: { days: 3, minApplications: 5 } });
   });
+  it("suggests from the talent pool without ever offering to act on its own", () => {
+    expect(ruleConfig("talent_match")).toEqual({ mode: "AUTO", params: { minPeople: 1 } });
+    expect(ruleConfig("talent_match", { mode: "OFF", params: { minPeople: 0 } })).toEqual({ mode: "OFF", params: { minPeople: 1 } });
+  });
   it("keeps saved values", () => {
     expect(ruleConfig("job_filled", { mode: "DELAYED", params: { delayHours: 48 } })).toEqual({ mode: "DELAYED", params: { delayHours: 48 } });
   });

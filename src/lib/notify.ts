@@ -379,6 +379,14 @@ export async function notifyLowApplications(jobId: string) {
   );
 }
 
+/** وظيفة نُشرت وفي بنك المواهب من يناسبها. إلى الأخصائي المسؤول، أو فريق التوظيف إن لم يوجد. بلا أسماء. تعيد false إن لم تدخل الطابور */
+export async function notifyTalentMatch(jobId: string, count: number): Promise<boolean> {
+  const job = await db.job.findUnique({ where: { id: jobId }, select: { titleAr: true, titleEn: true, companyId: true, recruiter: colleague } });
+  if (!job) return true;
+  const to = stillWorksOn(job.recruiter, job.companyId, ["candidates.manage"]) ? [job.recruiter] : await hiringTeam(jobId);
+  return send(job, jobsFor("job.talent_match", to, (l) => ({ job: title(job, l), count: String(count), link: `${appUrl()}/${l}/dashboard/talent-pool?job=${jobId}&fit=1` })));
+}
+
 /** قاعدة أنشأتها الشركة تنبه فريق التوظيف بمرشحين. الرابط لصفحة المرشح، أو للوحة الوظيفة إن تعددوا */
 export async function notifyRuleMatched(rule: { nameAr: string; nameEn: string }, jobId: string, applicationIds: string[]) {
   const [job, team] = await Promise.all([db.job.findUnique({ where: { id: jobId }, select: { titleAr: true, titleEn: true, companyId: true } }), hiringTeam(jobId)]);

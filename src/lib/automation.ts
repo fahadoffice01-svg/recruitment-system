@@ -7,9 +7,10 @@ import { runCustomRules } from "@/lib/custom-automation";
 import { createInviteIn, inviteWindow } from "@/lib/interviews";
 import { recordClosing, sendJobReports } from "@/lib/job-report";
 import { jobAlive } from "@/lib/jobs";
-import { notifyApprovalStep, notifyDocuments, notifyFeedbackLate, notifyInvite, notifyJobClosed, notifyLowApplications, notifyOffer, notifyReviewsOverdue } from "@/lib/notify";
+import { notifyApprovalStep, notifyDocuments, notifyFeedbackLate, notifyInvite, notifyJobClosed, notifyLowApplications, notifyOffer, notifyReviewsOverdue, notifyTalentMatch } from "@/lib/notify";
 import { awaitingCandidate } from "@/lib/requirement-rules";
 import { covers } from "@/lib/scope";
+import { jobsWithFit } from "@/lib/talent-match";
 import { inTransaction } from "@/lib/transaction";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -19,6 +20,7 @@ type Match = {
   dedupeKey: string;
   version?: Date;
   applicationId?: string;
+  people?: number;
   interview?: { id: string; alert: boolean };
   offer?: { id: string; expiresAt: Date; expired: boolean };
   documents?: { reminder: boolean };
@@ -59,6 +61,9 @@ export async function findMatches(key: RuleKey, params: RuleConfig["params"], no
     });
     // إعادة نشر وظيفة مكتملة لا تُغلقها من جديد إلا بعد تعيين آخر
     return jobs.filter(isFilled).map((j) => match(j.id, j.updatedAt, `${j.openings}/${j._count.applications}`));
+  }
+  if (key === "talent_match") {
+    return (await jobsWithFit(scope, params.minPeople, now)).map((j) => ({ jobId: j.id, dedupeKey: `${key}:${j.id}`, people: j.count }));
   }
   if (key === "review_overdue") {
     const jobs = await db.job.findMany({
@@ -237,22 +242,27 @@ export async function runAutomations(now = new Date()): Promise<{ paused: boolea
 
   const rules = await loadRules();
   for (const key of RULE_KEYS) {
-    const wanted: Prisma.AutomationRunCreateManyInput[] = [];
-    // كل شركة بإعدادها، وما بقي من الشركات بإعداد المجموعة
-    for (const rule of rules[key]) {
-      const { mode, params } = rule.config;
-      if (mode === "OFF" && !RUNS_WHEN_OFF.has(key)) continue;
-      const status = mode === "SUGGEST" ? ("SUGGESTED" as const) : ("SCHEDULED" as const);
-      const runAt = mode === "DELAYED" ? new Date(now.getTime() + params.delayHours * 3_600_000) : now;
-      const matches = await findMatches(key, params, now, jobsUnder(rule, rules[key]));
-      wanted.push(...matches.map((m) => ({ ruleKey: key, jobId: m.jobId, applicationId: m.applicationId, dedupeKey: m.dedupeKey, status, runAt })));
+    // خلل في قاعدة لا يوقف غيرها
+    try {
+      const wanted: Prisma.AutomationRunCreateManyInput[] = [];
+      // كل شركة بإعدادها، وما بقي من الشركات بإعداد المجموعة
+      for (const rule of rules[key]) {
+        const { mode, params } = rule.config;
+        if (mode === "OFF" && !RUNS_WHEN_OFF.has(key)) continue;
+        const status = mode === "SUGGEST" ? ("SUGGESTED" as const) : ("SCHEDULED" as const);
+        const runAt = mode === "DELAYED" ? new Date(now.getTime() + params.delayHours * 3_600_000) : now;
+        const matches = await findMatches(key, params, now, jobsUnder(rule, rules[key]));
+        wanted.push(...matches.map((m) => ({ ruleKey: key, jobId: m.jobId, applicationId: m.applicationId, dedupeKey: m.dedupeKey, status, runAt })));
+      }
+      const pending = await db.automationRun.findMany({ where: { ruleKey: key, status: { in: ["SUGGESTED", "SCHEDULED"] } }, select: { id: true, dedupeKey: true, status: true } });
+      // ما لم يعد شرطه قائمًا (مُدّد الموعد) أو سُجل بوضع سابق يُحذف، فيُسجل من جديد إن كان قائمًا
+      const current = new Map(wanted.map((w) => [w.dedupeKey, w.status]));
+      const stale = pending.filter((p) => current.get(p.dedupeKey) !== p.status).map((p) => p.id);
+      if (stale.length) await db.automationRun.deleteMany({ where: { id: { in: stale }, status: { in: ["SUGGESTED", "SCHEDULED"] } } });
+      if (wanted.length) await db.automationRun.createMany({ data: wanted, skipDuplicates: true });
+    } catch (error) {
+      console.error("[automation] rule failed", key, error);
     }
-    const pending = await db.automationRun.findMany({ where: { ruleKey: key, status: { in: ["SUGGESTED", "SCHEDULED"] } }, select: { id: true, dedupeKey: true, status: true } });
-    // ما لم يعد شرطه قائمًا (مُدّد الموعد) أو سُجل بوضع سابق يُحذف، فيُسجل من جديد إن كان قائمًا
-    const current = new Map(wanted.map((w) => [w.dedupeKey, w.status]));
-    const stale = pending.filter((p) => current.get(p.dedupeKey) !== p.status).map((p) => p.id);
-    if (stale.length) await db.automationRun.deleteMany({ where: { id: { in: stale }, status: { in: ["SUGGESTED", "SCHEDULED"] } } });
-    if (wanted.length) await db.automationRun.createMany({ data: wanted, skipDuplicates: true });
   }
 
   const due = await db.automationRun.findMany({ where: { status: "SCHEDULED", runAt: { lte: now }, customRuleId: null }, select: { id: true }, orderBy: { runAt: "asc" } });
@@ -338,8 +348,13 @@ export async function executeRun(id: string, actorId: string | null, now = new D
     return true;
   }
 
-  const logged = { close_job: "job.auto_closed", alert_low_applications: "job.low_applications", chase_reviews: "review.reminded", chase_approval: step?.escalate ? "approval.escalated" : "approval.reminded" }[action as Exclude<typeof action, "send_invite" | "chase_feedback" | "chase_offer" | "chase_documents">];
-  await logActivity({ actorId, action: logged, entityType: "Job", entityId: run.jobId, metadata: { rule: key, runId: id } });
+  if (action === "suggest_talent" && !(await notifyTalentMatch(run.jobId, match.people!))) {
+    // رسالة واحدة لكل وظيفة، فلا تضيع بخلل عابر. تُعاد في الدورة التالية
+    await db.automationRun.updateMany({ where: { id, status: "DONE" }, data: { status: "SCHEDULED", finishedAt: null, decidedById: null } });
+    return false;
+  }
+  const logged = { close_job: "job.auto_closed", alert_low_applications: "job.low_applications", suggest_talent: "talent_pool.suggested", chase_reviews: "review.reminded", chase_approval: step?.escalate ? "approval.escalated" : "approval.reminded" }[action as Exclude<typeof action, "send_invite" | "chase_feedback" | "chase_offer" | "chase_documents">];
+  await logActivity({ actorId, action: logged, entityType: "Job", entityId: run.jobId, metadata: { rule: key, runId: id, ...(match.people ? { people: match.people } : {}) } });
   if (action === "close_job") await notifyJobClosed(run.jobId, key === "job_filled" ? "filled" : "expired", actorId);
   else if (action === "alert_low_applications") await notifyLowApplications(run.jobId);
   else if (action === "chase_reviews") await notifyReviewsOverdue(run.jobId);

@@ -170,7 +170,7 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
             <Link href={`/careers/${job.slug}`} className={secondaryButtonClass}>{t("viewPublic")}</Link>
           ) : null}
           {recruits && job.status === "PUBLISHED" && job.company.talentPoolMonths > 0 ? (
-            <Link href={`/dashboard/talent-pool?job=${job.id}`} className={secondaryButtonClass}>{t("talentPool")}</Link>
+            <Link href={`/dashboard/talent-pool?job=${job.id}&fit=1`} className={secondaryButtonClass}>{t("talentPool")}</Link>
           ) : null}
         </div>
         {closable ? <CloseJobForm jobId={job.id} published={job.status === "PUBLISHED"} /> : null}

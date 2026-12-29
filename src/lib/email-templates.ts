@@ -188,6 +188,14 @@ export const EMAIL_EVENTS = {
     bodyAr: "يُغلق التقديم على وظيفة {{job}} في {{date}}، وعدد طلباتها حتى الآن: {{count}}.\n\nقد يفيد تمديد الموعد أو إعادة نشر الرابط.",
     bodyEn: "Applications for {{job}} close on {{date}}, and it has received {{count}} so far.\n\nConsider extending the date or sharing the link again.",
   },
+  "job.talent_match": {
+    audience: "staff",
+    vars: ["job", "count", "link"],
+    subjectAr: "من بنك المواهب لوظيفة {{job}}",
+    subjectEn: "From the talent pool for {{job}}",
+    bodyAr: "نُشرت وظيفة {{job}}. عدد من يناسبها في بنك المواهب وتمكن دعوته الآن: {{count}}.\n\nلم تُرسل دعوة إلى أحد. راجع القائمة وسبب ظهور كل شخص، ثم ادعُ من تختاره.",
+    bodyEn: "{{job}} is published. People in the talent pool who fit it and can be invited now: {{count}}.\n\nNobody has been invited. Review the list and why each person is on it, then invite the people you choose.",
+  },
   "automation.rule_matched": {
     audience: "staff",
     vars: ["rule", "job", "count", "link"],

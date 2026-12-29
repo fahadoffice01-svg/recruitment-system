@@ -530,6 +530,8 @@ model Resume {
 
   profile      CandidateProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
   applications Application[]
+
+  @@index([profileId])
 }
 
 enum ApplicationStatus {

@@ -8,6 +8,7 @@ import { logActivity } from "@/lib/activity";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { applicationScope, jobScope } from "@/lib/scope";
+import { findFit, fitSelect } from "@/lib/talent-match";
 import { INVITE_GAP_DAYS, invitableJob, liveConsent, poolCompanies, pooledWhere } from "@/lib/talent-pool";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -43,15 +44,21 @@ export default async function TalentPoolPage({ searchParams }: PageProps<"/[loca
   const jobs = await db.job.findMany({
     where: { AND: [jobScope(user), invitableJob()] },
     orderBy: { publishedAt: "desc" },
-    select: { id: true, companyId: true, titleAr: true, titleEn: true },
+    select: fitSelect,
   });
   const job = jobs.find((j) => j.id === one(sp.job));
+  // من يناسب الوظيفة المختارة، بالقاعدة نفسها التي يُحسب بها العدد عند النشر
+  const wantsFit = one(sp.fit) === "1";
+  const fit = wantsFit ? job : undefined;
+  const fits = fit ? await findFit(fit, now) : null;
   const contains = (value: string) => ({ contains: value, mode: "insensitive" as const });
   // المسمى والوسم من طلبات ضمن نطاق الموظف فقط
   const scoped = applicationScope(user);
   const where: Prisma.CandidateProfileWhereInput = {
     AND: [
       pooledWhere(job ? [job.companyId] : companies, now),
+      // وظيفة أُغلقت بعد وصول الرسالة: لا تُعرض أسماء الجميع بدل قائمتها
+      wantsFit ? { id: { in: [...(fits?.keys() ?? [])] } } : {},
       city ? { city: contains(city) } : {},
       years ? { yearsOfExperience: { gte: years } } : {},
       tag ? { applications: { some: { AND: [scoped, { tags: { some: { tag: { name: tag } } } }] } } } : {},
@@ -94,7 +101,7 @@ export default async function TalentPoolPage({ searchParams }: PageProps<"/[loca
   const pages = Math.max(Math.ceil(total / PAGE_SIZE), 1);
   const pageHref = (n: number) => {
     const params = new URLSearchParams();
-    for (const [key, value] of Object.entries({ q, city, tag, years: years ? String(years) : "", job: job?.id ?? "" })) if (value) params.set(key, value);
+    for (const [key, value] of Object.entries({ q, city, tag, years: years ? String(years) : "", job: job?.id ?? "", fit: fit ? "1" : "" })) if (value) params.set(key, value);
     params.set("page", String(n));
     return `/dashboard/talent-pool?${params.toString()}`;
   };
@@ -123,12 +130,22 @@ export default async function TalentPoolPage({ searchParams }: PageProps<"/[loca
             {jobs.map((j) => <option key={j.id} value={j.id}>{ar ? j.titleAr : j.titleEn}</option>)}
           </select>
         </label>
+        <label className="flex items-center gap-2 text-sm sm:col-span-3 sm:self-end sm:pb-2">
+          <input type="checkbox" name="fit" value="1" defaultChecked={wantsFit} />
+          {t("fitOnly")}
+        </label>
       </form>
+
+      {fit ? (
+        <p data-fit-rule className="text-sm text-slate-600 dark:text-slate-400">
+          {t("fitRule")} {fit.minExperience ? t("fitExperience", { years: fit.minExperience }) : ""} {t("fitLimits")}
+        </p>
+      ) : null}
 
       <p className="text-sm text-slate-600 dark:text-slate-400">{t("count", { count: total })}</p>
 
       {rows.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-slate-300 p-6 text-slate-600 dark:border-slate-700 dark:text-slate-400">{t("empty")}</p>
+        <p className="rounded-xl border border-dashed border-slate-300 p-6 text-slate-600 dark:border-slate-700 dark:text-slate-400">{t(fit ? "fitEmpty" : !wantsFit ? "empty" : one(sp.job) ? "fitClosed" : "fitNoJob")}</p>
       ) : (
         <ul className="space-y-3">
           {rows.map((r) => {
@@ -144,6 +161,17 @@ export default async function TalentPoolPage({ searchParams }: PageProps<"/[loca
                     {r.city ? <><bdi>{r.city}</bdi> · </> : null}
                     {[r.yearsOfExperience != null ? t("years", { count: r.yearsOfExperience }) : null, t("until", { date: day(r.talentConsents[0]?.expiresAt ?? now) })].filter(Boolean).join(" · ")}
                   </p>
+                  {fit ? (
+                    <p data-fit className="text-slate-700 dark:text-slate-300">
+                      {t("fitBecause", {
+                        reasons: format.list([
+                          ...(fits?.get(r.id)?.applied ? [t("fitReasons.applied")] : []),
+                          ...(fits?.get(r.id)?.resume ? [t("fitReasons.resume")] : []),
+                          ...(fit.minExperience ? [t(r.yearsOfExperience == null ? "fitReasons.unknown" : "fitReasons.experience")] : []),
+                        ]),
+                      })}
+                    </p>
+                  ) : null}
                   {titles.length ? <p className="text-slate-600 dark:text-slate-400">{t("appliedTo", { jobs: format.list(titles.slice(0, 5)) })}</p> : null}
                 </div>
                 <div className="flex flex-wrap items-center gap-3">
