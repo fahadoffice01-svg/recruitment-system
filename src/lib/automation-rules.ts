@@ -23,6 +23,13 @@ export const AUTOMATION_RULES = {
     mode: "AUTO",
     params: { days: { value: 3, min: 1, max: 30 }, minApplications: { value: 5, min: 1, max: 1000 } },
   },
+  // عند أول نشر، للشركة التي تستخدم بنك المواهب. تنبّه الأخصائي ولا تدعو أحدًا
+  talent_match: {
+    action: "suggest_talent",
+    modes: ["OFF", "AUTO"],
+    mode: "AUTO",
+    params: { minPeople: { value: 1, min: 1, max: 100 } },
+  },
   review_overdue: {
     action: "chase_reviews",
     modes: ["OFF", "AUTO"],

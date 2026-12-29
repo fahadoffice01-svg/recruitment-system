@@ -1119,7 +1119,8 @@
       "requisition_approval_requested": "Hiring request awaiting approval",
       "job_report_ready": "Job closing report",
       "pool_invited": "Talent pool invitation to apply",
-      "pool_expiring": "Talent pool consent ending soon"
+      "pool_expiring": "Talent pool consent ending soon",
+      "job_talent_match": "Talent pool matches for a published job"
     },
     "audience": {
       "candidate": "To the candidate",
@@ -1305,7 +1306,8 @@
       "alertHours": "Alert the hiring team after (hours)",
       "validDays": "Offer validity (working days)",
       "remindDays": "Remind every (days)",
-      "maxReminders": "Maximum reminders"
+      "maxReminders": "Maximum reminders",
+      "minPeople": "Notify from this many people"
     },
     "status": {
       "SUGGESTED": "Awaiting a decision",
@@ -1360,6 +1362,10 @@
       "documents_missing": {
         "title": "Request candidate documents",
         "description": "Asks the candidate for a stage's documents when they reach it, then reminds them about missing mandatory ones. Documents waiting for your review are never chased. Turning it off stops the emails; the request stays visible in the candidate's account."
+      },
+      "talent_match": {
+        "title": "Suggest from the talent pool on publishing",
+        "description": "When a job is first published, tells the recruiter in charge how many people who agreed to hear about future jobs fit it, with a link to the list. It invites nobody. Works for companies that use the talent pool, within an hour of publishing."
       }
     },
     "custom": {
@@ -1980,7 +1986,21 @@
       "invited": "Already invited to this job.",
       "tooSoon": "Invited recently. Refresh the page to see when they can be invited.",
       "mail": "The invitation could not be sent now. Try again shortly."
-    }
+    },
+    "fitOnly": "Only people who fit the selected job",
+    "fitRule": "This lists people who applied in this company for a job with the same title or in the same department, or whose latest resume mentions the job title.",
+    "fitExperience": "At least {years, plural, one {# year} other {# years}} of experience is required, and people who did not state theirs stay on the list.",
+    "fitLimits": "City, past ratings and past rejections have no effect, and people hired by the company are left out. The order is not a ranking.",
+    "fitBecause": "Why: {reasons}",
+    "fitReasons": {
+      "applied": "an earlier application for a similar job in this company",
+      "resume": "job title in the resume",
+      "experience": "enough experience",
+      "unknown": "experience not stated"
+    },
+    "fitEmpty": "Nobody fits this job under the rule above. Clear “Only people who fit the selected job” to search everyone.",
+    "fitClosed": "This job is not accepting applications, so nobody can be invited to it. Clear the checkbox to search everyone.",
+    "fitNoJob": "Choose a published job to see who fits it."
   },
   "DataRequests": {
     "title": "Data subject requests",
