@@ -28,13 +28,14 @@ export default async function DataRequestsPage({ searchParams }: PageProps<"/[lo
   await connection();
   const now = new Date();
   const page = Math.min(Math.max(Math.trunc(Number((await searchParams).page)) || 1, 1), 10_000);
-  const [t, format, open, closed, total, admins] = await Promise.all([
+  const [t, format, open, closed, total, admins, exports] = await Promise.all([
     getTranslations("DataRequests"),
     getFormatter(),
     db.dataRequest.findMany({ where: { outcome: null }, orderBy: { dueAt: "asc" }, include }),
     db.dataRequest.findMany({ where: { outcome: { not: null } }, orderBy: [{ closedAt: "desc" }, { id: "asc" }], skip: (page - 1) * PAGE_SIZE, take: PAGE_SIZE, include }),
     db.dataRequest.count({ where: { outcome: { not: null } } }),
     db.user.findMany({ where: { role: "ADMIN", isActive: true }, orderBy: { name: "asc" }, select: { id: true, name: true, email: true } }),
+    db.activityLog.findMany({ where: { entityType: "Export", action: "candidates.exported" }, orderBy: { createdAt: "desc" }, take: PAGE_SIZE, select: { id: true, createdAt: true, metadata: true, actor: { select: { name: true, email: true } } } }),
   ]);
   const history = await db.activityLog.findMany({
     where: { entityType: "DataRequest", entityId: { in: [...open, ...closed].map((r) => r.id) } },
@@ -138,6 +139,22 @@ export default async function DataRequestsPage({ searchParams }: PageProps<"/[lo
             {page < pages ? <Link href={`/dashboard/data-requests?page=${page + 1}`} className={secondaryButtonClass}>{t("next")}</Link> : null}
           </nav>
         ) : null}
+      </section>
+      <section className="space-y-3" data-exports>
+        <h2 className="text-lg font-semibold">{t("exportsTitle")}</h2>
+        <p className="text-sm text-slate-600 dark:text-slate-400">{t("exportsHint")}</p>
+        {exports.length ? (
+          <ul className="space-y-1 text-sm">
+            {exports.map(({ id, createdAt, metadata, actor }) => {
+              const { count, contact } = metadata as { count: number; contact: boolean };
+              return (
+                <li key={id}>
+                  {format.dateTime(createdAt, { dateStyle: "medium", timeStyle: "short" })} · <bdi>{actor ? (actor.name ?? actor.email) : t("deletedUser")}</bdi> · {t(contact ? "exportWithContact" : "exportNoContact", { count })}
+                </li>
+              );
+            })}
+          </ul>
+        ) : <p className="text-sm text-slate-500">{t("noExports")}</p>}
       </section>
     </div>
   );

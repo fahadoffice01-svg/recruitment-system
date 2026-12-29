@@ -1091,7 +1091,12 @@
       "reject": "Reason, sent to the candidate",
       "waive": "Reason for the waiver, hidden from the candidate"
     },
-    "talentPool": "Talent pool"
+    "talentPool": "Talent pool",
+    "export": "Export to Excel",
+    "exportHint": "The file covers every result of the current filter, not only this page. The export is recorded under your name, so keep the file somewhere safe and delete it when you are done.",
+    "exportContact": "Include email and phone",
+    "exportDownload": "Download file",
+    "exportLimit": "You have reached the hourly export limit. Try again later."
   },
   "Settings": {
     "emailsTitle": "Email templates",
@@ -1245,7 +1250,9 @@
     "noDepartment": "No department",
     "closings": "Recently closed jobs",
     "closeReason": "Reason",
-    "closedAt": "Closed on"
+    "closedAt": "Closed on",
+    "export": "Export to Excel",
+    "exportLimit": "You have reached the hourly export limit. Try again later."
   },
   "JobReport": {
     "title": "Job closing report",
@@ -1618,7 +1625,7 @@
     "nameAr": "Arabic name",
     "nameEn": "English name",
     "choose": "Permissions",
-    "required": "Required by the offer permission you chose.",
+    "required": "Required by another permission you chose.",
     "add": "Add role",
     "save": "Save role",
     "saved": "Role saved.",
@@ -1643,6 +1650,10 @@
       "candidates_manage": {
         "title": "Work with candidates",
         "hint": "Sees candidates and resumes, moves them between stages, schedules interviews and rejects."
+      },
+      "candidates_export": {
+        "title": "Export candidates",
+        "hint": "Downloads the candidate list to Excel, with email and phone if chosen. Every export is recorded."
       },
       "offers_manage": {
         "title": "Prepare offers",
@@ -2117,7 +2128,13 @@
     "tellYourself": "No email was sent to the person. Tell them yourself.",
     "signedIn": "Sent while signed in to the account. The email address is not confirmed, so reply only about data in this account",
     "erase": "Erase text and personal details",
-    "eraseConfirm": "The request, the reply and the person’s name will be erased permanently. Dates and outcome stay. Continue?"
+    "eraseConfirm": "The request, the reply and the person’s name will be erased permanently. Dates and outcome stay. Continue?",
+    "exportsTitle": "Latest candidate exports",
+    "exportsHint": "An exported file lives outside the system. When you delete someone's data, ask whoever exported it to delete their copy.",
+    "noExports": "Nobody has exported a candidate list.",
+    "deletedUser": "Deleted account",
+    "exportWithContact": "{count, plural, one {# application} other {# applications}} with email and phone",
+    "exportNoContact": "{count, plural, one {# application} other {# applications}} without contact details"
   },
   "Security": {
     "title": "Account security",
@@ -2145,5 +2162,28 @@
     "passwordTitle": "Password",
     "passwordNote": "After the change, your sessions on all devices end and you sign in again.",
     "move": "Move to a new phone"
+  },
+  "Exports": {
+    "candidates": "Candidates",
+    "summary": "Summary",
+    "metric": "Metric",
+    "avgDaysToHire": "Average days to hire",
+    "name": "Name",
+    "email": "Email",
+    "phone": "Phone",
+    "job": "Job",
+    "company": "Company",
+    "department": "Department",
+    "status": "Application status",
+    "stage": "Stage",
+    "rating": "Rating",
+    "score": "Score",
+    "city": "City",
+    "experience": "Years of experience",
+    "source": "Source",
+    "careers": "Careers page",
+    "tags": "Tags",
+    "submitted": "Applied on",
+    "openings": "Openings"
   }
 }

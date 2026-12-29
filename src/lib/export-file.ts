@@ -1,4 +1,4 @@
-import { Zip, ZipPassThrough } from "fflate";
+import { Zip, ZipDeflate, ZipPassThrough } from "fflate";
 import { escapeHtml } from "@/lib/email-templates";
 
 export type ExportSection = { title: string; rows: [label: string, value: string | { href: string } | null | undefined][] };
@@ -51,7 +51,7 @@ ${sections.map(table).join("\n")}
 `;
 }
 
-export type ZipEntry = { name: string; open: () => Promise<AsyncIterable<Uint8Array> | string | null> };
+export type ZipEntry = { name: string; compress?: boolean; open: () => Promise<AsyncIterable<Uint8Array> | string | null> };
 
 /** ملف ZIP يُكتب قطعة قطعة، فلا تُحمَّل كل الملفات في الذاكرة. ما يعيد open له null يُتخطى */
 export async function* zipEntries(entries: ZipEntry[]): AsyncGenerator<Uint8Array<ArrayBuffer>> {
@@ -60,10 +60,12 @@ export async function* zipEntries(entries: ZipEntry[]): AsyncGenerator<Uint8Arra
     if (error) throw error;
     ready.push(chunk as Uint8Array<ArrayBuffer>);
   });
-  for (const { name, open } of entries) {
+  for (const { name, open, compress } of entries) {
     const body = await open();
     if (body === null) continue;
-    const entry = new ZipPassThrough(name);
+    const entry = compress ? new ZipDeflate(name, { level: 6 }) : new ZipPassThrough(name);
+    // تكتب fflate حجم الجزء بعده وتعلن ذلك في أوله دون الفهرس، فترفض بعض البرامج الملف. 4 تصير البت 3 في الموضعين
+    Object.assign(entry, { flag: 4 });
     zip.add(entry);
     if (typeof body === "string") entry.push(new TextEncoder().encode(body));
     else

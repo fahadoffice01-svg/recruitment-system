@@ -22,14 +22,14 @@ export function homePathFor(role: Role): "/dashboard" | "/account" {
  * الصلاحيات التي يُبنى منها الدور المخصص. المستخدمون والشركات والأدوار وسلاسل الاعتماد لمدير النظام وحده، فلا تدخل هنا.
  * وكل موظف، مهما كان دوره، يقيّم مقابلاته ويبت فيما أُسند إليه.
  */
-export const PERMISSIONS = ["jobs.edit", "jobs.approve", "candidates.manage", "offers.manage", "offers.approve", "settings.manage", "reports.view"] as const;
+export const PERMISSIONS = ["jobs.edit", "jobs.approve", "candidates.manage", "candidates.export", "offers.manage", "offers.approve", "settings.manage", "reports.view"] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
 /** مفتاح الترجمة، لأن النقطة فيها تعني مستوى أعمق */
 export const permissionKey = <P extends Permission>(p: P) => p.replace(".", "_") as P extends `${infer A}.${infer B}` ? `${A}_${B}` : never;
 
-/** صلاحية لا تُستخدم دون أخرى: العرض يُجهّز ويُعتمد من صفحة المرشح */
-const REQUIRES: Partial<Record<Permission, Permission>> = { "offers.manage": "candidates.manage", "offers.approve": "candidates.manage" };
+/** صلاحية لا تُستخدم دون أخرى: التصدير من صفحة المرشحين، والعرض يُجهّز ويُعتمد من صفحة المرشح */
+const REQUIRES: Partial<Record<Permission, Permission>> = { "candidates.export": "candidates.manage", "offers.manage": "candidates.manage", "offers.approve": "candidates.manage" };
 
 /** يستبعد ما ليس في القائمة، ويضيف ما تتطلبه الصلاحيات المختارة */
 export function normalizePermissions(values: readonly string[]): Permission[] {

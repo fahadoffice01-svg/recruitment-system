@@ -7,48 +7,23 @@ import { Link } from "@/i18n/navigation";
 import { buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
 import { BulkForm } from "@/components/pipeline/bulk-form";
 import { REJECTION_REASONS } from "@/lib/pipeline";
-import { CANDIDATE_QUEUES, candidateQueueWhere } from "@/lib/overview";
+import { APPLICATION_STATUSES, candidateFilter, candidateWhere, filterEntries } from "@/lib/candidate-filter";
+import { CANDIDATE_QUEUES } from "@/lib/overview";
+import { can } from "@/lib/roles";
 import { businessDaysBetween, isStuck } from "@/lib/sla";
-import type { Prisma } from "@/generated/prisma/client";
-import type { ApplicationStatus } from "@/generated/prisma/enums";
 
-const STATUSES: ApplicationStatus[] = ["ACTIVE", "REJECTED", "WITHDRAWN", "HIRED"];
 const PAGE_SIZE = 50;
-
-const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v)?.trim() ?? "";
 
 /** البحث في المرشحين: بالاسم أو البريد أو نص السيرة، مع فلترة بالوظيفة والحالة والوسم والتقييم */
 export default async function CandidatesPage({ searchParams }: PageProps<"/[locale]/dashboard/candidates">) {
   const locale = await rootLocale();
   const user = await requireRole(locale, ["candidates.manage"]);
   const sp = await searchParams;
-  const q = one(sp.q).slice(0, 100);
-  const job = one(sp.job);
-  const tag = one(sp.tag);
-  const queue = CANDIDATE_QUEUES.find((x) => x === one(sp.queue));
+  const filter = candidateFilter((key) => sp[key]);
+  const { q, job, status, tag, rating: minRating, queue } = filter;
   const now = new Date();
-  const status = STATUSES.find((s) => s === one(sp.status));
-  const minRating = Math.min(Math.max(Number(one(sp.rating)) || 0, 0), 5);
-  const page = Math.max(Number(one(sp.page)) || 1, 1);
-
-  const where: Prisma.ApplicationWhereInput = {
-    ...applicationScope(user),
-    ...(job ? { jobId: job } : {}),
-    ...(status ? { status } : {}),
-    ...(queue ? { AND: [candidateQueueWhere(queue, now)] } : {}),
-    ...(tag ? { tags: { some: { tag: { name: tag } } } } : {}),
-    ...(minRating ? { rating: { gte: minRating } } : {}),
-    ...(q
-      ? {
-          OR: [
-            { profile: { user: { name: { contains: q, mode: "insensitive" } } } },
-            { profile: { user: { email: { contains: q, mode: "insensitive" } } } },
-            { resume: { extractedText: { contains: q, mode: "insensitive" } } },
-            { coverLetter: { contains: q, mode: "insensitive" } },
-          ],
-        }
-      : {}),
-  };
+  const page = Math.max(Number(sp.page) || 1, 1);
+  const where = candidateWhere(user, filter, now);
 
   const [t, tEnums, format, jobs, tags, stages, total, rows] = await Promise.all([
     getTranslations("Pipeline"),
@@ -86,14 +61,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
   const scored = !!job && rows.some((r) => r.score != null);
   const pages = Math.max(Math.ceil(total / PAGE_SIZE), 1);
   const pageHref = (n: number) => {
-    const params = new URLSearchParams();
-    if (q) params.set("q", q);
-    if (job) params.set("job", job);
-    if (status) params.set("status", status);
-    if (tag) params.set("tag", tag);
-    if (minRating) params.set("rating", String(minRating));
-    if (queue) params.set("queue", queue);
-    params.set("page", String(n));
+    const params = new URLSearchParams([...filterEntries(filter), ["page", String(n)]]);
     return `/dashboard/candidates?${params.toString()}`;
   };
 
@@ -114,7 +82,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
         </select>
         <select name="status" defaultValue={status ?? ""} aria-label={t("filterStatus")} className={inputClass}>
           <option value="">{t("allStatuses")}</option>
-          {STATUSES.map((s) => (
+          {APPLICATION_STATUSES.map((s) => (
             <option key={s} value={s}>{tEnums(`ApplicationStatus.${s}`)}</option>
           ))}
         </select>
@@ -142,6 +110,18 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
       </form>
 
       <p className="text-sm text-slate-600 dark:text-slate-400">{t("resultsCount", { count: total })}</p>
+      {sp.export === "limit" ? <p role="alert" className="text-sm text-red-600">{t("exportLimit")}</p> : null}
+      {total && can(user, "candidates.export") ? (
+        <details data-export className="rounded-xl border border-slate-200 p-4 text-sm dark:border-slate-800">
+          <summary className="cursor-pointer font-medium">{t("export")}</summary>
+          <form action="/api/exports/candidates" className="mt-3 space-y-3">
+            {[...filterEntries(filter), ["locale", locale]].map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
+            <p className="text-slate-600 dark:text-slate-400">{t("exportHint")}</p>
+            <label className="flex items-center gap-2"><input type="checkbox" name="contact" />{t("exportContact")}</label>
+            <button type="submit" className={secondaryButtonClass}>{t("exportDownload")}</button>
+          </form>
+        </details>
+      ) : null}
 
       <BulkForm key={pageHref(page)} locale={locale} empty={rows.length === 0} reasons={REJECTION_REASONS} stages={stages.map((s) => ({ id: s.id, name: ar ? s.nameAr : s.nameEn }))}>
       {rows.length === 0 ? (
