@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
-import { ADMIN, createUser, login, MAILPIT, newPage, stamp } from "./helpers";
+import { ADMIN, createUser, login, MAILPIT, newPage, stamp, enableMfa, sql } from "./helpers";
+import { totpCode, totpStep } from "../src/lib/totp";
 
 /** نسخة ثانية من النظام يُلزم فيها الدخول الموحد (docker-compose.e2e.yml) */
 const STRICT = process.env.E2E_SSO_URL || "http://localhost:3001";
@@ -135,11 +136,25 @@ test("when SSO is required only applicants and the emergency admin use passwords
     return (await Promise.all(results.map((r) => r.json()))).reduce((sum, body) => sum + body.messages_count, 0);
   };
   const before = await alerts();
+  // حساب الطوارئ يلزمه التحقق بخطوتين: لا صفحة ولا إجراء ولا ملف قبل تفعيله
+  await sql(`update "User" set email=$1 where email='emergency@example.com'`, [`emergency-${id}@example.com`]);
+  await createUser(admin, `Emergency ${id}`, "emergency@example.com", "emergency-pass-1", "ADMIN");
   const emergency = await newPage(browser);
-  await emergency.goto(`${STRICT}/ar/login`);
-  await emergency.fill("input[name=email]", ADMIN.email);
-  await emergency.fill("input[name=password]", ADMIN.password);
-  await emergency.press("input[name=password]", "Enter");
+  const enter = async () => {
+    await emergency.goto(`${STRICT}/ar/login`, { waitUntil: "networkidle" });
+    await emergency.fill("input[name=email]", "emergency@example.com");
+    await emergency.fill("input[name=password]", "emergency-pass-1");
+    await emergency.press("input[name=password]", "Enter");
+  };
+  await enter();
+  await expect(emergency).toHaveURL(`${STRICT}/ar/account/security`);
+  await expect(emergency.getByText("تطلب الشركة التحقق بخطوتين")).toBeVisible();
+  await emergency.goto(`${STRICT}/ar/dashboard/users`);
+  await expect(emergency).toHaveURL(`${STRICT}/ar/account/security`);
+  const { secret } = await enableMfa(emergency, "emergency-pass-1");
+  await enter();
+  await emergency.fill("input[name=code]", totpCode(secret, totpStep() + 1));
+  await emergency.press("input[name=code]", "Enter");
   await expect(emergency).toHaveURL(`${STRICT}/ar/dashboard`);
-  await expect.poll(alerts, { timeout: 30_000 }).toBe(before + 1);
+  await expect.poll(alerts, { timeout: 30_000 }).toBe(before + 2);
 });

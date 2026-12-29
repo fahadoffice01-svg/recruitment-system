@@ -61,7 +61,11 @@
       "ssoFailed": "Company sign-in did not work. Try again, and tell your administrator if it keeps happening.",
       "ssoNoAccount": "There is no active staff account with this email. Ask your administrator to add you.",
       "ssoUnverified": "The sign-in service did not confirm your email, so your account was not linked. Tell your administrator.",
-      "ssoConflict": "This account is linked to a different identity. Tell your administrator."
+      "ssoConflict": "This account is linked to a different identity. Tell your administrator.",
+      "mfaInvalid": "The code is wrong or already used. Wait for the next one and try again.",
+      "mfaChanged": "Two-step sign-in was changed on another page. Refresh this page.",
+      "wrongPassword": "The current password is wrong.",
+      "samePassword": "Choose a password different from the current one."
     },
     "forgotLink": "Forgot your password?",
     "forgotTitle": "Reset your password",
@@ -77,7 +81,11 @@
     "requestNewLink": "Request a new link",
     "ssoButton": "Staff sign-in with company account",
     "ssoRequiredHint": "The password form above is for applicants only.",
-    "ssoMisconfigured": "Company sign-in for staff is not set up correctly. Tell your administrator."
+    "ssoMisconfigured": "Company sign-in for staff is not set up correctly. Tell your administrator.",
+    "passwordChanged": "Your password was changed. Sign in again.",
+    "mfaCode": "Verification code",
+    "mfaCodeHint": "The six digits from your authenticator app, or one of your recovery codes.",
+    "mfaOtherAccount": "Sign in with another account"
   },
   "Roles": {
     "ADMIN": "Admin",
@@ -108,7 +116,8 @@
       "integrations": "Integrations",
       "requisitions": "Hiring requests",
       "privacy": "Privacy notice",
-      "dataRequests": "Data requests"
+      "dataRequests": "Data requests",
+      "security": "Account security"
     },
     "welcome": "Welcome, {name}",
     "roleLabel": "Your role: {role}",
@@ -229,7 +238,10 @@
     "ssoLinked": "Linked to company sign-in",
     "ssoUnlink": "Unlink",
     "ssoUnlinkConfirm": "This ends the person's company sign-in sessions. The account links again at their next sign-in with the same email. Continue?",
-    "passwordOptional": "At least 10 characters, or leave empty for staff who use the company account"
+    "passwordOptional": "At least 10 characters, or leave empty for staff who use the company account",
+    "mfaOn": "Two-step sign-in on",
+    "mfaReset": "Reset two-step sign-in",
+    "mfaResetConfirm": "First confirm the person's identity by phone or in person. They will sign in with only a password until they turn it on again, and their sessions end. Continue?"
   },
   "Account": {
     "title": "My account",
@@ -654,7 +666,10 @@
     "dataTitle": "My data",
     "dataBody": "A ZIP file with your account, applications, answers, interviews and offers, plus your resumes and documents. It does not include internal notes and evaluations. You can request those under “Data requests” below.",
     "dataDownload": "Download a copy of my data",
-    "dataLimit": "You have reached the download limit. Try again in an hour."
+    "dataLimit": "You have reached the download limit. Try again in an hour.",
+    "securityTitle": "Password",
+    "securityBody": "Change the password you sign in with.",
+    "securityLink": "Change password"
   },
   "Apply": {
     "title": "Apply for: {job}",
@@ -2103,5 +2118,32 @@
     "signedIn": "Sent while signed in to the account. The email address is not confirmed, so reply only about data in this account",
     "erase": "Erase text and personal details",
     "eraseConfirm": "The request, the reply and the person’s name will be erased permanently. Dates and outcome stay. Continue?"
+  },
+  "Security": {
+    "title": "Account security",
+    "mustEnable": "The company requires two-step sign-in from staff who use a password. Turn it on now to reach the dashboard.",
+    "companyLogin": "You sign in with your company account, so your password and two-step sign-in are managed there.",
+    "mfaTitle": "Two-step sign-in",
+    "mfaIntro": "Signing in asks for your password, then a code from an app on your phone, so the password alone is not enough if someone learns it. You need an authenticator app such as Google Authenticator or Microsoft Authenticator.",
+    "current": "Current password",
+    "start": "Set up",
+    "scan": "Scan this square with your authenticator app, then type the code it shows.",
+    "qr": "QR code for the authenticator app",
+    "manual": "Or enter this key in the app by hand:",
+    "code": "Code",
+    "codeHint": "From the app, or a recovery code.",
+    "enable": "Turn on",
+    "enabled": "Two-step sign-in is on, and all your open sessions have ended.",
+    "codesTitle": "Your recovery codes",
+    "codesBody": "Each code signs you in once if you lose your phone. Save them now somewhere safe other than your phone. They won't be shown again.",
+    "savedCodes": "I saved the codes, go to sign-in",
+    "on": "On",
+    "codesLeft": "{count, plural, =0 {no recovery codes left, create new ones} one {# recovery code left} other {# recovery codes left}}",
+    "newCodes": "New recovery codes",
+    "turnOff": "Turn off two-step sign-in",
+    "requiredNote": "Two-step sign-in is required for all staff. If you move it to a new phone, turn it on there before you continue working.",
+    "passwordTitle": "Password",
+    "passwordNote": "After the change, your sessions on all devices end and you sign in again.",
+    "move": "Move to a new phone"
   }
 }

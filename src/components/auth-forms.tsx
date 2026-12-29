@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect } from "react";
+import { startTransition, useActionState, useEffect, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { loginAction, registerAction, requestPasswordResetAction, resetPasswordAction, ssoLoginAction } from "@/actions/auth";
@@ -43,28 +43,49 @@ export function LoginForm() {
   const t = useTranslations("Auth");
   const locale = useLocale();
   const [state, action, pending] = useActionState(loginAction, undefined);
-  const next = useSearchParams().get("next") ?? "";
+  // إرسال سبق تحميل الصفحة يعيدها بحقول فارغة، فتبقى ظاهرة بجانب الرمز
+  const [kept, setKept] = useState(false);
+  const params = useSearchParams();
+  const next = params.get("next") ?? "";
   useFullRedirect(state?.redirectTo);
 
   return (
-    <form action={action} className="space-y-4">
+    <form
+      action={action}
+      // الإرسال من هنا يبقي البريد وكلمة المرور في النموذج لخطوة الرمز
+      onSubmit={(e) => {
+        e.preventDefault();
+        const data = new FormData(e.currentTarget);
+        setKept(true);
+        startTransition(() => action(data));
+      }}
+      className="space-y-4"
+    >
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="next" value={next} />
+      {params.get("changed") && !state ? <Success>{t("passwordChanged")}</Success> : null}
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
-      <Field label={t("email")} name="email" type="email" autoComplete="email" required dir="ltr" />
-      <Field label={t("password")} name="password" type="password" autoComplete="current-password" required dir="ltr" />
-      <p className="text-end text-sm">
-        <Link href="/forgot-password" className="text-slate-600 underline dark:text-slate-400">{t("forgotLink")}</Link>
-      </p>
+      <div className={state?.mfa && kept ? "hidden" : "space-y-4"}>
+        <Field label={t("email")} name="email" type="email" autoComplete="email" required dir="ltr" />
+        <Field label={t("password")} name="password" type="password" autoComplete="current-password" required dir="ltr" />
+        <p className="text-end text-sm">
+          <Link href="/forgot-password" className="text-slate-600 underline dark:text-slate-400">{t("forgotLink")}</Link>
+        </p>
+      </div>
+      {state?.mfa ? <Field label={t("mfaCode")} name="code" hint={t("mfaCodeHint")} autoComplete="one-time-code" autoFocus required maxLength={60} dir="ltr" /> : null}
       <button type="submit" disabled={pending || !!state?.redirectTo} className={`${buttonClass} w-full`}>
         {pending ? t("pending") : t("submitLogin")}
       </button>
-      <p className="text-center text-sm text-slate-600 dark:text-slate-400">
-        {t("noAccount")}{" "}
-        <Link href={next ? `/register?next=${encodeURIComponent(next)}` : "/register"} className="font-medium underline">
-          {t("submitRegister")}
-        </Link>
-      </p>
+      {state?.mfa ? (
+        <button type="button" onClick={() => window.location.reload()} className="w-full text-center text-sm underline">{t("mfaOtherAccount")}</button>
+      ) : (
+        <p className="text-center text-sm text-slate-600 dark:text-slate-400">
+          {t("noAccount")}{" "}
+          <Link href={next ? `/register?next=${encodeURIComponent(next)}` : "/register"} className="font-medium underline">
+            {t("submitRegister")}
+          </Link>
+        </p>
+      )}
     </form>
   );
 }

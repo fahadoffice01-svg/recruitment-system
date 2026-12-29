@@ -3,7 +3,7 @@
 import { AuthError } from "next-auth";
 import { signIn, signOut } from "@/auth";
 import { db } from "@/lib/db";
-import { getCurrentUser } from "@/lib/dal";
+import { getAccount } from "@/lib/dal";
 import { hashPassword } from "@/lib/password";
 import { homePathFor } from "@/lib/roles";
 import { loginSchema, passwordSchema, registerSchema } from "@/lib/validation";
@@ -17,10 +17,11 @@ import { shownNotice } from "@/lib/privacy";
 import { allowHit, clearFailures } from "@/lib/rate-limit";
 import { enqueueEmails } from "@/lib/queue";
 import { consumeResetToken } from "@/lib/password-reset";
+import { notifySecurityChange } from "@/lib/mfa";
 import { ssoConfig } from "@/lib/sso";
 import { passwordAllowed, SSO_PROVIDER } from "@/lib/sso-config";
 
-export type FormState = { error?: string; redirectTo?: string; ok?: boolean } | undefined;
+export type FormState = { error?: string; redirectTo?: string; ok?: boolean; mfa?: boolean } | undefined;
 
 function localeFrom(formData: FormData) {
   const value = String(formData.get("locale") ?? "");
@@ -37,24 +38,24 @@ function safeNext(formData: FormData): string | null {
   return /^\/(?!\/)[\w\-/?=&%.]*$/.test(next) && next.length < 300 ? next : null;
 }
 
+const SIGN_IN_ERRORS: Record<string, FormState> = {
+  too_many_attempts: { error: "tooManyAttempts" },
+  sso_required: { error: "ssoRequired" },
+  mfa_required: { mfa: true },
+  mfa_invalid: { mfa: true, error: "mfaInvalid" },
+};
+
 async function signInAndRoute(
   email: string,
   password: string,
   locale: string,
   next: string | null = null,
-) {
+  code = "",
+): Promise<FormState> {
   try {
-    await signIn("credentials", { email, password, redirect: false });
+    await signIn("credentials", { email, password, code, redirect: false });
   } catch (error) {
-    if (error instanceof AuthError) {
-      const code =
-        "code" in error && error.code === "too_many_attempts"
-          ? "tooManyAttempts"
-          : "code" in error && error.code === "sso_required"
-            ? "ssoRequired"
-            : "invalidCredentials";
-      return { error: code };
-    }
+    if (error instanceof AuthError) return ("code" in error && SIGN_IN_ERRORS[String(error.code)]) || { error: "invalidCredentials" };
     throw error;
   }
   const user = await db.user.findUniqueOrThrow({
@@ -78,7 +79,7 @@ export async function loginAction(
     password: formData.get("password"),
   });
   if (!parsed.success) return { error: "invalidCredentials" };
-  return signInAndRoute(parsed.data.email, parsed.data.password, locale, safeNext(formData));
+  return signInAndRoute(parsed.data.email, parsed.data.password, locale, safeNext(formData), String(formData.get("code") ?? "").slice(0, 60));
 }
 
 /** دخول الموظف بحساب الشركة: ينتقل المتصفح إلى جهة الهوية ثم يعود إلى لوحة التحكم */
@@ -175,12 +176,13 @@ export async function resetPasswordAction(_prev: FormState, formData: FormData):
   if (!user) return { error: "resetInvalid" };
   clearFailures(user.email);
   await logActivity({ actorId: user.id, action: "auth.password_reset", entityType: "User", entityId: user.id });
+  await notifySecurityChange(user.id, "password");
   return { ok: true };
 }
 
 export async function logoutAction(formData: FormData) {
   const locale = localeFrom(formData);
-  const user = await getCurrentUser();
+  const user = await getAccount();
   if (user) {
     await logActivity({
       actorId: user.id,

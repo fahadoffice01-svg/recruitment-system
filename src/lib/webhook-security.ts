@@ -11,24 +11,24 @@ export function signWebhook(secret: string, id: string, timestamp: number, body:
   return `v1,${createHmac("sha256", key).update(`${id}.${timestamp}.${body}`).digest("base64")}`;
 }
 
-const sealKey = (authSecret: string) => {
+const sealKey = (authSecret: string, purpose: string) => {
   if (!authSecret) throw new Error("AUTH_SECRET is not set");
-  return Buffer.from(hkdfSync("sha256", authSecret, "", "ats:webhook-secret:v1", 32));
+  return Buffer.from(hkdfSync("sha256", authSecret, "", `ats:${purpose}-secret:v1`, 32));
 };
 
 /** نسخة من قاعدة البيانات وحدها لا تكفي لتزوير توقيع */
-export function sealSecret(secret: string, authSecret: string): string {
+export function sealSecret(secret: string, authSecret: string, purpose = "webhook"): string {
   const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", sealKey(authSecret), iv);
+  const cipher = createCipheriv("aes-256-gcm", sealKey(authSecret, purpose), iv);
   const data = Buffer.concat([cipher.update(secret, "utf8"), cipher.final()]);
   return Buffer.concat([iv, cipher.getAuthTag(), data]).toString("base64");
 }
 
 /** null إذا تغيّر AUTH_SECRET بعد الحفظ أو عُبث بالقيمة */
-export function openSecret(sealed: string, authSecret: string): string | null {
+export function openSecret(sealed: string, authSecret: string, purpose = "webhook"): string | null {
   try {
     const raw = Buffer.from(sealed, "base64");
-    const decipher = createDecipheriv("aes-256-gcm", sealKey(authSecret), raw.subarray(0, 12), { authTagLength: 16 });
+    const decipher = createDecipheriv("aes-256-gcm", sealKey(authSecret, purpose), raw.subarray(0, 12), { authTagLength: 16 });
     decipher.setAuthTag(raw.subarray(12, 28));
     return Buffer.concat([decipher.update(raw.subarray(28)), decipher.final()]).toString("utf8");
   } catch {

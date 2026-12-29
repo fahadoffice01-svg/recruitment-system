@@ -36,3 +36,6 @@ export async function consumeResetToken(token: string, passwordHash: string, now
     return tx.user.findUniqueOrThrow({ where: { id }, select: { id: true, email: true } });
   });
 }
+
+/** يلغي رابطًا أُرسل ولم يُستخدم */
+export const dropResetTokens = (userId: string) => db.verificationToken.deleteMany({ where: { identifier: PREFIX + userId } });

@@ -10,6 +10,7 @@ import { hashPassword } from "@/lib/password";
 import { createStaffSchema, updateRoleSchema } from "@/lib/validation";
 import { STAFF_ROLES } from "@/lib/roles";
 import { logActivity } from "@/lib/activity";
+import { MFA_OFF, notifySecurityChange } from "@/lib/mfa";
 import { ssoConfig } from "@/lib/sso";
 import { SSO_PROVIDER } from "@/lib/sso-config";
 import { routing } from "@/i18n/routing";
@@ -144,6 +145,19 @@ export async function unlinkSsoAction(formData: FormData) {
   const userId = String(formData.get("userId") ?? "");
   const removed = await db.account.deleteMany({ where: { userId, provider: SSO_PROVIDER } });
   if (removed.count) await logActivity({ actorId: admin.id, action: "user.sso_unlinked", entityType: "User", entityId: userId });
+  revalidatePath("/[locale]/dashboard/users", "page");
+}
+
+/** موظف فقد هاتفه ورموزه: يُوقف التحقق بخطوتين وتنتهي جلساته، ثم يفعّله من جديد. حساب المدير نفسه من صفحة أمان الحساب */
+export async function resetMfaAction(formData: FormData) {
+  const admin = await requireAdmin(formData);
+  const userId = String(formData.get("userId") ?? "");
+  if (userId === admin.id) return;
+  const { count } = await db.user.updateMany({ where: { id: userId, mfaEnabledAt: { not: null } }, data: { ...MFA_OFF, passwordChangedAt: new Date() } });
+  if (count) {
+    await logActivity({ actorId: admin.id, action: "user.mfa_reset", entityType: "User", entityId: userId });
+    await notifySecurityChange(userId, "mfaReset");
+  }
   revalidatePath("/[locale]/dashboard/users", "page");
 }
 
