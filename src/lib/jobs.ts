@@ -14,6 +14,8 @@ export type CareersFilters = {
   q?: string;
   company?: string;
   department?: string;
+  /** كما هي محفوظة في الوظيفة */
+  city?: string;
   workplace?: WorkplaceType;
   type?: EmploymentType;
 };
@@ -64,6 +66,7 @@ export async function listOpenJobs(filters: CareersFilters) {
           : {},
         filters.company ? { companyId: filters.company } : {},
         filters.department ? { departmentId: filters.department } : {},
+        filters.city ? { location: filters.city } : {},
         filters.workplace ? { workplaceType: filters.workplace } : {},
         filters.type ? { employmentType: filters.type } : {},
       ],
@@ -72,6 +75,16 @@ export async function listOpenJobs(filters: CareersFilters) {
     select: publicJobSelect,
     take: 100,
   });
+}
+
+/** مدن الوظائف المفتوحة وحدها، فلا يختار المتقدم مدينة بلا وظائف */
+export async function listOpenCities(): Promise<string[]> {
+  "use cache";
+  cacheTag(JOBS_TAG);
+  cacheLife(JOBS_CACHE);
+
+  const rows = await db.job.findMany({ where: openJobsWhere(), distinct: ["location"], select: { location: true } });
+  return rows.map((r) => r.location);
 }
 
 export async function getOpenJob(slug: string) {

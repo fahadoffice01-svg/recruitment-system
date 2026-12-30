@@ -3,6 +3,7 @@
 import { useActionState, useEffect, useRef } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { deleteAccountAction, updateProfileAction, uploadResumeAction } from "@/actions/candidate";
+import { CityField } from "@/components/city-field";
 import { Field, FormError, buttonClass } from "@/components/ui";
 
 function Saved({ text }: { text: string }) {
@@ -35,7 +36,7 @@ export function ProfileForm({ initial }: { initial: ProfileValues }) {
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label={t("name")} name="name" defaultValue={initial.name} required minLength={2} maxLength={100} />
         <Field label={t("phone")} name="phone" type="tel" defaultValue={initial.phone} dir="ltr" />
-        <Field label={t("city")} name="city" defaultValue={initial.city} maxLength={100} />
+        <CityField label={t("city")} name="city" defaultValue={initial.city} />
         <Field label={t("years")} name="yearsOfExperience" type="number" min={0} max={60} defaultValue={initial.yearsOfExperience} />
         <Field label={t("linkedin")} name="linkedinUrl" type="url" defaultValue={initial.linkedinUrl} dir="ltr" />
         <Field label={t("github")} name="githubUrl" type="url" defaultValue={initial.githubUrl} dir="ltr" />

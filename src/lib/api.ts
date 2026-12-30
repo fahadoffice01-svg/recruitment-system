@@ -1,4 +1,5 @@
 import "server-only";
+import { cityName } from "@/lib/cities";
 import { db } from "@/lib/db";
 import type { ApiKey, Prisma } from "@/generated/prisma/client";
 import { bearerKey, encodeCursor, endOfList, hashApiKey, isRecordId, parseListQuery, type ListQuery } from "@/lib/api-keys";
@@ -55,6 +56,7 @@ function jobRow(job: Prisma.JobGetPayload<{ select: typeof jobSelect }>): Row {
       company: unit(job.company),
       department: job.department && unit(job.department),
       location: job.location,
+      location_name: text(cityName(job.location, "ar"), cityName(job.location, "en")),
       employment_type: job.employmentType,
       workplace_type: job.workplaceType,
       min_experience: job.minExperience,
@@ -113,6 +115,7 @@ function hireRow(key: ApiKey, app: Prisma.ApplicationGetPayload<{ select: typeof
       email: profile.user.email,
       phone: profile.phone,
       city: profile.city,
+      city_name: text(cityName(profile.city, "ar"), cityName(profile.city, "en")),
       start_date: offer?.startDate?.toISOString().slice(0, 10) ?? null,
       ...(key.scopes.includes("hires.salary") ? { salary: offer && { amount: offer.salary, currency: offer.currency } } : {}),
       hired_at: app.stageEnteredAt,

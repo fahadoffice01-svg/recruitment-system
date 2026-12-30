@@ -3,7 +3,8 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
-import { listCompanies, listDepartments, listOpenJobs, type CareersFilters } from "@/lib/jobs";
+import { canonicalCity, cityName } from "@/lib/cities";
+import { listCompanies, listDepartments, listOpenCities, listOpenJobs, type CareersFilters } from "@/lib/jobs";
 import { Link } from "@/i18n/navigation";
 import { buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
 import type { EmploymentType, WorkplaceType } from "@/generated/prisma/enums";
@@ -35,7 +36,8 @@ function one(value: string | string[] | undefined) {
 
 async function JobsList({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = await searchParams;
-  const [companies, allDepartments] = await Promise.all([listCompanies(), listDepartments()]);
+  const [companies, allDepartments, openCities] = await Promise.all([listCompanies(), listDepartments(), listOpenCities()]);
+  const wanted = canonicalCity(one(params.city)?.slice(0, 100) ?? "");
   const company = companies.find((c) => c.id === one(params.company))?.id;
   const departments = allDepartments.filter((d) => !company || d.companyId === company);
   const filters: CareersFilters = {
@@ -43,6 +45,8 @@ async function JobsList({ searchParams }: { searchParams: Promise<Record<string,
     company,
     // قسم بقي من تصفية شركة أخرى لا يفرغ النتائج
     department: departments.find((d) => d.id === one(params.department))?.id,
+    // مدينة أُغلقت وظائفها بعد حفظ الرابط: النتيجة فارغة لا كل الوظائف
+    city: wanted || undefined,
     workplace: WORKPLACES.find((w) => w === one(params.workplace)),
     type: TYPES.find((v) => v === one(params.type)),
   };
@@ -56,16 +60,25 @@ async function JobsList({ searchParams }: { searchParams: Promise<Record<string,
   ]);
   const ar = locale === "ar";
   const several = companies.length > 1;
+  const cities = [...new Set([...openCities, ...(wanted ? [wanted] : [])])].map((value) => ({ value, name: cityName(value, locale) })).sort((a, b) => a.name.localeCompare(b.name, locale));
 
   return (
     <>
-      <form method="get" className="mt-8 grid gap-3 rounded-xl border border-slate-200 p-4 sm:grid-cols-5 dark:border-slate-800">
-        <input name="q" defaultValue={filters.q} placeholder={t("search")} aria-label={t("search")} className={`${inputClass} sm:col-span-2`} />
+      <form method="get" className="mt-8 grid gap-3 rounded-xl border border-slate-200 p-4 sm:grid-cols-6 dark:border-slate-800">
+        <input name="q" defaultValue={filters.q} placeholder={t("search")} aria-label={t("search")} className={`${inputClass} ${cities.length > 1 ? "sm:col-span-2" : "sm:col-span-3"}`} />
         {several ? (
-          <select name="company" defaultValue={company ?? ""} aria-label={t("allCompanies")} className={`${inputClass} sm:col-span-5`}>
+          <select name="company" defaultValue={company ?? ""} aria-label={t("allCompanies")} className={`${inputClass} ${cities.length > 1 ? "sm:col-span-4" : "sm:col-span-3"}`}>
             <option value="">{t("allCompanies")}</option>
             {companies.map((c) => (
               <option key={c.id} value={c.id}>{ar ? c.nameAr : c.nameEn}</option>
+            ))}
+          </select>
+        ) : null}
+        {cities.length > 1 ? (
+          <select name="city" defaultValue={wanted} aria-label={t("allCities")} className={inputClass}>
+            <option value="">{t("allCities")}</option>
+            {cities.map((c) => (
+              <option key={c.value} value={c.value}>{c.name}</option>
             ))}
           </select>
         ) : null}
@@ -87,7 +100,7 @@ async function JobsList({ searchParams }: { searchParams: Promise<Record<string,
             <option key={v} value={v}>{tEnums(`EmploymentType.${v}`)}</option>
           ))}
         </select>
-        <div className="flex gap-2 sm:col-span-5">
+        <div className="flex gap-2 sm:col-span-full">
           <button type="submit" className={buttonClass}>{t("filter")}</button>
           <Link href="/careers" className={secondaryButtonClass}>{t("reset")}</Link>
         </div>
@@ -108,7 +121,7 @@ async function JobsList({ searchParams }: { searchParams: Promise<Record<string,
                   {[
                     several ? (ar ? job.company.nameAr : job.company.nameEn) : null,
                     job.department ? (ar ? job.department.nameAr : job.department.nameEn) : null,
-                    job.location,
+                    cityName(job.location, locale),
                     tEnums(`EmploymentType.${job.employmentType}`),
                     tEnums(`WorkplaceType.${job.workplaceType}`),
                     job.minExperience != null ? t("experience", { years: job.minExperience }) : null,

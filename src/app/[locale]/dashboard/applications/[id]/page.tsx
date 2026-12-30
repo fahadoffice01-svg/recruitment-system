@@ -1,5 +1,6 @@
 import { notFound, redirect as nextRedirect } from "next/navigation";
 import { InviteForm, ReadyInviteForm } from "@/components/pipeline/invite-form";
+import { cityName } from "@/lib/cities";
 import { availableSlots } from "@/lib/interviews";
 import { findDuplicates } from "@/lib/duplicates";
 import { answerShare } from "@/lib/screening";
@@ -202,7 +203,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
               {full ? <Item label={t("email")} value={p.user.email} ltr /> : null}
               {full ? <Item label={t("phone")} value={p.phone} ltr /> : null}
-              <Item label={t("city")} value={p.city} />
+              <Item label={t("city")} value={cityName(p.city, locale)} />
               <Item label={t("years")} value={p.yearsOfExperience?.toString()} />
               <Item label="LinkedIn" value={p.linkedinUrl} link />
               <Item label="GitHub" value={p.githubUrl} link />
