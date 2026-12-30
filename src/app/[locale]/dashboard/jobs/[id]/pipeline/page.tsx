@@ -3,7 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
 import { db } from "@/lib/db";
 import { findDuplicates } from "@/lib/duplicates";
-import { businessDaysBetween, isStuck } from "@/lib/sla";
+import { loadSla } from "@/lib/company-settings";
 import { missingMandatory } from "@/lib/requirement-rules";
 import { requireRole } from "@/lib/dal";
 import { jobScope } from "@/lib/scope";
@@ -22,7 +22,7 @@ export default async function PipelinePage({ params }: PageProps<"/[locale]/dash
       where: { id, ...jobScope(user) },
       select: {
         id: true,
-        titleAr: true,
+        companyId: true, titleAr: true,
         titleEn: true,
         stages: { orderBy: { order: "asc" }, select: { id: true, nameAr: true, nameEn: true, kind: true, order: true, requirements: { where: { mandatory: true }, select: { id: true, mandatory: true } } } },
         applications: {
@@ -57,7 +57,7 @@ export default async function PipelinePage({ params }: PageProps<"/[locale]/dash
   const duplicates = await findDuplicates(user, job.applications.map((a) => a.profileId));
 
   const ar = locale === "ar";
-  const now = new Date();
+  const sla = await loadSla(new Date());
   const cards: KanbanCard[] = job.applications.map((a) => ({
     id: a.id,
     stageId: a.stageId ?? job.stages[0]?.id ?? "",
@@ -73,7 +73,7 @@ export default async function PipelinePage({ params }: PageProps<"/[locale]/dash
     failedAnswers: a.answers.length,
     missing: a.status === "ACTIVE" ? missingMandatory(job.stages.filter((s) => s.order <= (a.stage?.order ?? 0)).flatMap((s) => s.requirements), a.requirements).length : 0,
     interviews: a._count.interviews,
-    stuckDays: a.status === "ACTIVE" && isStuck(a.stageEnteredAt, now) ? businessDaysBetween(a.stageEnteredAt, now) : null,
+    stuckDays: a.status === "ACTIVE" ? sla.stuckDays(a.stageEnteredAt, job.companyId) : null,
   }));
 
   return (

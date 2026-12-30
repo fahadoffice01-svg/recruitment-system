@@ -10,7 +10,7 @@ import { REJECTION_REASONS } from "@/lib/pipeline";
 import { APPLICATION_STATUSES, candidateFilter, candidateWhere, filterEntries } from "@/lib/candidate-filter";
 import { CANDIDATE_QUEUES } from "@/lib/overview";
 import { can } from "@/lib/roles";
-import { businessDaysBetween, isStuck } from "@/lib/sla";
+import { loadSla } from "@/lib/company-settings";
 
 const PAGE_SIZE = 50;
 
@@ -23,7 +23,8 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
   const { q, job, status, tag, rating: minRating, queue } = filter;
   const now = new Date();
   const page = Math.max(Number(sp.page) || 1, 1);
-  const where = candidateWhere(user, filter, now);
+  const sla = await loadSla(now);
+  const where = candidateWhere(user, filter, now, sla);
 
   const [t, tEnums, format, jobs, tags, stages, total, rows] = await Promise.all([
     getTranslations("Pipeline"),
@@ -50,7 +51,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
         score: true,
         submittedAt: true,
         stageEnteredAt: true,
-        job: { select: { titleAr: true, titleEn: true } },
+        job: { select: { companyId: true, titleAr: true, titleEn: true } },
         stage: { select: { nameAr: true, nameEn: true } },
         profile: { select: { city: true, yearsOfExperience: true, user: { select: { name: true, email: true } } } },
         tags: { select: { tag: { select: { name: true } } } },
@@ -141,7 +142,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
               </tr>
             </thead>
             <tbody>
-              {rows.map((r) => (
+              {rows.map((r) => ({ ...r, stuckDays: r.status === "ACTIVE" ? sla.stuckDays(r.stageEnteredAt, r.job.companyId) : null })).map((r) => (
                 <tr key={r.id} className="border-t border-slate-200 dark:border-slate-800">
                   <td className="px-4 py-3">
                     <input type="checkbox" name="ids" value={r.id} aria-label={t("bulkSelectOne", { name: r.profile.user.name ?? r.profile.user.email })} />
@@ -159,9 +160,9 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
                   <td className="px-4 py-3">{ar ? r.job.titleAr : r.job.titleEn}</td>
                   <td className="px-4 py-3">
                     {r.status === "ACTIVE" && r.stage ? (ar ? r.stage.nameAr : r.stage.nameEn) : tEnums(`ApplicationStatus.${r.status}`)}
-                    {r.status === "ACTIVE" && isStuck(r.stageEnteredAt, now) ? (
+                    {r.stuckDays !== null ? (
                       <span className="ms-2 rounded bg-red-50 px-1.5 text-xs text-red-700 dark:bg-red-950 dark:text-red-300">
-                        {t("stuckFor", { count: businessDaysBetween(r.stageEnteredAt, now) })}
+                        {t("stuckFor", { count: r.stuckDays })}
                       </span>
                     ) : null}
                   </td>

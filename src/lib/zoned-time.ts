@@ -1,3 +1,5 @@
+import { MAX_WALK_DAYS } from "@/lib/holidays";
+
 export const APP_TIMEZONE = process.env.APP_TIMEZONE || "Asia/Riyadh";
 
 /**
@@ -22,12 +24,15 @@ export function endOfZonedDay(day: string, timeZone = APP_TIMEZONE): Date | null
   return lastMinute && new Date(lastMinute.getTime() + 59_000);
 }
 
-/** آخر يوم العمل رقم days بعد اليوم. weekdays: أيام عمل الشركة (0 الأحد)، وإن خلت فكل الأيام أيام عمل */
-export function endOfWorkingDay(from: Date, days: number, weekdays: number[], timeZone = APP_TIMEZONE): Date {
-  const day = new Date(`${utcToZonedLocal(from, timeZone).slice(0, 10)}T00:00:00Z`);
-  for (let left = days; left > 0; ) {
+/** اليوم بتوقيت الشركة (YYYY-MM-DD) */
+export const zonedDay = (date: Date, timeZone = APP_TIMEZONE) => utcToZonedLocal(date, timeZone).slice(0, 10);
+
+/** آخر يوم العمل رقم days بعد اليوم. weekdays: أيام عمل الشركة (0 الأحد)، وإن خلت فكل الأيام أيام عمل. closed: الإجازات */
+export function endOfWorkingDay(from: Date, days: number, weekdays: number[], timeZone = APP_TIMEZONE, closed: (day: string) => boolean = () => false): Date {
+  const day = new Date(`${zonedDay(from, timeZone)}T00:00:00Z`);
+  for (let left = days, walked = 0; left > 0 && walked < MAX_WALK_DAYS; walked++) {
     day.setUTCDate(day.getUTCDate() + 1);
-    if (!weekdays.length || weekdays.includes(day.getUTCDay())) left -= 1;
+    if ((!weekdays.length || weekdays.includes(day.getUTCDay())) && !closed(day.toISOString().slice(0, 10))) left -= 1;
   }
   return endOfZonedDay(day.toISOString().slice(0, 10), timeZone)!;
 }
@@ -38,17 +43,16 @@ export function utcToZonedLocal(date: Date, timeZone = APP_TIMEZONE): string {
   return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}`;
 }
 
+/** إنشاء المنسّق بطيء، وحساب أيام العمل يستدعيه كثيرًا */
+const formatters = new Map<string, Intl.DateTimeFormat>();
+
 function zonedParts(date: Date, timeZone: string) {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    timeZone,
-    hourCycle: "h23",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-  }).formatToParts(date);
+  let formatter = formatters.get(timeZone);
+  if (!formatter) {
+    formatter = new Intl.DateTimeFormat("en-US", { timeZone, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+    formatters.set(timeZone, formatter);
+  }
+  const parts = formatter.formatToParts(date);
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
   return {
     year: get("year"),

@@ -1,6 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
+import { loadHolidays } from "@/lib/company-settings";
 import { nextOpenStage, parseConditions } from "@/lib/custom-rules";
 import { jobAlive } from "@/lib/jobs";
 import { requestReviewIn } from "@/lib/manager-review";
@@ -65,7 +66,8 @@ export async function findCustomMatches(
   if (rule.event === "STAGE_WAITING") {
     const days = rule.waitDays ?? 1;
     // من تجاوز المدة قبل تفعيل القاعدة لا يُحسب
-    where.push({ stageEnteredAt: { lt: workingDaysCutoff(now, days), ...(since ? { gte: workingDaysCutoff(since, days) } : {}) } });
+    const { perCompany } = await loadHolidays(client);
+    where.push(perCompany((closed) => ({ stageEnteredAt: { lt: workingDaysCutoff(now, days, closed), ...(since ? { gte: workingDaysCutoff(since, days, closed) } : {}) } })));
   }
   if (rule.event === "REVIEW_ACCEPTED") where.push({ managerReviews: { some: { status: "ACCEPTED", isLatest: true, decidedAt: after } } });
   if (rule.event === "FEEDBACK_COMPLETE") where.push({ interviews: { some: { feedbacks: { some: { createdAt: after } } } } });

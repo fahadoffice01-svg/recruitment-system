@@ -8,10 +8,11 @@ import { requireSettings } from "@/lib/scope-guard";
 import { logActivity } from "@/lib/activity";
 import { STAFF_ROLES } from "@/lib/roles";
 import { timeToMinute } from "@/lib/slots";
+import { MAX_HOLIDAY_DAYS, daysBetween, isDay } from "@/lib/holidays";
 import { zonedLocalToUtc } from "@/lib/zoned-time";
 import { routing } from "@/i18n/routing";
 
-export type AvailabilityState = { error?: "hoursInvalid" | "hoursEmpty" | "busyInvalid"; ok?: boolean } | undefined;
+export type AvailabilityState = { error?: "hoursInvalid" | "hoursEmpty" | "busyInvalid" | "holidayInvalid" | "holidayLeap" | "holidayLimit"; ok?: boolean } | undefined;
 
 function localeFrom(formData: FormData) {
   const value = String(formData.get("locale") ?? "");
@@ -69,5 +70,34 @@ export async function addBusyAction(_prev: AvailabilityState, formData: FormData
 export async function deleteBusyAction(formData: FormData) {
   const user = await requireRole(localeFrom(formData), STAFF_ROLES);
   await db.busyTime.deleteMany({ where: { id: String(formData.get("busyId") ?? ""), userId: user.id } });
+  refresh();
+}
+
+const MAX_HOLIDAYS = 200;
+
+/** إجازة رسمية للمجموعة كلها، أو تضيفها شركة لنفسها */
+export async function addHolidayAction(_prev: AvailabilityState, formData: FormData): Promise<AvailabilityState> {
+  const { user, companyId } = await requireSettings(localeFrom(formData), ["settings.manage"], formData);
+  const text = (key: string) => String(formData.get(key) ?? "").trim();
+  const [nameAr, nameEn, startsOn, endsOn] = [text("nameAr"), text("nameEn"), text("startsOn"), text("endsOn") || text("startsOn")];
+  const named = [nameAr, nameEn].every((n) => n.length >= 2 && n.length <= 100);
+  const length = isDay(startsOn) && isDay(endsOn) ? daysBetween(startsOn, endsOn) : 0;
+  if (!named || length < 1 || length > MAX_HOLIDAY_DAYS) return { error: "holidayInvalid" };
+  const yearly = formData.get("yearly") === "on";
+  // 29 فبراير لا يعود كل سنة
+  if (yearly && [startsOn, endsOn].some((d) => d.endsWith("02-29"))) return { error: "holidayLeap" };
+  if ((await db.holiday.count({ where: { companyId } })) >= MAX_HOLIDAYS) return { error: "holidayLimit" };
+  const { id } = await db.holiday.create({ data: { companyId, nameAr, nameEn, startsOn, endsOn, yearly } });
+  await logActivity({ actorId: user.id, action: "holiday.added", entityType: "Holiday", entityId: id, metadata: { companyId, nameAr, startsOn, endsOn } });
+  refresh();
+  return { ok: true };
+}
+
+export async function deleteHolidayAction(formData: FormData) {
+  const { user, companyId } = await requireSettings(localeFrom(formData), ["settings.manage"], formData);
+  const id = String(formData.get("holidayId") ?? "");
+  // مدير الشركة لا يحذف إجازة المجموعة
+  const { count } = await db.holiday.deleteMany({ where: { id, companyId } });
+  if (count) await logActivity({ actorId: user.id, action: "holiday.deleted", entityType: "Holiday", entityId: id, metadata: { companyId } });
   refresh();
 }

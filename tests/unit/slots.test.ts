@@ -33,6 +33,12 @@ describe("shared interview slots", () => {
     expect(slots(people, { from: new Date("2027-03-14T05:00:00Z"), until: new Date("2027-03-15T03:00:00Z"), timeZone: "America/New_York" })[0]).toBe("2027-03-14T13:00:00.000Z");
   });
 
+  it("offers nothing on a public holiday", () => {
+    const people = [{ windows: [day(0, 540, 660)], busy: [] }];
+    const closed = (d: string) => d === "2027-01-03";
+    expect(slots(people, { until: at("2027-01-10T23:59"), closed })).toEqual([at("2027-01-10T09:00").toISOString(), at("2027-01-10T09:30").toISOString(), at("2027-01-10T10:00").toISOString()]);
+  });
+
   it("reads only valid times", () => {
     expect(timeToMinute("09:30")).toBe(570);
     expect(timeToMinute("24:00")).toBeNull();

@@ -23,7 +23,7 @@ import { OFFER_VIEWERS, STAFF_ROLES, can } from "@/lib/roles";
 import type { Prisma } from "@/generated/prisma/client";
 import { routing } from "@/i18n/routing";
 
-export type PipelineState = { error?: string; ok?: boolean; /** من ينشغل في الموعد المختار */ conflict?: string[]; candidateBusy?: boolean; conflictKey?: string } | undefined;
+export type PipelineState = { error?: string; ok?: boolean; /** من ينشغل في الموعد المختار */ conflict?: string[]; candidateBusy?: boolean; /** إجازة رسمية في اليوم المختار */ holiday?: string; conflictKey?: string } | undefined;
 
 function localeFrom(formData: FormData) {
   const value = String(formData.get("locale") ?? "");
@@ -248,7 +248,7 @@ export async function scheduleInterviewAction(
     const current = await tx.application.findFirst({ where: { id: app.id, status: "ACTIVE" }, select: { id: true } });
     if (!current) return false;
     await lockInterviewers(tx, interviewerIds);
-    failed = await timeConflict(tx, formData, { interviewerIds, profileId: app.profileId, start: when, durationMinutes: parsed.data.durationMinutes });
+    failed = await timeConflict(tx, formData, { companyId: app.companyId, interviewerIds, profileId: app.profileId, start: when, durationMinutes: parsed.data.durationMinutes });
     if (failed) return false;
     const interview = await tx.interview.create({
       data: {
@@ -275,15 +275,15 @@ export async function scheduleInterviewAction(
 }
 
 /**
- * تعارض الموعد مع مقابلة أو انشغال. الأخصائي يستطيع المتابعة رغمه بعد أن يراه.
+ * تعارض الموعد مع مقابلة أو انشغال أو إجازة رسمية. الأخصائي يستطيع المتابعة رغمه بعد أن يراه.
  * موافقته تخص التعارض المعروض وحده: تغيير الموعد أو المقيّمين يعرض تنبيهًا جديدًا.
  */
 async function timeConflict(tx: Prisma.TransactionClient, formData: FormData, request: Parameters<typeof findConflicts>[1]): Promise<PipelineState> {
-  const { names, candidate } = await findConflicts(tx, request);
-  if (!names.length && !candidate) return undefined;
-  const conflictKey = JSON.stringify([request.start, request.durationMinutes, [...request.interviewerIds].sort(), [...names].sort(), candidate]);
+  const { names, candidate, holiday } = await findConflicts(tx, request);
+  if (!names.length && !candidate && !holiday) return undefined;
+  const conflictKey = JSON.stringify([request.start, request.durationMinutes, [...request.interviewerIds].sort(), [...names].sort(), candidate, holiday?.id]);
   if (formData.get("allowConflict") === conflictKey) return undefined;
-  return { error: "timeConflict", conflict: names, candidateBusy: candidate, conflictKey };
+  return { error: names.length || candidate ? "timeConflict" : "holidayConflict", conflict: names, candidateBusy: candidate, holiday: holiday && (localeFrom(formData) === "ar" ? holiday.nameAr : holiday.nameEn), conflictKey };
 }
 
 const inviteSchema = z
@@ -318,7 +318,7 @@ export async function inviteAction(_prev: PipelineState, formData: FormData): Pr
   const found = await db.user.count({ where: { id: { in: input.interviewerIds }, isActive: true, role: { in: [...STAFF_ROLES] }, ...staffOf(app.companyId) } });
   if (found !== input.interviewerIds.length) return { error: "interviewersRequired" };
 
-  const result = await createInvite(user.id, applicationId, { ...input, ...inviteWindow(rangeDays, deadlineDays) });
+  const result = await createInvite(user.id, applicationId, { ...input, ...(await inviteWindow(app.companyId, rangeDays, deadlineDays)) });
   if (result.error) return { error: result.error };
   refresh(applicationId);
   return { ok: true };
@@ -377,7 +377,7 @@ export async function updateInterviewAction(_prev: PipelineState, formData: Form
     await tx.$queryRaw`SELECT "id" FROM "Interview" WHERE "id" = ${interview.id} FOR UPDATE`;
     if (toCheck.length) {
       await lockInterviewers(tx, toCheck);
-      conflict = await timeConflict(tx, formData, { interviewerIds: toCheck, profileId: interview.application.profileId, start: when, durationMinutes: next.durationMinutes, excludeInterviewId: interview.id });
+      conflict = await timeConflict(tx, formData, { companyId: timeChanged ? interview.application.job.companyId : undefined, interviewerIds: toCheck, profileId: interview.application.profileId, start: when, durationMinutes: next.durationMinutes, excludeInterviewId: interview.id });
       if (conflict) return false;
     }
     const claimed = await tx.interview.updateMany({

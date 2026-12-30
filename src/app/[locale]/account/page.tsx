@@ -76,11 +76,11 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
   const documentsOf = (a: (typeof applications)[number]) =>
     a.status === "ACTIVE" ? a.job.stages.filter((s) => s.order <= (a.stage?.order ?? 0)).flatMap((s) => s.requirements).map((r) => ({ ...r, item: a.requirements.find((i) => i.requirementId === r.id) })) : [];
   const iso = (slots: Date[]) => slots.map((s) => s.toISOString());
-  const open = applications.filter((a) => a.status === "ACTIVE").flatMap((a) => a.invites);
-  const changeable = await db.interview.findMany({ where: changeableWhere(profile.id, now), include: { interviewers: { select: { userId: true } }, invite: { select: { until: true } } } });
+  const open = applications.filter((a) => a.status === "ACTIVE").flatMap((a) => a.invites.map((i) => ({ ...i, companyId: a.job.companyId })));
+  const changeable = await db.interview.findMany({ where: changeableWhere(profile.id, now), include: { interviewers: { select: { userId: true } }, invite: { select: { until: true } }, application: { select: { job: { select: { companyId: true } } } } } });
   const slotsOf = new Map([
     ...(await Promise.all(
-      open.map(async (i) => [i.id, iso(await availableSlots({ interviewerIds: i.interviewers.map((x) => x.userId), profileId: profile.id, durationMinutes: i.durationMinutes, until: i.until }))] as const),
+      open.map(async (i) => [i.id, iso(await availableSlots({ companyId: i.companyId, interviewerIds: i.interviewers.map((x) => x.userId), profileId: profile.id, durationMinutes: i.durationMinutes, until: i.until }))] as const),
     )),
     ...(await Promise.all(changeable.map(async (i) => [i.id, iso(await changeSlots(i, profile.id))] as const))),
   ]);

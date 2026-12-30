@@ -2,7 +2,7 @@
 
 import { startTransition, useActionState, useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { addBusyAction, saveHoursAction } from "@/actions/availability";
+import { addBusyAction, addHolidayAction, saveHoursAction } from "@/actions/availability";
 import { FormError, buttonClass, inputClass } from "@/components/ui";
 
 const DAYS = [0, 1, 2, 3, 4, 5, 6] as const;
@@ -111,6 +111,56 @@ export function BusyForm({ timeZone }: { timeZone: string }) {
         </label>
       </div>
       <button type="submit" disabled={pending} className={buttonClass}>{t("addBusy")}</button>
+    </form>
+  );
+}
+
+export function HolidayForm({ companyId }: { companyId: string | null }) {
+  const t = useTranslations("Availability");
+  const locale = useLocale();
+  const ref = useRef<HTMLFormElement>(null);
+  const [state, dispatch, pending] = useActionState(addHolidayAction, undefined);
+  useEffect(() => {
+    if (state?.ok) ref.current?.reset();
+  }, [state]);
+  return (
+    <form
+      ref={ref}
+      data-holiday-form
+      className="space-y-3 text-sm"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const data = new FormData(event.currentTarget);
+        startTransition(() => dispatch(data));
+      }}
+    >
+      <input type="hidden" name="locale" value={locale} />
+      <input type="hidden" name="companyId" value={companyId ?? ""} />
+      <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
+      <Saved show={state?.ok} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="space-y-1">
+          <span className="font-medium">{t("holidayAr")}</span>
+          <input name="nameAr" required minLength={2} maxLength={100} dir="rtl" className={inputClass} />
+        </label>
+        <label className="space-y-1">
+          <span className="font-medium">{t("holidayEn")}</span>
+          <input name="nameEn" required minLength={2} maxLength={100} dir="ltr" className={inputClass} />
+        </label>
+        <label className="space-y-1">
+          <span className="font-medium">{t("holidayFrom")}</span>
+          <input type="date" name="startsOn" required className={inputClass} />
+        </label>
+        <label className="space-y-1">
+          <span className="font-medium">{t("holidayTo")}</span>
+          <input type="date" name="endsOn" className={inputClass} />
+        </label>
+      </div>
+      <label className="flex items-center gap-2">
+        <input type="checkbox" name="yearly" />
+        {t("holidayYearly")}
+      </label>
+      <button type="submit" disabled={pending} className={buttonClass}>{t("addHoliday")}</button>
     </form>
   );
 }
