@@ -7,7 +7,7 @@ import { Field, FormError, buttonClass, secondaryButtonClass } from "@/component
 import { Select } from "@/components/ui-extra";
 import { API_SCOPES, KEY_DAYS, normalizeScopes, scopeKey, type ApiScope } from "@/lib/api-scopes";
 
-export function ApiKeyForm({ companies }: { companies: { id: string; name: string }[] }) {
+export function ApiKeyForm({ companies, sso }: { companies: { id: string; name: string }[]; sso: boolean }) {
   const t = useTranslations("Integrations");
   const locale = useLocale();
   const [scopes, setScopes] = useState<ApiScope[]>([]);
@@ -50,7 +50,7 @@ export function ApiKeyForm({ companies }: { companies: { id: string; name: strin
         </div>
         <fieldset className="space-y-3">
           <legend className="text-sm font-medium">{t("chooseScopes")}</legend>
-          {API_SCOPES.map((s) => {
+          {API_SCOPES.filter((s) => sso || s !== "staff.sync").map((s) => {
             const required = normalizeScopes(scopes.filter((c) => c !== s)).includes(s);
             return (
               <label key={s} className="flex items-start gap-3 text-sm">

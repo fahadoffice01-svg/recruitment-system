@@ -121,13 +121,15 @@ export async function toggleActiveAction(formData: FormData) {
 
   const target = await db.user.findUnique({
     where: { id: userId },
-    select: { isActive: true },
+    select: { isActive: true, deprovisionedAt: true },
   });
-  if (!target) return;
+  // من حذفته جهة الهوية لا يُفعّل: فُصل عنه بريده، وإن عاد فبحساب جديد
+  if (!target || target.deprovisionedAt) return;
 
   await db.user.update({
     where: { id: userId },
-    data: { isActive: !target.isActive },
+    // إن فُعّل لاحقًا لا تعود جلسة فُتحت قبل تعطيله
+    data: { isActive: !target.isActive, ...(target.isActive ? { passwordChangedAt: new Date() } : {}) },
   });
   if (target.isActive) await releaseJobs({ id: userId });
   await logActivity({

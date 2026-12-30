@@ -241,7 +241,9 @@
     "passwordOptional": "At least 10 characters, or leave empty for staff who use the company account",
     "mfaOn": "Two-step sign-in on",
     "mfaReset": "Reset two-step sign-in",
-    "mfaResetConfirm": "First confirm the person's identity by phone or in person. They will sign in with only a password until they turn it on again, and their sessions end. Continue?"
+    "mfaResetConfirm": "First confirm the person's identity by phone or in person. They will sign in with only a password until they turn it on again, and their sessions end. Continue?",
+    "provisioned": "Managed by the identity provider",
+    "deprovisioned": "Removed by the identity provider"
   },
   "Account": {
     "title": "My account",
@@ -1700,7 +1702,7 @@
   },
   "Integrations": {
     "title": "Connect other systems",
-    "intro": "One key for each system that reads recruitment data, such as your HR system. Read only, and each key opens just what you choose.",
+    "intro": "One key for each connected system, such as your HR system or identity provider. Each key opens just what you choose.",
     "address": "API address:",
     "new": "New key",
     "name": "Key name",
@@ -1709,7 +1711,7 @@
     "days": "{count, plural, one {# day} other {# days}}",
     "company": "Company",
     "allCompanies": "All companies",
-    "chooseScopes": "What it can read",
+    "chooseScopes": "What the key can do",
     "create": "Create key",
     "copyNow": "Copy the key now and save it in the other system. It will not be shown again.",
     "copy": "Copy",
@@ -1730,6 +1732,10 @@
       "hires_salary": {
         "title": "Salaries of hired people",
         "hint": "The accepted offer's salary, along with the hired person."
+      },
+      "staff_sync": {
+        "title": "Staff account sync (SCIM)",
+        "hint": "Your identity provider adds new staff with no permissions, updates names and emails, and disables the accounts of people who leave. It cannot give roles or reach applicant data."
       }
     },
     "states": {
@@ -1752,10 +1758,12 @@
       "ip": "IP address"
     },
     "errors": {
-      "invalid": "Enter a name and choose what the key can read.",
-      "companyGone": "This company is no longer available. Refresh the page."
+      "invalid": "Enter a name for the key and choose at least one permission.",
+      "companyGone": "This company is no longer available. Refresh the page.",
+      "needsSso": "Staff sync needs single sign-on to be set up first."
     },
-    "webhooksLink": "Notifications (webhooks)"
+    "webhooksLink": "Notifications (webhooks)",
+    "scimAddress": "Staff sync address (SCIM):"
   },
   "Requisitions": {
     "title": "Hiring requests",

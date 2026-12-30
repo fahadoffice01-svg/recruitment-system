@@ -6,10 +6,11 @@ import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { logActivity } from "@/lib/activity";
 import { newApiKey } from "@/lib/api-keys";
+import { ssoConfig } from "@/lib/sso";
 import { apiKeySchema } from "@/lib/validation";
 import { routing } from "@/i18n/routing";
 
-export type ApiKeyState = { error?: "invalid" | "companyGone"; key?: string } | undefined;
+export type ApiKeyState = { error?: "invalid" | "companyGone" | "needsSso"; key?: string } | undefined;
 
 function requireAdmin(formData: FormData) {
   const value = String(formData.get("locale") ?? "");
@@ -23,6 +24,8 @@ export async function createApiKeyAction(_prev: ApiKeyState, formData: FormData)
   if (!parsed.success) return { error: "invalid" };
   const { name, scopes, days } = parsed.data;
   const companyId = parsed.data.companyId || null;
+  // الموظف المُزامَن بلا كلمة مرور، فلا يدخل إلا بحساب الشركة
+  if (scopes.includes("staff.sync") && !ssoConfig) return { error: "needsSso" };
   // شركة أُرشفت بعد فتح الصفحة: مفتاح للمجموعة بدلها يفتح أكثر مما قُصد
   if (companyId && !(await db.company.count({ where: { id: companyId, archivedAt: null } }))) return { error: "companyGone" };
 

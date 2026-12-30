@@ -169,12 +169,33 @@ const RESOURCES: Record<string, Resource> = {
   },
 };
 
-/** طلب قراءة واحد: المفتاح، ثم الحد، ثم الصلاحية، ثم البيانات، ثم السجل قبل إرسال أي شيء */
-export async function serveApi(request: Request, name: string, id?: string): Promise<Response> {
+/** صاحب المفتاح في الترويسة، أو null إن كان المفتاح مجهولًا أو منتهيًا أو موقوفًا */
+export async function findKey(request: Request, now: Date): Promise<ApiKey | null> {
   const secret = bearerKey(request.headers.get("authorization"));
   const key = secret && (await db.apiKey.findUnique({ where: { hash: hashApiKey(secret) } }));
+  return key && !key.revokedAt && key.expiresAt > now ? key : null;
+}
+
+/** أثر كل طلب بمفتاح صحيح. فشل التسجيل يُفشل الطلب: لا تخرج بيانات بلا أثر */
+export async function recordAccess(request: Request, key: ApiKey, entry: { resource: string; recordId?: string; status: number; records: number }, now: Date) {
+  await db.$transaction([
+    db.apiAccess.create({
+      data: {
+        ...entry,
+        keyId: key.id,
+        recordId: entry.recordId && isRecordId(entry.recordId) ? entry.recordId : null,
+        ip: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim().slice(0, 64) || null,
+      },
+    }),
+    db.apiKey.updateMany({ where: { id: key.id, OR: [{ lastUsedAt: null }, { lastUsedAt: { lt: new Date(now.getTime() - 60_000) } }] }, data: { lastUsedAt: now } }),
+  ]);
+}
+
+/** طلب قراءة واحد: المفتاح، ثم الحد، ثم الصلاحية، ثم البيانات، ثم السجل قبل إرسال أي شيء */
+export async function serveApi(request: Request, name: string, id?: string): Promise<Response> {
   const now = new Date();
-  if (!key || key.revokedAt || key.expiresAt <= now) {
+  const key = await findKey(request, now);
+  if (!key) {
     return fail(401, "invalid_key", "The API key is missing, unknown, expired or revoked", { "WWW-Authenticate": "Bearer" });
   }
   const limited = !allowHit(`api:${key.id}`, PER_MINUTE, 60_000);
@@ -186,20 +207,7 @@ export async function serveApi(request: Request, name: string, id?: string): Pro
       });
   // تجاوز الحد يُسجل مرة في الدقيقة، فلا يُغرق السجل
   if (limited && !allowHit(`api-limited:${key.id}`, 1, 60_000)) return response;
-  // فشل التسجيل يُفشل الطلب: لا تخرج بيانات بلا أثر
-  await db.$transaction([
-    db.apiAccess.create({
-      data: {
-        keyId: key.id,
-        resource: Object.hasOwn(RESOURCES, name) ? name : "unknown",
-        recordId: id && isRecordId(id) ? id : null,
-        status: response.status,
-        records,
-        ip: request.headers.get("x-forwarded-for")?.split(",")[0]?.trim().slice(0, 64) || null,
-      },
-    }),
-    db.apiKey.updateMany({ where: { id: key.id, OR: [{ lastUsedAt: null }, { lastUsedAt: { lt: new Date(now.getTime() - 60_000) } }] }, data: { lastUsedAt: now } }),
-  ]);
+  await recordAccess(request, key, { resource: Object.hasOwn(RESOURCES, name) ? name : "unknown", recordId: id, status: response.status, records }, now);
   return response;
 }
 
