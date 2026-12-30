@@ -373,7 +373,7 @@ async function sendInvite(tx: Prisma.TransactionClient, applicationId: string, a
     location: job.interviewLocation ?? undefined,
     meetingUrl: job.interviewUrl ?? undefined,
     interviewerIds: [job.hiringManagerId!],
-    ...inviteWindow(params.rangeDays, params.deadlineDays, now),
+    ...(await inviteWindow(job.companyId, params.rangeDays, params.deadlineDays, now, tx)),
   });
   return "inviteId" in result ? result.inviteId : null;
 }

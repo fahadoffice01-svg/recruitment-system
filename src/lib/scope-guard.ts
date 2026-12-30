@@ -48,7 +48,7 @@ export async function requireSettings(locale: string, access: Access, formData: 
 /** شركة وحيدة لها إعداد يخصها: يبقى التبويب ظاهرًا، وإلا بدا إعداد المجموعة ساريًا وهو ليس كذلك */
 async function hasOverrides() {
   const some = { some: {} };
-  const own = [{ automationRules: some }, { emailTemplates: some }, { hours: some }, { stageTemplates: some }, { stageTemplateId: { not: null } }, { customRules: { some: { archivedAt: null } } }];
+  const own = [{ automationRules: some }, { emailTemplates: some }, { hours: some }, { holidays: some }, { stageTemplates: some }, { stageTemplateId: { not: null } }, { customRules: { some: { archivedAt: null } } }];
   return (await db.company.count({ where: { archivedAt: null, OR: own } })) > 0;
 }
 

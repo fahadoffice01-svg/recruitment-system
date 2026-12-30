@@ -1,21 +1,21 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { logActivity } from "@/lib/activity";
-import { loadHours, ruleFor } from "@/lib/company-settings";
+import { loadHolidays, loadHours, ruleFor } from "@/lib/company-settings";
 import { notifyOffer } from "@/lib/notify";
 import { inTransaction } from "@/lib/transaction";
 import { endOfWorkingDay } from "@/lib/zoned-time";
 import type { Prisma } from "@/generated/prisma/client";
 
-/** آخر وقت لقبول عرض يُرسل الآن: أيام عمل شركة الوظيفة من أوقاتها الأسبوعية. فارغ إن أوقفت صلاحية العروض */
+/** آخر وقت لقبول عرض يُرسل الآن: أيام عمل شركة الوظيفة من أوقاتها الأسبوعية، عدا إجازاتها. فارغ إن أوقفت صلاحية العروض */
 export async function offerExpiry(tx: Prisma.TransactionClient, companyId: string, now: Date): Promise<Date | null> {
   const { mode, params } = await ruleFor("offer_expiry", companyId, tx);
   return mode === "OFF" ? null : workingDaysFrom(tx, companyId, params.validDays, now);
 }
 
 async function workingDaysFrom(tx: Prisma.TransactionClient, companyId: string, days: number, now: Date) {
-  const { hours } = (await loadHours([companyId], tx))(companyId);
-  return endOfWorkingDay(now, days, hours.map((h) => h.weekday));
+  const [hoursOf, holidays] = [await loadHours([companyId], tx), await loadHolidays(tx)];
+  return endOfWorkingDay(now, days, hoursOf(companyId).hours.map((h) => h.weekday), undefined, holidays.closed(companyId));
 }
 
 /** عرض أُرسل وما زال المتقدم يستطيع الرد عليه */

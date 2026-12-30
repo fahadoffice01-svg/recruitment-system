@@ -18,8 +18,8 @@ export function timeToMinute(value: string): number | null {
   return m ? Number(m[1]) * 60 + Number(m[2]) : null;
 }
 
-/** المواعيد التي يتفرغ لها الجميع معًا، بين from وuntil، ضمن أوقات كل منهم بتوقيت الشركة */
-export function commonSlots({ from, until, durationMinutes, people, timeZone = APP_TIMEZONE }: { from: Date; until: Date; durationMinutes: number; people: Person[]; timeZone?: string }): Date[] {
+/** المواعيد التي يتفرغ لها الجميع معًا، بين from وuntil، ضمن أوقات كل منهم بتوقيت الشركة. closed: الإجازات الرسمية */
+export function commonSlots({ from, until, durationMinutes, people, timeZone = APP_TIMEZONE, closed = () => false }: { from: Date; until: Date; durationMinutes: number; people: Person[]; timeZone?: string; closed?: (day: string) => boolean }): Date[] {
   if (!people.length) return [];
   const busy = people.flatMap((p) => p.busy);
   const slots: Date[] = [];
@@ -27,6 +27,7 @@ export function commonSlots({ from, until, durationMinutes, people, timeZone = A
   const day = new Date(`${utcToZonedLocal(from, timeZone).slice(0, 10)}T00:00:00Z`);
   for (; day.toISOString().slice(0, 10) <= lastDay; day.setUTCDate(day.getUTCDate() + 1)) {
     const date = day.toISOString().slice(0, 10);
+    if (closed(date)) continue;
     const windows = people.map((p) => p.windows.find((w) => w.weekday === day.getUTCDay()));
     if (windows.some((w) => !w)) continue;
     const opens = Math.max(...windows.map((w) => w!.startMinute));

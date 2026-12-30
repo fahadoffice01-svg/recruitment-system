@@ -1,4 +1,5 @@
 import "server-only";
+import type { Sla } from "@/lib/company-settings";
 import type { CurrentUser } from "@/lib/dal";
 import { CANDIDATE_QUEUES, candidateQueueWhere } from "@/lib/overview";
 import { applicationScope } from "@/lib/scope";
@@ -27,13 +28,13 @@ export type CandidateFilter = ReturnType<typeof candidateFilter>;
 /** ما اختير من التصفية فقط، للروابط والحقول المخفية */
 export const filterEntries = (filter: CandidateFilter) => Object.entries(filter).flatMap(([key, value]) => (value ? [[key, String(value)] as [string, string]] : []));
 
-export function candidateWhere(user: Pick<CurrentUser, "companyId">, { q, job, status, tag, rating, queue }: CandidateFilter, now: Date): Prisma.ApplicationWhereInput {
+export function candidateWhere(user: Pick<CurrentUser, "companyId">, { q, job, status, tag, rating, queue }: CandidateFilter, now: Date, sla: Sla): Prisma.ApplicationWhereInput {
   const contains = { contains: q, mode: "insensitive" } as const;
   return {
     ...applicationScope(user),
     ...(job ? { jobId: job } : {}),
     ...(status ? { status } : {}),
-    ...(queue ? { AND: [candidateQueueWhere(queue, now)] } : {}),
+    ...(queue ? { AND: [candidateQueueWhere(queue, now, sla)] } : {}),
     ...(tag ? { tags: { some: { tag: { name: tag } } } } : {}),
     ...(rating ? { rating: { gte: rating } } : {}),
     ...(q ? { OR: [{ profile: { user: { name: contains } } }, { profile: { user: { email: contains } } }, { resume: { extractedText: contains } }, { coverLetter: contains }] } : {}),

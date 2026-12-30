@@ -6,7 +6,7 @@ import { applicationScope, companyJobs, jobScope } from "@/lib/scope";
 import { isHiringDone, remainingWhere } from "@/lib/jobs";
 import { decidableSteps } from "@/lib/approvals";
 import { pendingReviewsWhere } from "@/lib/manager-review";
-import { slaCutoff } from "@/lib/sla";
+import { loadSla, type Sla } from "@/lib/company-settings";
 import type { Prisma } from "@/generated/prisma/client";
 
 const TOP = 5;
@@ -21,13 +21,13 @@ const PENDING_RUN = ["SUGGESTED", "SCHEDULED"] as const;
 export const CANDIDATE_QUEUES = ["stuck", "new", "ready", "accepted", "declined", "noslot", "documents", "offers", "expired"] as const;
 export type CandidateQueue = (typeof CANDIDATE_QUEUES)[number];
 
-export function candidateQueueWhere(queue: CandidateQueue, now: Date): Prisma.ApplicationWhereInput {
+export function candidateQueueWhere(queue: CandidateQueue, now: Date, sla: Sla): Prisma.ApplicationWhereInput {
   switch (queue) {
     case "stuck":
-      return { status: "ACTIVE", stageEnteredAt: { lt: slaCutoff(now) } };
+      return { status: "ACTIVE", AND: [sla.stuck] };
     case "new":
       // لم يبدأ أحد بمراجعتها: في المرحلة الأولى وبلا تقييم، ولم تصبح متأخرة بعد
-      return { status: "ACTIVE", rating: null, stage: { order: 0 }, stageEnteredAt: { gte: slaCutoff(now) } };
+      return { status: "ACTIVE", rating: null, stage: { order: 0 }, AND: [sla.onTime] };
     case "accepted":
       // قبلهم المدير المباشر ولم يتخذ فريق التوظيف الخطوة التالية بعد
       // ومن جُهزت دعوته يظهر في قائمة الدعوات وحدها
@@ -121,6 +121,7 @@ async function interviewQueue(key: QueueKey, where: Prisma.InterviewWhereInput, 
 /** قائمة المهام التي تنتظر المستخدم الحالي، حسب صلاحياته. القوائم الفارغة لا تُعاد */
 export async function getWorkQueues(user: CurrentUser, now = new Date()): Promise<Queue[]> {
   const recruits = can(user, "candidates.manage");
+  const sla = await loadSla(now);
   const inScope = (where: Prisma.ApplicationWhereInput) => ({ AND: [applicationScope(user), where] });
 
   const tasks: Promise<Queue>[] = [
@@ -220,8 +221,8 @@ export async function getWorkQueues(user: CurrentUser, now = new Date()): Promis
       })(),
     );
   }
-  if (can(user, "offers.approve")) tasks.push(applicationQueue("offersToSend", inScope(candidateQueueWhere("offers", now)), "stageEnteredAt", "/dashboard/candidates?queue=offers"));
-  if (allows(user, OFFER_VIEWERS)) tasks.push(applicationQueue("offersExpired", inScope(candidateQueueWhere("expired", now)), "stageEnteredAt", "/dashboard/candidates?queue=expired"));
+  if (can(user, "offers.approve")) tasks.push(applicationQueue("offersToSend", inScope(candidateQueueWhere("offers", now, sla)), "stageEnteredAt", "/dashboard/candidates?queue=offers"));
+  if (allows(user, OFFER_VIEWERS)) tasks.push(applicationQueue("offersExpired", inScope(candidateQueueWhere("expired", now, sla)), "stageEnteredAt", "/dashboard/candidates?queue=expired"));
   if (recruits) {
     tasks.push(
       (async (): Promise<Queue> => {
@@ -261,13 +262,13 @@ export async function getWorkQueues(user: CurrentUser, now = new Date()): Promis
         };
       })(),
       interviewQueue("reschedules", { status: "RESCHEDULE_REQUESTED", application: inScope({ status: "ACTIVE" }) }, true, "/dashboard/interviews"),
-      applicationQueue("inviteExpired", inScope(candidateQueueWhere("noslot", now)), "stageEnteredAt", "/dashboard/candidates?queue=noslot"),
-      applicationQueue("documents", inScope(candidateQueueWhere("documents", now)), "stageEnteredAt", "/dashboard/candidates?queue=documents"),
-      applicationQueue("invitesReady", inScope(candidateQueueWhere("ready", now)), "stageEnteredAt", "/dashboard/candidates?queue=ready"),
-      applicationQueue("managerAccepted", inScope(candidateQueueWhere("accepted", now)), "stageEnteredAt", "/dashboard/candidates?queue=accepted"),
-      applicationQueue("managerDeclined", inScope(candidateQueueWhere("declined", now)), "stageEnteredAt", "/dashboard/candidates?queue=declined"),
-      applicationQueue("stuck", inScope(candidateQueueWhere("stuck", now)), "stageEnteredAt", "/dashboard/candidates?queue=stuck"),
-      applicationQueue("newApplications", inScope(candidateQueueWhere("new", now)), "submittedAt", "/dashboard/candidates?queue=new"),
+      applicationQueue("inviteExpired", inScope(candidateQueueWhere("noslot", now, sla)), "stageEnteredAt", "/dashboard/candidates?queue=noslot"),
+      applicationQueue("documents", inScope(candidateQueueWhere("documents", now, sla)), "stageEnteredAt", "/dashboard/candidates?queue=documents"),
+      applicationQueue("invitesReady", inScope(candidateQueueWhere("ready", now, sla)), "stageEnteredAt", "/dashboard/candidates?queue=ready"),
+      applicationQueue("managerAccepted", inScope(candidateQueueWhere("accepted", now, sla)), "stageEnteredAt", "/dashboard/candidates?queue=accepted"),
+      applicationQueue("managerDeclined", inScope(candidateQueueWhere("declined", now, sla)), "stageEnteredAt", "/dashboard/candidates?queue=declined"),
+      applicationQueue("stuck", inScope(candidateQueueWhere("stuck", now, sla)), "stageEnteredAt", "/dashboard/candidates?queue=stuck"),
+      applicationQueue("newApplications", inScope(candidateQueueWhere("new", now, sla)), "submittedAt", "/dashboard/candidates?queue=new"),
     );
   }
   tasks.push(

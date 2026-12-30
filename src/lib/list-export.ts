@@ -3,13 +3,14 @@ import { getTranslations } from "next-intl/server";
 import { logActivity } from "@/lib/activity";
 import { candidateWhere, type CandidateFilter } from "@/lib/candidate-filter";
 import { companyOptions } from "@/lib/companies";
+import { loadSla } from "@/lib/company-settings";
 import type { CurrentUser } from "@/lib/dal";
-import { zonedDay } from "@/lib/data-request-rules";
 import { db } from "@/lib/db";
 import { zipEntries, type ZipEntry } from "@/lib/export-file";
 import { allowHit } from "@/lib/rate-limit";
 import { getReport, type Period } from "@/lib/reports";
 import { can } from "@/lib/roles";
+import { zonedDay } from "@/lib/zoned-time";
 import { xlsxEntries, type Cell, type Sheet } from "@/lib/xlsx";
 
 const BATCH = 500;
@@ -23,7 +24,7 @@ export async function exportCandidates(user: CurrentUser, filter: CandidateFilte
   if (!can(user, "candidates.export")) return null;
   if (!mayExport(user)) return "limit";
   const now = new Date();
-  const where = candidateWhere(user, filter, now);
+  const where = candidateWhere(user, filter, now, await loadSla(now));
   const [t, tEnums, companies, count] = await Promise.all([
     getTranslations({ locale, namespace: "Exports" }),
     getTranslations({ locale, namespace: "Enums" }),

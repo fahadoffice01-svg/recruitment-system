@@ -205,6 +205,7 @@ model Company {
   jobs             Job[]
   staff            User[]
   hours            AvailabilityWindow[]
+  holidays         Holiday[]
   automationRules  CompanyAutomationRule[]
   emailTemplates   CompanyEmailTemplate[]
   stageTemplates   StageTemplate[]         @relation("CompanyTemplates")
@@ -673,6 +674,21 @@ model AvailabilityWindow {
 }
 
 // انشغال أو إجازة. السبب يراه صاحبه فقط
+// إجازة رسمية: للمجموعة كلها، أو تضيفها شركة لنفسها. الأيام بتوقيت الشركة (YYYY-MM-DD)
+model Holiday {
+  id        String   @id @default(cuid())
+  companyId String?
+  nameAr    String
+  nameEn    String
+  startsOn  String
+  endsOn    String
+  // تعود كل سنة بالتاريخ الميلادي نفسه
+  yearly    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  company Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
+}
+
 model BusyTime {
   id       String   @id @default(cuid())
   userId   String

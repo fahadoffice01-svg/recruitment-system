@@ -749,7 +749,8 @@
       "requirementChanged": "This item changed after you opened the page. Check its current state and try again.",
       "requirementReason": "Write a reason of 3 to 500 characters.",
       "waiveNeedsManager": "Only someone who approves offers can waive an item.",
-      "requirementOfferSent": "The offer has been sent, so items stay settled until the candidate answers or it expires."
+      "requirementOfferSent": "The offer has been sent, so items stay settled until the candidate answers or it expires.",
+      "holidayConflict": "This day is a public holiday."
     },
     "notePlaceholder": "Internal note, not visible to the candidate",
     "addNote": "Add note",
@@ -1096,7 +1097,8 @@
     "exportHint": "The file covers every result of the current filter, not only this page. The export is recorded under your name, so keep the file somewhere safe and delete it when you are done.",
     "exportContact": "Include email and phone",
     "exportDownload": "Download file",
-    "exportLimit": "You have reached the hourly export limit. Try again later."
+    "exportLimit": "You have reached the hourly export limit. Try again later.",
+    "holiday": "Public holiday: {name}"
   },
   "Settings": {
     "emailsTitle": "Email templates",
@@ -1606,9 +1608,25 @@
     "errors": {
       "hoursInvalid": "The end must be after the start on every selected day.",
       "busyInvalid": "Choose an end after the start and in the future, for at most one year.",
-      "hoursEmpty": "Select at least one working day, or use the group hours."
+      "hoursEmpty": "Select at least one working day, or use the group hours.",
+      "holidayInvalid": "Enter the Arabic and English names, with a last day that isn't before the first and a period of up to 31 days.",
+      "holidayLeap": "29 February doesn't come every year. Choose another day or turn off repeating.",
+      "holidayLimit": "You have reached the limit of 200 holidays. Delete the ones you don't need."
     },
-    "useGroup": "Use the group hours"
+    "useGroup": "Use the group hours",
+    "holidays": "Public holidays",
+    "holidaysHint": "No interview times are offered on these days, and they don't count toward offer deadlines or candidate delays. Group holidays apply to every company, and each company can add its own.",
+    "holidayAr": "Arabic name",
+    "holidayEn": "English name",
+    "holidayFrom": "First day",
+    "holidayTo": "Last day (empty for one day)",
+    "holidayYearly": "Repeats every year on the same Gregorian date, such as National Day",
+    "addHoliday": "Add holiday",
+    "everyYear": "Every year",
+    "groupHoliday": "From the group",
+    "noHolidays": "No upcoming holidays.",
+    "bookedOnHoliday": "{count, plural, one {# interview is booked on these days. It will not be cancelled automatically.} other {# interviews are booked on these days. They will not be cancelled automatically.}}",
+    "holidayEnded": "Ended"
   },
   "SettingsScope": {
     "label": "Settings scope",

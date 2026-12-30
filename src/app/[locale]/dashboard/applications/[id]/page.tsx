@@ -129,7 +129,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
   const invite = app.invites.find((i) => i.status === "OPEN" || i.status === "EXPIRED");
   const freeSlots =
     full && invite?.status === "OPEN"
-      ? (await availableSlots({ interviewerIds: invite.interviewers.map((i) => i.userId), profileId: app.profileId, durationMinutes: invite.durationMinutes, until: invite.until })).length
+      ? (await availableSlots({ companyId: app.job.companyId, interviewerIds: invite.interviewers.map((i) => i.userId), profileId: app.profileId, durationMinutes: invite.durationMinutes, until: invite.until })).length
       : 0;
   const isActive = app.status === "ACTIVE";
   // المتطلبات كلها قبل العرض

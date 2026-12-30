@@ -2,6 +2,8 @@ import "server-only";
 import { db } from "@/lib/db";
 import { parseConditions } from "@/lib/custom-rules";
 import { RULE_KEYS, ruleConfig, type RuleConfig, type RuleKey } from "@/lib/automation-rules";
+import { holidayOn } from "@/lib/holidays";
+import { businessDaysBetween, slaCutoff } from "@/lib/sla";
 import type { Prisma } from "@/generated/prisma/client";
 
 /**
@@ -45,6 +47,48 @@ export async function loadHours(companyIds: (string | null)[], tx: Tx = db): Pro
   return (companyId) => {
     const own = companyId ? rows.filter((r) => r.companyId === companyId) : [];
     return { hours: own.length ? own : rows.filter((r) => !r.companyId), own: own.length > 0 };
+  };
+}
+
+export type Holidays = Awaited<ReturnType<typeof loadHolidays>>;
+
+/** الإجازات الرسمية لكل الشركات. قائمة قصيرة، فتُقرأ كلها */
+export async function loadHolidays(tx: Tx = db) {
+  const rows = await tx.holiday.findMany({ orderBy: { startsOn: "asc" } });
+  const own = [...new Set(rows.flatMap((h) => h.companyId ?? []))];
+  // لوحة المراحل تسأل عن الأيام نفسها لكل بطاقة
+  const known = new Map<string, boolean>();
+  const closed = (companyId: string | null) => (day: string) => {
+    const key = `${companyId}:${day}`;
+    if (!known.has(key)) known.set(key, !!holidayOn(rows, [companyId], day));
+    return known.get(key)!;
+  };
+  return {
+    rows,
+    /** إجازة تشمل هذا اليوم لإحدى هذه الشركات */
+    on: (companyIds: (string | null)[], day: string) => holidayOn(rows, companyIds, day),
+    closed,
+    /** شرط زمني يختلف باختلاف الإجازات: مرة لمن يتبع المجموعة وحدها، ومرة لكل شركة لها إجازات تخصها */
+    perCompany: (where: (closed: (day: string) => boolean) => Prisma.ApplicationWhereInput): Prisma.ApplicationWhereInput => {
+      if (!own.length) return where(closed(null));
+      return { OR: [{ AND: [{ job: { companyId: { notIn: own } } }, where(closed(null))] }, ...own.map((id) => ({ AND: [{ job: { companyId: id } }, where(closed(id))] }))] };
+    },
+  };
+}
+
+export type Sla = Awaited<ReturnType<typeof loadSla>>;
+
+/** المرشحون المتأخرون في مراحلهم الآن، بأيام عمل شركة كل وظيفة */
+export async function loadSla(now: Date) {
+  const { perCompany, closed } = await loadHolidays();
+  return {
+    stuck: perCompany((c) => ({ stageEnteredAt: { lt: slaCutoff(now, c) } })),
+    onTime: perCompany((c) => ({ stageEnteredAt: { gte: slaCutoff(now, c) } })),
+    /** أيام العمل منذ دخل مرحلته إن تأخر، وإلا null */
+    stuckDays: (stageEnteredAt: Date, companyId: string) => {
+      const c = closed(companyId);
+      return stageEnteredAt < slaCutoff(now, c) ? businessDaysBetween(stageEnteredAt, now, c) : null;
+    },
   };
 }
 

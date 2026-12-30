@@ -1,12 +1,13 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { loadHours } from "@/lib/company-settings";
+import { loadHolidays, loadHours } from "@/lib/company-settings";
 import { logActivity } from "@/lib/activity";
 import { markReviewHandled } from "@/lib/manager-review";
 import { notifyInterview, notifyInterviewChanged, notifyInvite } from "@/lib/notify";
 import { MIN_NOTICE_MS, commonSlots, overlaps, type Person, type Range } from "@/lib/slots";
-import { endOfZonedDay, utcToZonedLocal } from "@/lib/zoned-time";
+import { endOfZonedDay, zonedDay } from "@/lib/zoned-time";
 import { hasMissingBefore } from "@/lib/requirements";
+import { MAX_WALK_DAYS } from "@/lib/holidays";
 import { inTransaction } from "@/lib/transaction";
 import type { Prisma } from "@/generated/prisma/client";
 import type { InterviewType } from "@/generated/prisma/enums";
@@ -21,7 +22,7 @@ export const cancellable = (now = new Date()) =>
 /** أطول مقابلة يقبلها النموذج، لجلب ما بدأ قبل الفترة وما زال قائمًا */
 const LONGEST_MS = 480 * 60_000;
 /** المقابلة المحجوزة قبل انتهاء دعوتها بقليل تبقى لها مواعيد عند التغيير */
-const CHANGE_WINDOW_MS = 14 * 86_400_000;
+const CHANGE_WINDOW_DAYS = 14;
 
 /**
  * ترتيب الأقفال واحد في كل المسارات: المتقدم، ثم الطلب، ثم المقابلة أو الدعوة، ثم المقيّمون.
@@ -65,11 +66,12 @@ async function loadBusy(client: Tx, userIds: string[], profileId: string, range:
   };
 }
 
-export type SlotRequest = { interviewerIds: string[]; profileId: string; durationMinutes: number; until: Date; excludeInterviewId?: string };
+/** companyId: شركة الوظيفة، فلا موعد في إجازتها ولا في إجازة شركة أحد المقيّمين */
+export type SlotRequest = { companyId: string; interviewerIds: string[]; profileId: string; durationMinutes: number; until: Date; excludeInterviewId?: string };
 
 /** المواعيد المتاحة الآن لكل المقيّمين معًا وللمتقدم. مقيّم معطّل يعني لا مواعيد، فيختار الأخصائي غيره */
 export async function availableSlots(request: SlotRequest, client: Tx = db, now = new Date()): Promise<Date[]> {
-  const { interviewerIds, profileId, durationMinutes, until, excludeInterviewId } = request;
+  const { companyId, interviewerIds, profileId, durationMinutes, until, excludeInterviewId } = request;
   const from = new Date(now.getTime() + MIN_NOTICE_MS);
   if (!interviewerIds.length || until <= from) return [];
   const [users, busy] = await Promise.all([
@@ -77,19 +79,25 @@ export async function availableSlots(request: SlotRequest, client: Tx = db, now 
     loadBusy(client, interviewerIds, profileId, { start: from, end: until }, excludeInterviewId),
   ]);
   if (users.length !== new Set(interviewerIds).size) return [];
-  const hoursOf = await loadHours(users.map((u) => u.companyId), client);
+  const companyIds = [companyId, ...users.map((u) => u.companyId)];
+  const [hoursOf, holidays] = [await loadHours(companyIds, client), await loadHolidays(client)];
   const people: Person[] = users.map((u) => ({ windows: u.customAvailability ? u.availability : hoursOf(u.companyId).hours, busy: busy.of(u.id) }));
   people[0].busy.push(...busy.candidate);
-  return commonSlots({ from, until, durationMinutes, people });
+  return commonSlots({ from, until, durationMinutes, people, closed: (day) => !!holidays.on(companyIds, day) });
 }
 
-/** من ينشغل في موعد يحدده الأخصائي: أسماء المقيّمين، وcandidate إن كان المتقدم نفسه مشغولًا */
-export async function findConflicts(tx: Tx, { interviewerIds, profileId, start, durationMinutes, excludeInterviewId }: { interviewerIds: string[]; profileId: string; start: Date; durationMinutes: number; excludeInterviewId?: string }) {
+/** من ينشغل في موعد يحدده الأخصائي: أسماء المقيّمين، وcandidate إن كان المتقدم نفسه مشغولًا. والإجازة إن أُعطيت شركة الوظيفة */
+export async function findConflicts(tx: Tx, { companyId, interviewerIds, profileId, start, durationMinutes, excludeInterviewId }: { companyId?: string; interviewerIds: string[]; profileId: string; start: Date; durationMinutes: number; excludeInterviewId?: string }) {
   const range = { start, end: new Date(start.getTime() + durationMinutes * 60_000) };
   const busy = await loadBusy(tx, interviewerIds, profileId, range, excludeInterviewId);
   const ids = interviewerIds.filter((id) => busy.of(id).some((b) => overlaps(range, b)));
   const users = ids.length ? await tx.user.findMany({ where: { id: { in: ids } }, select: { name: true, email: true } }) : [];
-  return { names: users.map((u) => u.name ?? u.email), candidate: busy.candidate.some((b) => overlaps(range, b)) };
+  let holiday;
+  if (companyId) {
+    const staff = await tx.user.findMany({ where: { id: { in: interviewerIds } }, select: { companyId: true } });
+    holiday = (await loadHolidays(tx)).on([companyId, ...staff.map((u) => u.companyId)], zonedDay(start));
+  }
+  return { holiday, names: users.map((u) => u.name ?? u.email), candidate: busy.candidate.some((b) => overlaps(range, b)) };
 }
 
 /** المرشح في مرحلة مراجعة ينتقل إلى مرحلة المقابلات التالية لها، ولا يعود إلى مرحلة سابقة */
@@ -114,18 +122,27 @@ export const closeInvites = (tx: Tx, applicationId: string) =>
 
 export type InviteInput = { type: InterviewType; durationMinutes: number; location?: string; meetingUrl?: string; interviewerIds: string[]; until: Date; expiresAt: Date };
 
+const later = (now: Date, days: number) => new Date(now.getTime() + days * 86_400_000);
+
+/** نهاية فترة من الأيام. أيام الإجازات لا تُحسب منها، وإلا لم يبق في العيد موعد يُعرض */
+async function endOfRange(companyId: string, days: number, now: Date, client: Tx) {
+  const closed = (await loadHolidays(client)).closed(companyId);
+  let last = days;
+  for (let n = 1; n <= last && n < MAX_WALK_DAYS; n++) if (closed(zonedDay(later(now, n)))) last++;
+  return endOfZonedDay(zonedDay(later(now, last)))!;
+}
+
 /** آخر يوم يُعرض، وآخر وقت للاختيار */
-export function inviteWindow(rangeDays: number, deadlineDays: number, now = new Date()) {
-  const inDays = (n: number) => new Date(now.getTime() + n * 86_400_000);
-  return { until: endOfZonedDay(utcToZonedLocal(inDays(rangeDays)).slice(0, 10))!, expiresAt: inDays(Math.min(deadlineDays, rangeDays)) };
+export async function inviteWindow(companyId: string, rangeDays: number, deadlineDays: number, now = new Date(), client: Tx = db) {
+  return { until: await endOfRange(companyId, rangeDays, now, client), expiresAt: later(now, Math.min(deadlineDays, rangeDays)) };
 }
 
 /** إنشاء الدعوة داخل معاملة. على المستدعي التراجع عند الخطأ، وإرسال البريد بعد نجاحها */
 export async function createInviteIn(tx: Tx, actorId: string | null, applicationId: string, { interviewerIds, ...input }: InviteInput): Promise<{ inviteId: string } | { error: "notActive" | "noSlots" }> {
   await tx.$queryRaw`SELECT "id" FROM "Application" WHERE "id" = ${applicationId} FOR UPDATE`;
-  const app = await tx.application.findFirst({ where: { id: applicationId, status: "ACTIVE" }, select: { profileId: true } });
+  const app = await tx.application.findFirst({ where: { id: applicationId, status: "ACTIVE" }, select: { profileId: true, job: { select: { companyId: true } } } });
   if (!app) return { error: "notActive" };
-  if (!(await availableSlots({ interviewerIds, profileId: app.profileId, durationMinutes: input.durationMinutes, until: input.until }, tx)).length) return { error: "noSlots" };
+  if (!(await availableSlots({ companyId: app.job.companyId, interviewerIds, profileId: app.profileId, durationMinutes: input.durationMinutes, until: input.until }, tx)).length) return { error: "noSlots" };
   await closeInvites(tx, applicationId);
   const invite = await tx.interviewInvite.create({ data: { ...input, applicationId, createdById: actorId, interviewers: { create: interviewerIds.map((userId) => ({ userId })) } } });
   await markReviewHandled(applicationId, tx);
@@ -148,7 +165,7 @@ export async function bookSlot(user: { id: string; profileId: string }, inviteId
   let interviewId = "";
   let applicationId = "";
   const booked = await inTransaction(async (tx) => {
-    const found = await tx.interviewInvite.findFirst({ where: { id: inviteId, application: { profileId: user.profileId } }, select: { applicationId: true } });
+    const found = await tx.interviewInvite.findFirst({ where: { id: inviteId, application: { profileId: user.profileId } }, select: { applicationId: true, application: { select: { job: { select: { companyId: true } } } } } });
     if (!found) return false;
     applicationId = found.applicationId;
     await lockCandidate(tx, user.profileId);
@@ -160,7 +177,7 @@ export async function bookSlot(user: { id: string; profileId: string }, inviteId
     const interviewerIds = invite.interviewers.map((i) => i.userId);
     await lockInterviewers(tx, interviewerIds);
     error = "slotTaken";
-    const slots = await availableSlots({ interviewerIds, profileId: user.profileId, durationMinutes: invite.durationMinutes, until: invite.until }, tx);
+    const slots = await availableSlots({ companyId: found.application.job.companyId, interviewerIds, profileId: user.profileId, durationMinutes: invite.durationMinutes, until: invite.until }, tx);
     if (!slots.some((s) => s.getTime() === start.getTime())) return false;
     const interview = await tx.interview.create({
       data: {
@@ -195,20 +212,14 @@ export function changeableWhere(profileId: string, now = new Date()): Prisma.Int
   };
 }
 
-type Changeable = { id: string; durationMinutes: number; interviewers: { userId: string }[]; invite: { until: Date } | null };
+type Changeable = { id: string; durationMinutes: number; interviewers: { userId: string }[]; invite: { until: Date } | null; application: { job: { companyId: string } } };
 
-export const changeSlots = (interview: Changeable, profileId: string, client: Tx = db, now = new Date()) =>
-  availableSlots(
-    {
-      interviewerIds: interview.interviewers.map((i) => i.userId),
-      profileId,
-      durationMinutes: interview.durationMinutes,
-      until: new Date(Math.max(interview.invite?.until.getTime() ?? 0, now.getTime() + CHANGE_WINDOW_MS)),
-      excludeInterviewId: interview.id,
-    },
-    client,
-    now,
-  );
+export async function changeSlots(interview: Changeable, profileId: string, client: Tx = db, now = new Date()) {
+  const { companyId } = interview.application.job;
+  const until = new Date(Math.max(interview.invite?.until.getTime() ?? 0, (await endOfRange(companyId, CHANGE_WINDOW_DAYS, now, client)).getTime()));
+  const interviewerIds = interview.interviewers.map((i) => i.userId);
+  return availableSlots({ companyId, interviewerIds, profileId, durationMinutes: interview.durationMinutes, until, excludeInterviewId: interview.id }, client, now);
+}
 
 export async function changeSlot(user: { id: string; profileId: string }, interviewId: string, start: Date): Promise<{ error?: BookingError }> {
   let error: BookingError = "inviteClosed";
@@ -216,7 +227,7 @@ export async function changeSlot(user: { id: string; profileId: string }, interv
   const changed = await inTransaction(async (tx) => {
     await lockCandidate(tx, user.profileId);
     await tx.$queryRaw`SELECT "id" FROM "Interview" WHERE "id" = ${interviewId} FOR UPDATE`;
-    const interview = await tx.interview.findFirst({ where: { AND: [{ id: interviewId }, changeableWhere(user.profileId)] }, include: { interviewers: { select: { userId: true } }, invite: true } });
+    const interview = await tx.interview.findFirst({ where: { AND: [{ id: interviewId }, changeableWhere(user.profileId)] }, include: { interviewers: { select: { userId: true } }, invite: true, application: { select: { job: { select: { companyId: true } } } } } });
     if (!interview) return false;
     await lockInterviewers(tx, interview.interviewers.map((i) => i.userId));
     error = "slotTaken";
