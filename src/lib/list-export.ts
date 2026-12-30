@@ -1,5 +1,6 @@
 import "server-only";
 import { getTranslations } from "next-intl/server";
+import { cityName } from "@/lib/cities";
 import { logActivity } from "@/lib/activity";
 import { candidateWhere, type CandidateFilter } from "@/lib/candidate-filter";
 import { companyOptions } from "@/lib/companies";
@@ -70,7 +71,7 @@ export async function exportCandidates(user: CurrentUser, filter: CandidateFilte
     { title: t("rating"), width: 10, value: (r) => r.rating },
     // النقاط تُقارن داخل الوظيفة نفسها فقط
     ...(filter.job ? [{ title: t("score"), width: 10, value: (r: Row) => r.score }] : []),
-    { title: t("city"), width: 16, value: (r) => r.profile.city },
+    { title: t("city"), width: 16, value: (r) => cityName(r.profile.city, locale) },
     { title: t("experience"), width: 14, value: (r) => r.profile.yearsOfExperience },
     { title: t("source"), width: 16, value: (r) => (!r.source || r.source === "careers" ? t("careers") : r.source) },
     { title: t("tags"), width: 24, value: (r) => r.tags.map((x) => x.tag.name).join(ar ? "، " : ", ") },

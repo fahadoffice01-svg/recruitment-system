@@ -1,6 +1,7 @@
 import { getFormatter, getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
 import { connection } from "next/server";
+import { cityName } from "@/lib/cities";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { pendingReviewsWhere } from "@/lib/manager-review";
@@ -53,7 +54,7 @@ export default async function ReviewsPage() {
             <p className="text-sm text-slate-600 dark:text-slate-400">
               {[
                 ar ? a.job.titleAr : a.job.titleEn,
-                a.profile.city,
+                cityName(a.profile.city, locale),
                 a.profile.yearsOfExperience != null ? t("yearsShort", { n: a.profile.yearsOfExperience }) : null,
                 format.dateTime(createdAt, { dateStyle: "medium" }),
               ].filter(Boolean).join(" · ")}

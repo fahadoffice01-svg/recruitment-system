@@ -1,9 +1,11 @@
 import { getFormatter, getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
 import { connection } from "next/server";
+import { CityFilter } from "@/components/city-field";
 import { TalentInviteForm } from "@/components/pipeline/talent-invite";
 import { buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
 import { Link } from "@/i18n/navigation";
+import { canonicalCity, cityName, cityWhere } from "@/lib/cities";
 import { logActivity } from "@/lib/activity";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
@@ -59,7 +61,7 @@ export default async function TalentPoolPage({ searchParams }: PageProps<"/[loca
       pooledWhere(job ? [job.companyId] : companies, now),
       // وظيفة أُغلقت بعد وصول الرسالة: لا تُعرض أسماء الجميع بدل قائمتها
       wantsFit ? { id: { in: [...(fits?.keys() ?? [])] } } : {},
-      city ? { city: contains(city) } : {},
+      city ? cityWhere(city) : {},
       years ? { yearsOfExperience: { gte: years } } : {},
       tag ? { applications: { some: { AND: [scoped, { tags: { some: { tag: { name: tag } } } }] } } } : {},
       q
@@ -116,7 +118,7 @@ export default async function TalentPoolPage({ searchParams }: PageProps<"/[loca
 
       <form className="grid gap-3 rounded-xl border border-slate-200 p-4 sm:grid-cols-6 dark:border-slate-800" role="search">
         <input name="q" defaultValue={q} placeholder={t("search")} aria-label={t("search")} className={`${inputClass} sm:col-span-2`} />
-        <input name="city" defaultValue={city} placeholder={t("city")} aria-label={t("city")} className={inputClass} />
+        <CityFilter label={t("city")} defaultValue={city} />
         <input name="years" type="number" min={0} max={60} defaultValue={years || ""} placeholder={t("minYears")} aria-label={t("minYears")} className={inputClass} />
         <select name="tag" defaultValue={tag} aria-label={t("allTags")} className={inputClass}>
           <option value="">{t("allTags")}</option>
@@ -158,7 +160,7 @@ export default async function TalentPoolPage({ searchParams }: PageProps<"/[loca
                 <div className="min-w-0 flex-1 space-y-1">
                   <p className="font-semibold" dir="auto">{r.user.name ?? t("noName")}</p>
                   <p className="text-slate-600 dark:text-slate-400">
-                    {r.city ? <><bdi>{r.city}</bdi> · </> : null}
+                    {r.city ? <><bdi>{cityName(r.city, locale)}</bdi>{job && canonicalCity(r.city) === canonicalCity(job.location) ? ` (${t("jobCity")})` : ""} · </> : null}
                     {[r.yearsOfExperience != null ? t("years", { count: r.yearsOfExperience }) : null, t("until", { date: day(r.talentConsents[0]?.expiresAt ?? now) })].filter(Boolean).join(" · ")}
                   </p>
                   {fit ? (

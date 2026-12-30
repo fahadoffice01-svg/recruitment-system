@@ -1,5 +1,6 @@
 import "server-only";
 import { getFormatter, getTranslations } from "next-intl/server";
+import { cityName } from "@/lib/cities";
 import { db } from "@/lib/db";
 import { isOfferExpired } from "@/lib/offers";
 import { entryName, renderExport, type ExportSection } from "@/lib/export-file";
@@ -133,7 +134,7 @@ export async function prepareExport(profileId: string, locale: "ar" | "en") {
           [t("email"), data.user.email],
           [t("registered"), time(data.user.createdAt)],
           [tProfile("phone"), data.phone],
-          [tProfile("city"), data.city],
+          [tProfile("city"), cityName(data.city, locale)],
           [tProfile("years"), data.yearsOfExperience?.toString()],
           [tProfile("linkedin"), data.linkedinUrl],
           [tProfile("github"), data.githubUrl],

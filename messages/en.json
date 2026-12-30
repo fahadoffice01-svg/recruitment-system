@@ -623,7 +623,8 @@
     "salaryRange": "{min} - {max} {currency} per month",
     "apply": "Apply now",
     "notFoundTitle": "This job is not available",
-    "allCompanies": "All companies"
+    "allCompanies": "All companies",
+    "allCities": "All cities"
   },
   "Profile": {
     "title": "Profile",
@@ -1098,7 +1099,8 @@
     "exportContact": "Include email and phone",
     "exportDownload": "Download file",
     "exportLimit": "You have reached the hourly export limit. Try again later.",
-    "holiday": "Public holiday: {name}"
+    "holiday": "Public holiday: {name}",
+    "filterCity": "City"
   },
   "Settings": {
     "emailsTitle": "Email templates",
@@ -2044,7 +2046,8 @@
     },
     "fitEmpty": "Nobody fits this job under the rule above. Clear “Only people who fit the selected job” to search everyone.",
     "fitClosed": "This job is not accepting applications, so nobody can be invited to it. Clear the checkbox to search everyone.",
-    "fitNoJob": "Choose a published job to see who fits it."
+    "fitNoJob": "Choose a published job to see who fits it.",
+    "jobCity": "same city as the job"
   },
   "DataRequests": {
     "title": "Data subject requests",

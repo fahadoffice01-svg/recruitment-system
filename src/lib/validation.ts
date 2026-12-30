@@ -1,6 +1,7 @@
 import { WEBHOOK_EVENTS } from "@/lib/webhook-events";
 import { z } from "zod";
 import { API_SCOPES, KEY_DAYS, normalizeScopes } from "@/lib/api-scopes";
+import { canonicalCity } from "@/lib/cities";
 import { isValidAnswer } from "@/lib/screening";
 import { MAX_REQUIREMENTS, requirementSchema } from "@/lib/requirement-rules";
 import { PERMISSIONS, STAFF_ROLES, normalizePermissions } from "./roles";
@@ -151,7 +152,7 @@ export const jobSchema = z
     descriptionEn: z.string().trim().min(20).max(10000),
     requirementsAr: optionalText(10000),
     requirementsEn: optionalText(10000),
-    location: z.string().trim().min(2).max(100),
+    location: z.string().trim().min(2).max(100).transform(canonicalCity),
     companyId: optionalText(50),
     departmentId: optionalText(50),
     employmentType: z.enum(["FULL_TIME", "PART_TIME", "CONTRACT", "INTERNSHIP"]),
@@ -193,7 +194,7 @@ export const requisitionSchema = z
     companyId: optionalText(50),
     departmentId: optionalText(50),
     hiringManagerId: z.string().min(1).max(50),
-    location: z.string().trim().min(2).max(100),
+    location: z.string().trim().min(2).max(100).transform(canonicalCity),
     employmentType: z.enum(["FULL_TIME", "PART_TIME", "CONTRACT", "INTERNSHIP"]),
     workplaceType: z.enum(["ONSITE", "HYBRID", "REMOTE"]),
     openings: z.coerce.number().int().min(1).max(1000),

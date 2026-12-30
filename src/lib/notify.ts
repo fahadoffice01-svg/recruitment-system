@@ -1,4 +1,5 @@
 import "server-only";
+import { cityName } from "@/lib/cities";
 import { db } from "@/lib/db";
 import { APP_TIMEZONE } from "@/lib/pipeline";
 import { enqueueEmails, type EmailJob } from "@/lib/queue";
@@ -628,7 +629,7 @@ export async function notifyTalentInvite(inviteId: string): Promise<boolean> {
         name: user.name ?? user.email,
         job: title(job, user.locale),
         company: companyName(job.company, user.locale),
-        location: job.location,
+        location: cityName(job.location, user.locale),
         link: `${appUrl()}/${user.locale}/careers/${job.slug}?source=talent-pool`,
         leave: leaveUrl(invite.profileId, user.locale),
       },

@@ -3,6 +3,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
 import { ShortlistForm } from "@/components/pipeline/shortlist-form";
 import { inputClass, secondaryButtonClass } from "@/components/ui";
+import { cityName } from "@/lib/cities";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { jobScope } from "@/lib/scope";
@@ -119,7 +120,7 @@ export default async function ShortlistPage({ params, searchParams }: PageProps<
                       <div className="flex-1">
                         <Link href={`/dashboard/applications/${a.id}`} className="font-medium hover:underline" dir="auto">{name}</Link>
                         <p className="text-xs text-slate-500">
-                          {[a.profile.city, a.profile.yearsOfExperience != null ? t("yearsShort", { n: a.profile.yearsOfExperience }) : null, format.dateTime(a.submittedAt, { dateStyle: "medium" })].filter(Boolean).join(" · ")}
+                          {[cityName(a.profile.city, locale), a.profile.yearsOfExperience != null ? t("yearsShort", { n: a.profile.yearsOfExperience }) : null, format.dateTime(a.submittedAt, { dateStyle: "medium" })].filter(Boolean).join(" · ")}
                         </p>
                       </div>
                       {review ? <span className="rounded bg-slate-100 px-1.5 text-xs dark:bg-slate-800">{t(`reviewStatus.${review}`)}</span> : null}

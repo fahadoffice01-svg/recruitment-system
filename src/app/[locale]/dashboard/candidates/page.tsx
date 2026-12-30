@@ -1,9 +1,11 @@
 import { getFormatter, getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
+import { cityName } from "@/lib/cities";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { applicationScope, jobScope } from "@/lib/scope";
 import { Link } from "@/i18n/navigation";
+import { CityFilter } from "@/components/city-field";
 import { buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
 import { BulkForm } from "@/components/pipeline/bulk-form";
 import { REJECTION_REASONS } from "@/lib/pipeline";
@@ -20,7 +22,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
   const user = await requireRole(locale, ["candidates.manage"]);
   const sp = await searchParams;
   const filter = candidateFilter((key) => sp[key]);
-  const { q, job, status, tag, rating: minRating, queue } = filter;
+  const { q, job, status, tag, city, rating: minRating, queue } = filter;
   const now = new Date();
   const page = Math.max(Number(sp.page) || 1, 1);
   const sla = await loadSla(now);
@@ -102,6 +104,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
           </select>
           <button type="submit" className={buttonClass}>{t("search")}</button>
         </div>
+        <CityFilter label={t("filterCity")} defaultValue={city} />
         <select name="queue" defaultValue={queue ?? ""} aria-label={t("filterQueue")} className={`${inputClass} sm:col-span-2`}>
           <option value="">{t("allQueues")}</option>
           {CANDIDATE_QUEUES.map((x) => (
@@ -152,7 +155,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
                       {r.profile.user.name ?? r.profile.user.email}
                     </Link>
                     <p className="text-xs text-slate-500">
-                      {[r.profile.city, r.profile.yearsOfExperience != null ? t("yearsShort", { n: r.profile.yearsOfExperience }) : null, ...r.tags.map((x) => x.tag.name)]
+                      {[cityName(r.profile.city, locale), r.profile.yearsOfExperience != null ? t("yearsShort", { n: r.profile.yearsOfExperience }) : null, ...r.tags.map((x) => x.tag.name)]
                         .filter(Boolean)
                         .join(" · ")}
                     </p>

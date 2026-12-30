@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
 import { CompanyLogo } from "@/components/company-logo";
+import { cityName, findCity } from "@/lib/cities";
 import { logoUrl } from "@/lib/logo-type";
 import { appUrl } from "@/lib/notify";
 import { getOpenJob, listCompanies } from "@/lib/jobs";
@@ -60,7 +61,7 @@ export default async function CareerDetailPage({ params }: PageProps<"/[locale]/
     validThrough: job.closesAt?.toISOString(),
     employmentType: SCHEMA_EMPLOYMENT[job.employmentType],
     hiringOrganization: { "@type": "Organization", name: ar ? job.company.nameAr : job.company.nameEn, ...(job.company.logo ? { logo: appUrl() + logoUrl(job.company.logo) } : {}) },
-    jobLocation: { "@type": "Place", address: { "@type": "PostalAddress", addressLocality: job.location } },
+    jobLocation: { "@type": "Place", address: { "@type": "PostalAddress", addressLocality: cityName(job.location, locale), addressCountry: findCity(job.location)?.country } },
     ...(job.workplaceType === "REMOTE" ? { jobLocationType: "TELECOMMUTE" } : {}),
     ...(salaryShown
       ? {
@@ -88,7 +89,7 @@ export default async function CareerDetailPage({ params }: PageProps<"/[locale]/
         {[
           companies.length > 1 ? (ar ? job.company.nameAr : job.company.nameEn) : null,
           job.department ? (ar ? job.department.nameAr : job.department.nameEn) : null,
-          job.location,
+          cityName(job.location, locale),
           tEnums(`EmploymentType.${job.employmentType}`),
           tEnums(`WorkplaceType.${job.workplaceType}`),
           job.minExperience != null ? t("experience", { years: job.minExperience }) : null,

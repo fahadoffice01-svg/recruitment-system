@@ -5,6 +5,7 @@ import { connection } from "next/server";
 import { Section, StatusBadge } from "@/components/ui-extra";
 import { secondaryButtonClass } from "@/components/ui";
 import { Link } from "@/i18n/navigation";
+import { cityName } from "@/lib/cities";
 import { companyOptions } from "@/lib/companies";
 import { requireRole } from "@/lib/dal";
 import { getJobReport } from "@/lib/job-report";
@@ -63,7 +64,7 @@ export default async function JobReportPage({ params }: PageProps<"/[locale]/das
             <StatusBadge status={job.status} label={tEnums(`JobStatus.${job.status}`)} />
           </div>
           <p className="text-sm text-slate-600 dark:text-slate-400">
-            {[companies.length > 1 ? name(job.company) : null, job.department && name(job.department), job.location].filter(Boolean).join(" · ")}
+            {[companies.length > 1 ? name(job.company) : null, job.department && name(job.department), cityName(job.location, locale)].filter(Boolean).join(" · ")}
           </p>
         </div>
         {allows(user, JOB_VIEWERS) ? <Link href={`/dashboard/jobs/${job.id}`} className={secondaryButtonClass}>{t("openJob")}</Link> : null}

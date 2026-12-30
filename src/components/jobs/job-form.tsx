@@ -4,6 +4,7 @@ import { startTransition, useActionState, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { saveJobAction } from "@/actions/jobs";
 import { Link } from "@/i18n/navigation";
+import { CityField } from "@/components/city-field";
 import { Field, FormError, buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
 import { Section, Select, TextArea } from "@/components/ui-extra";
 
@@ -175,7 +176,7 @@ export function JobForm({
         <div className="grid gap-4 sm:grid-cols-2">
           <Field label={t("titleAr")} name="titleAr" defaultValue={initial.titleAr} required minLength={2} maxLength={150} dir="rtl" />
           <Field label={t("titleEn")} name="titleEn" defaultValue={initial.titleEn} required minLength={2} maxLength={150} dir="ltr" />
-          <Field label={t("location")} name="location" defaultValue={initial.location} required minLength={2} maxLength={100} />
+          <CityField label={t("location")} name="location" defaultValue={initial.location} required minLength={2} />
           {companies.length > 1 && !hasApplications ? (
             <Select label={t("company")} name="companyId" value={companyId} onChange={(e) => {
                 setCompanyId(e.target.value);

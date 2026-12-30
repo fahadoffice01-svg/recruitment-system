@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { hasLocale } from "next-intl";
 import { z } from "zod";
 import { signOut } from "@/auth";
+import { canonicalCity } from "@/lib/cities";
 import { archiveApplications } from "@/lib/job-report";
 import { db } from "@/lib/db";
 import { requireCandidate } from "@/lib/dal";
@@ -47,7 +48,7 @@ const profileSchema = z.object({
     (v) => (typeof v === "string" && v.trim() === "" ? undefined : v),
     z.string().trim().regex(/^\+?[0-9 ]{7,20}$/).optional(),
   ),
-  city: optionalText(100),
+  city: optionalText(100).transform((v) => v && canonicalCity(v)),
   yearsOfExperience: z.preprocess(
     (v) => (v === "" || v == null ? undefined : Number(v)),
     z.number().int().min(0).max(60).optional(),
