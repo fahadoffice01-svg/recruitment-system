@@ -38,4 +38,4 @@ export async function consumeResetToken(token: string, passwordHash: string, now
 }
 
 /** يلغي رابطًا أُرسل ولم يُستخدم */
-export const dropResetTokens = (userId: string) => db.verificationToken.deleteMany({ where: { identifier: PREFIX + userId } });
+export const dropResetTokens = (userId: string, tx: Pick<typeof db, "verificationToken"> = db) => tx.verificationToken.deleteMany({ where: { identifier: PREFIX + userId } });

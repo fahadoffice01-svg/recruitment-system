@@ -50,6 +50,11 @@ model User {
   createdAt         DateTime    @default(now())
   updatedAt         DateTime    @updatedAt
 
+  // مزامنة الموظفين من جهة الهوية (SCIM): معرّفه عندها، ومنذ متى تديره، ومتى حذفته. المحذوف حسابه معطّل ويبقى سجله
+  externalId      String?   @unique
+  provisionedAt   DateTime?
+  deprovisionedAt DateTime?
+
   accounts         Account[]
   sessions         Session[]
   candidateProfile CandidateProfile?

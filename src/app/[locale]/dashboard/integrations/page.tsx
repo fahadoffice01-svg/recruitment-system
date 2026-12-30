@@ -11,6 +11,7 @@ import { companyOptions } from "@/lib/companies";
 import { requireRole } from "@/lib/dal";
 import { db } from "@/lib/db";
 import { appUrl } from "@/lib/notify";
+import { ssoConfig } from "@/lib/sso";
 import { ApiKeyForm } from "./key-form";
 
 const RECENT = 20;
@@ -43,11 +44,12 @@ export default async function IntegrationsPage() {
         <h1 className="text-3xl font-bold">{t("title")}</h1>
         <p className="text-sm text-slate-600 dark:text-slate-400">{t("intro")}</p>
         <p className="text-sm text-slate-600 dark:text-slate-400">{t("address")} <code dir="ltr">{appUrl()}/api/v1</code></p>
+        {ssoConfig ? <p className="text-sm text-slate-600 dark:text-slate-400">{t("scimAddress")} <code dir="ltr">{appUrl()}/api/scim/v2</code></p> : null}
         <p><Link href="/dashboard/integrations/webhooks" className={secondaryButtonClass}>{t("webhooksLink")}</Link></p>
       </div>
 
       <Section title={t("new")}>
-        <ApiKeyForm companies={companies} />
+        <ApiKeyForm companies={companies} sso={!!ssoConfig} />
       </Section>
 
       {keys.map((key) => {

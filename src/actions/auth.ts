@@ -19,7 +19,7 @@ import { enqueueEmails } from "@/lib/queue";
 import { consumeResetToken } from "@/lib/password-reset";
 import { notifySecurityChange } from "@/lib/mfa";
 import { ssoConfig } from "@/lib/sso";
-import { passwordAllowed, SSO_PROVIDER } from "@/lib/sso-config";
+import { isEmergencyAccount, passwordAllowed, SSO_PROVIDER } from "@/lib/sso-config";
 
 export type FormState = { error?: string; redirectTo?: string; ok?: boolean; mfa?: boolean } | undefined;
 
@@ -157,10 +157,10 @@ export async function requestPasswordResetAction(_prev: FormState, formData: For
 
   // بعد إرسال الرد، حتى لا يكشف زمن الاستجابة إن كان البريد مسجلًا
   after(async () => {
-    const user = await db.user.findUnique({ where: { email }, select: { id: true, email: true, role: true, isActive: true } });
-    // من يلزمه الدخول الموحد لا تفيده كلمة مرور جديدة
-    if (!user?.isActive || !passwordAllowed(user, process.env)) return;
-    await enqueueEmails([{ event: "auth.password_reset", userId: user.id, vars: {} }]);
+    const user = await db.user.findUnique({ where: { email }, select: { id: true, email: true, role: true, isActive: true, provisionedAt: true } });
+    // من يلزمه الدخول الموحد لا تفيده كلمة مرور جديدة، ومن تدير جهة الهوية حسابه يدخل منها
+    if (!user?.isActive || !passwordAllowed(user, process.env) || (user.provisionedAt && ssoConfig && !isEmergencyAccount(user, process.env))) return;
+    await enqueueEmails([{ event: "auth.password_reset", userId: user.id, vars: { email: user.email } }]);
     await logActivity({ actorId: null, action: "auth.password_reset_requested", entityType: "User", entityId: user.id });
   });
   return { ok: true };

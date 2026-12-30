@@ -37,7 +37,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/[locale]/d
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip: (page - 1) * PAGE_SIZE,
       take: PAGE_SIZE,
-      select: { id: true, name: true, email: true, role: true, customRoleId: true, isActive: true, mfaEnabledAt: true, companyId: true, company: { select: { nameAr: true, nameEn: true } }, manager: { select: { email: true } }, accounts: { where: { provider: SSO_PROVIDER }, select: { provider: true } } },
+      select: { id: true, name: true, email: true, role: true, customRoleId: true, isActive: true, mfaEnabledAt: true, provisionedAt: true, deprovisionedAt: true, companyId: true, company: { select: { nameAr: true, nameEn: true } }, manager: { select: { email: true } }, accounts: { where: { provider: SSO_PROVIDER }, select: { provider: true } } },
     }),
     db.user.count({ where }),
     db.user.findMany({ where: { ...isStaff, isActive: true }, orderBy: { name: "asc" }, select: { email: true, name: true } }),
@@ -93,7 +93,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/[locale]/d
                     {user.name}
                     {isSelf ? <span className="ms-2 text-xs text-slate-500">({t("you")})</span> : null}
                   </td>
-                  <td className="px-4 py-3" dir="ltr">{user.email}</td>
+                  <td className="px-4 py-3" dir="ltr">{user.deprovisionedAt ? "–" : user.email}</td>
                   <td className="px-4 py-3">
                     {isSelf ? (
                       tRoles(user.role)
@@ -130,6 +130,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/[locale]/d
                     <span className={user.isActive ? "text-green-700 dark:text-green-400" : "text-slate-500"}>
                       {user.isActive ? t("active") : t("inactive")}
                     </span>
+                    {user.provisionedAt ? <span className="block text-xs text-slate-500">{t(user.deprovisionedAt ? "deprovisioned" : "provisioned")}</span> : null}
                     {user.accounts.length ? <span className="block text-xs text-slate-500">{t("ssoLinked")}</span> : null}
                     {user.mfaEnabledAt ? <span className="block text-xs text-slate-500">{t("mfaOn")}</span> : null}
                   </td>
@@ -148,7 +149,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/[locale]/d
                         <ConfirmButton message={t("mfaResetConfirm")}>{t("mfaReset")}</ConfirmButton>
                       </form>
                     ) : null}
-                    {isSelf ? null : (
+                    {isSelf || user.deprovisionedAt ? null : (
                       <form action={toggleActiveAction}>
                         <input type="hidden" name="locale" value={locale} />
                         <input type="hidden" name="userId" value={user.id} />

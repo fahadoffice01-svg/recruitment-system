@@ -30,6 +30,8 @@ export async function sendEmailJob(job: EmailJob) {
   const user = await db.user.findUnique({ where: { id: job.userId }, select: { email: true, name: true, locale: true, isActive: true } });
   // المستخدم حُذف أو عُطّل بعد إضافة الرسالة
   if (!user || !user.isActive) return;
+  // تغير البريد بعد طلب الاستعادة: لا يصل الرابط إلى صندوق غير الذي طلبه
+  if (job.event === "auth.password_reset" && job.vars.email && job.vars.email !== user.email) return;
   // أُعيد إسناده بعد إزالته: رسالة الإلغاء لم تعد صحيحة
   if (job.removed && job.interviewId) {
     const back = await db.interviewerOnInterview.findUnique({ where: { interviewId_userId: { interviewId: job.interviewId, userId: job.userId } } });
