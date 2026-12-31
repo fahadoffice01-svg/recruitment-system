@@ -4,9 +4,9 @@ import { locale as rootLocale } from "next/root-params";
 import { assignRequestAction, closeRequestAction, eraseRequestAction, extendRequestAction, recordRequestAction, verifyRequestAction } from "@/actions/data-requests";
 import { ConfirmButton } from "@/components/confirm-button";
 import { RequestForm } from "@/components/privacy/request-form";
-import { Field, secondaryButtonClass } from "@/components/ui";
+import { Field } from "@/components/ui";
+import { Pagination, pageOf } from "@/components/pagination";
 import { Section, Select, StatusBadge, TextArea } from "@/components/ui-extra";
-import { Link } from "@/i18n/navigation";
 import { requireRole } from "@/lib/dal";
 import { MAX_EXTENSION_DAYS, canExtend, isOverdue } from "@/lib/data-request-rules";
 import { zonedDay } from "@/lib/zoned-time";
@@ -28,7 +28,7 @@ export default async function DataRequestsPage({ searchParams }: PageProps<"/[lo
   await requireRole(locale, ["ADMIN"]);
   await connection();
   const now = new Date();
-  const page = Math.min(Math.max(Math.trunc(Number((await searchParams).page)) || 1, 1), 10_000);
+  const page = pageOf((await searchParams).page);
   const [t, format, open, closed, total, admins, exports] = await Promise.all([
     getTranslations("DataRequests"),
     getFormatter(),
@@ -133,13 +133,7 @@ export default async function DataRequestsPage({ searchParams }: PageProps<"/[lo
       <section className="space-y-3">
         <h2 className="text-lg font-semibold">{t("closedTitle")}</h2>
         {closed.length ? closed.map(card) : <p className="text-sm text-slate-500">{t("noneClosed")}</p>}
-        {pages > 1 ? (
-          <nav className="flex items-center justify-center gap-3 text-sm" aria-label={t("pagination")}>
-            {page > 1 ? <Link href={`/dashboard/data-requests?page=${page - 1}`} className={secondaryButtonClass}>{t("prev")}</Link> : null}
-            <span>{t("pageOf", { page, pages })}</span>
-            {page < pages ? <Link href={`/dashboard/data-requests?page=${page + 1}`} className={secondaryButtonClass}>{t("next")}</Link> : null}
-          </nav>
-        ) : null}
+        <Pagination page={page} pages={pages} href={(n) => `/dashboard/data-requests?page=${n}`} />
       </section>
       <section className="space-y-3" data-exports>
         <h2 className="text-lg font-semibold">{t("exportsTitle")}</h2>

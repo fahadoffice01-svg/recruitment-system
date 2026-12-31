@@ -4,12 +4,13 @@ import { connection } from "next/server";
 import { CityFilter } from "@/components/city-field";
 import { TalentInviteForm } from "@/components/pipeline/talent-invite";
 import { buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
-import { Link } from "@/i18n/navigation";
+import { Pagination, pageOf } from "@/components/pagination";
 import { canonicalCity, cityName, cityWhere, jobCities } from "@/lib/cities";
 import { logActivity } from "@/lib/activity";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { applicationScope, jobScope } from "@/lib/scope";
+import { searchPool } from "@/lib/search";
 import { findFit, fitSelect } from "@/lib/talent-match";
 import { INVITE_GAP_DAYS, invitableJob, liveConsent, poolCompanies, pooledWhere } from "@/lib/talent-pool";
 import type { Prisma } from "@/generated/prisma/client";
@@ -42,7 +43,7 @@ export default async function TalentPoolPage({ searchParams }: PageProps<"/[loca
   const city = one(sp.city).slice(0, 100);
   const tag = one(sp.tag).slice(0, 100);
   const years = Math.min(Math.max(Math.trunc(Number(one(sp.years))) || 0, 0), 60);
-  const page = Math.min(Math.max(Math.trunc(Number(one(sp.page))) || 1, 1), 10_000);
+  const page = pageOf(one(sp.page));
   const jobs = await db.job.findMany({
     where: { AND: [jobScope(user), invitableJob()] },
     orderBy: { publishedAt: "desc" },
@@ -53,30 +54,25 @@ export default async function TalentPoolPage({ searchParams }: PageProps<"/[loca
   const wantsFit = one(sp.fit) === "1";
   const fit = wantsFit ? job : undefined;
   const fits = fit ? await findFit(fit, now) : null;
-  const contains = (value: string) => ({ contains: value, mode: "insensitive" as const });
   // المسمى والوسم من طلبات ضمن نطاق الموظف فقط
   const scoped = applicationScope(user);
+  const fitIds = [...(fits?.keys() ?? [])];
+  const pool = job ? [job.companyId] : companies;
+  // قائمة معرّفات واحدة لا اثنتان، فلا يتجاوز الاستعلام حد القاعدة
+  const search = q ? await searchPool(q, { user, companies: pool, among: wantsFit ? fitIds : undefined }) : null;
   const where: Prisma.CandidateProfileWhereInput = {
     AND: [
-      pooledWhere(job ? [job.companyId] : companies, now),
+      pooledWhere(pool, now),
       // وظيفة أُغلقت بعد وصول الرسالة: لا تُعرض أسماء الجميع بدل قائمتها
-      wantsFit ? { id: { in: [...(fits?.keys() ?? [])] } } : {},
+      search ? { id: { in: search.ids } } : wantsFit ? { id: { in: fitIds } } : {},
       city ? cityWhere(city) : {},
       years ? { yearsOfExperience: { gte: years } } : {},
       tag ? { applications: { some: { AND: [scoped, { tags: { some: { tag: { name: tag } } } }] } } } : {},
-      q
-        ? {
-            OR: [
-              { user: { name: contains(q) } },
-              { resumes: { some: { extractedText: contains(q) } } },
-              { applications: { some: { AND: [scoped, { job: { OR: [{ titleAr: contains(q) }, { titleEn: contains(q) }] } }] } } },
-            ],
-          }
-        : {},
     ],
   };
   const gap = new Date(now.getTime() - INVITE_GAP_DAYS * 24 * 3600 * 1000);
-  const [total, tags, rows] = await Promise.all([
+  const [tPipeline, total, tags, rows] = await Promise.all([
+    getTranslations("Pipeline"),
     db.candidateProfile.count({ where }),
     db.tag.findMany({ where: { applications: { some: { application: { AND: [scoped, { profile: pooledWhere(companies, now) }] } } } }, orderBy: { name: "asc" }, select: { name: true } }),
     db.candidateProfile.findMany({
@@ -145,6 +141,7 @@ export default async function TalentPoolPage({ searchParams }: PageProps<"/[loca
       ) : null}
 
       <p className="text-sm text-slate-600 dark:text-slate-400">{t("count", { count: total })}</p>
+      {search?.broad ? <p role="alert" className="text-sm text-amber-700 dark:text-amber-400">{tPipeline("searchBroad")}</p> : null}
 
       {rows.length === 0 ? (
         <p className="rounded-xl border border-dashed border-slate-300 p-6 text-slate-600 dark:border-slate-700 dark:text-slate-400">{t(fit ? "fitEmpty" : !wantsFit ? "empty" : one(sp.job) ? "fitClosed" : "fitNoJob")}</p>
@@ -194,13 +191,7 @@ export default async function TalentPoolPage({ searchParams }: PageProps<"/[loca
         </ul>
       )}
 
-      {pages > 1 ? (
-        <nav className="flex items-center justify-center gap-3 text-sm" aria-label={t("pagination")}>
-          {page > 1 ? <Link href={pageHref(page - 1)} className={secondaryButtonClass}>{t("prev")}</Link> : null}
-          <span>{t("pageOf", { page, pages })}</span>
-          {page < pages ? <Link href={pageHref(page + 1)} className={secondaryButtonClass}>{t("next")}</Link> : null}
-        </nav>
-      ) : null}
+      <Pagination page={page} pages={pages} href={pageHref} />
     </div>
   );
 }

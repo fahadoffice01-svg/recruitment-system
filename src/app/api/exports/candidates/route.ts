@@ -13,8 +13,8 @@ export async function GET(req: NextRequest) {
   const filter = candidateFilter((key) => params.get(key));
   const entries = await exportCandidates(user, filter, params.get("contact") === "on", locale);
   if (!entries) return new Response("Not found", { status: 404 });
-  if (entries === "limit") {
-    const back = new URLSearchParams([...filterEntries(filter), ["export", "limit"]]);
+  if (entries === "limit" || entries === "broad") {
+    const back = new URLSearchParams([...filterEntries(filter), ["export", entries]]);
     return new Response(null, { status: 303, headers: { Location: getPathname({ href: `/dashboard/candidates?${back}`, locale }), "Cache-Control": "no-store" } });
   }
   return xlsxResponse("candidates", entries);

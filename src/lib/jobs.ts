@@ -2,6 +2,7 @@ import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
 import { jobCities } from "@/lib/cities";
 import { db } from "@/lib/db";
+import { searchJobs } from "@/lib/search";
 import type { EmploymentType, WorkplaceType } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -48,35 +49,30 @@ const publicJobSelect = {
 
 // ───────── بيانات عامة (مخزنة مؤقتًا وتُحدَّث عند أي تغيير في الوظائف) ─────────
 
-export async function listOpenJobs(filters: CareersFilters) {
+const PER_PAGE = 30;
+
+export async function listOpenJobs(filters: CareersFilters, page: number) {
   "use cache";
   cacheTag(JOBS_TAG);
   cacheLife(JOBS_CACHE);
 
   const q = filters.q?.trim();
-  return db.job.findMany({
-    where: {
-      AND: [
-        openJobsWhere(),
-        q
-          ? {
-              OR: [
-                { titleAr: { contains: q, mode: "insensitive" } },
-                { titleEn: { contains: q, mode: "insensitive" } },
-              ],
-            }
-          : {},
-        filters.company ? { companyId: filters.company } : {},
-        filters.department ? { departmentId: filters.department } : {},
-        filters.city ? { OR: [{ location: filters.city }, { otherLocations: { has: filters.city } }] } : {},
-        filters.workplace ? { workplaceType: filters.workplace } : {},
-        filters.type ? { employmentType: filters.type } : {},
-      ],
-    },
-    orderBy: { publishedAt: "desc" },
-    select: publicJobSelect,
-    take: 100,
-  });
+  const where: Prisma.JobWhereInput = {
+    AND: [
+      openJobsWhere(),
+      q ? { id: { in: await searchJobs(q) } } : {},
+      filters.company ? { companyId: filters.company } : {},
+      filters.department ? { departmentId: filters.department } : {},
+      filters.city ? { OR: [{ location: filters.city }, { otherLocations: { has: filters.city } }] } : {},
+      filters.workplace ? { workplaceType: filters.workplace } : {},
+      filters.type ? { employmentType: filters.type } : {},
+    ],
+  };
+  const [total, jobs] = await Promise.all([
+    db.job.count({ where }),
+    db.job.findMany({ where, orderBy: [{ publishedAt: "desc" }, { id: "asc" }], select: publicJobSelect, skip: (page - 1) * PER_PAGE, take: PER_PAGE }),
+  ]);
+  return { total, pages: Math.max(Math.ceil(total / PER_PAGE), 1), jobs };
 }
 
 /** مدن الوظائف المفتوحة وحدها، فلا يختار المتقدم مدينة بلا وظائف */

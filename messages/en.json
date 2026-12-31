@@ -564,7 +564,13 @@
     "otherLocationsHint": "It stays one job with its openings counted once, and applicants choose the cities that suit them.",
     "otherLocation": "Other city {n}",
     "removeLocation": "Remove other city {n}",
-    "addLocation": "Add a city"
+    "addLocation": "Add a city",
+    "search": "Search by job title",
+    "find": "Search",
+    "mine": "My jobs only",
+    "mineHint": "You are the recruiter or the hiring manager",
+    "noMatch": "No matching jobs.",
+    "found": "{count, plural, one {# job} other {# jobs}}"
   },
   "Departments": {
     "title": "Departments",
@@ -918,7 +924,7 @@
       }
     },
     "candidatesTitle": "Candidates",
-    "searchPlaceholder": "Search by name, email or a word in the resume",
+    "searchPlaceholder": "Search by name, email, phone or words in the resume",
     "filterJob": "Job",
     "allJobs": "All jobs",
     "filterStatus": "Status",
@@ -1124,7 +1130,8 @@
     "filterSite": "Accepted work city",
     "anySite": "All cities of this job",
     "siteAccepted": "Would work in {city}",
-    "accepts": "Accepts: {cities}"
+    "accepts": "Accepts: {cities}",
+    "searchBroad": "This search is too broad: only the newest results are shown and the count is incomplete. Add a word or choose a job."
   },
   "Settings": {
     "emailsTitle": "Email templates",
@@ -1280,7 +1287,9 @@
     "closeReason": "Reason",
     "closedAt": "Closed on",
     "export": "Export to Excel",
-    "exportLimit": "You have reached the hourly export limit. Try again later."
+    "exportLimit": "You have reached the hourly export limit. Try again later.",
+    "topJobs": "The {n} jobs with the most applications, of {total}.",
+    "allJobs": "Show all"
   },
   "JobReport": {
     "title": "Job closing report",
@@ -2051,10 +2060,6 @@
     "invitedOn": "Invited on {date}",
     "alreadyApplied": "Applied for this job",
     "inviteAfter": "Can be invited after {date}",
-    "pagination": "Pages",
-    "prev": "Previous",
-    "next": "Next",
-    "pageOf": "Page {page} of {pages}",
     "end": {
       "WITHDRAWN": "Withdrawn",
       "EXPIRED": "Expired",
@@ -2177,10 +2182,6 @@
       "assignee": "Choose an active system admin.",
       "limit": "You have sent many requests today. Try again tomorrow."
     },
-    "pagination": "Pages",
-    "prev": "Previous",
-    "next": "Next",
-    "pageOf": "Page {page} of {pages}",
     "byLabel": "From",
     "tellYourself": "No email was sent to the person. Tell them yourself.",
     "signedIn": "Sent while signed in to the account. The email address is not confirmed, so reply only about data in this account",

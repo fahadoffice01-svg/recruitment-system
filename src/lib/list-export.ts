@@ -21,11 +21,13 @@ type Locale = "ar" | "en";
 const mayExport = (user: CurrentUser) => allowHit(`list-export:${user.id}`, PER_HOUR, 60 * 60 * 1000);
 
 /** ملف المرشحين كما تعرضهم الصفحة. null لمن ليست له الصلاحية */
-export async function exportCandidates(user: CurrentUser, filter: CandidateFilter, contact: boolean, locale: Locale): Promise<ZipEntry[] | "limit" | null> {
+export async function exportCandidates(user: CurrentUser, filter: CandidateFilter, contact: boolean, locale: Locale): Promise<ZipEntry[] | "limit" | "broad" | null> {
   if (!can(user, "candidates.export")) return null;
   if (!mayExport(user)) return "limit";
   const now = new Date();
-  const where = candidateWhere(user, filter, now, await loadSla(now));
+  const { where, broad } = await candidateWhere(user, filter, now, await loadSla(now));
+  // ملف ناقص أسوأ من عدم التصدير
+  if (broad) return "broad";
   const [t, tEnums, companies, count] = await Promise.all([
     getTranslations({ locale, namespace: "Exports" }),
     getTranslations({ locale, namespace: "Enums" }),

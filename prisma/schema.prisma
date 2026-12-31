@@ -541,12 +541,15 @@ model Resume {
   sizeBytes     Int
   // النص المستخرج من السيرة للبحث الداخلي فقط
   extractedText String?
+  // شكله الموحّد للبحث (search_key)، تحسبه قاعدة البيانات عند كل تغيير. لا يُكتب ولا يُقرأ من التطبيق
+  searchKey     String?  @default(dbgenerated("search_key(\"extractedText\")")) @ignore
   createdAt     DateTime @default(now())
 
   profile      CandidateProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
   applications Application[]
 
   @@index([profileId])
+  @@index([searchKey(ops: raw("gin_trgm_ops"))], type: Gin, map: "Resume_search_idx")
 }
 
 enum ApplicationStatus {
@@ -569,6 +572,8 @@ model Application {
   score           Int?
   source          String?
   coverLetter     String?
+  // شكل رسالة التقديم الموحّد للبحث، كما في Resume
+  searchKey       String?           @default(dbgenerated("search_key(\"coverLetter\")")) @ignore
   // ما قبله المتقدم من مدن الوظيفة. فارغ لوظيفة في مدينة واحدة
   cities          String[]          @default([])
   submittedAt     DateTime          @default(now())
@@ -598,6 +603,9 @@ model Application {
   @@index([jobId, status, score])
   @@index([updatedAt, id])
   @@index([status, stageEnteredAt])
+  @@index([profileId])
+  @@index([resumeId])
+  @@index([searchKey(ops: raw("gin_trgm_ops"))], type: Gin, map: "Application_search_idx")
 }
 
 model ScreeningAnswer {

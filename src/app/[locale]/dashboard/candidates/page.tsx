@@ -7,6 +7,7 @@ import { applicationScope, jobScope } from "@/lib/scope";
 import { Link } from "@/i18n/navigation";
 import { CityFilter } from "@/components/city-field";
 import { buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
+import { Pagination, pageOf } from "@/components/pagination";
 import { BulkForm } from "@/components/pipeline/bulk-form";
 import { REJECTION_REASONS } from "@/lib/pipeline";
 import { APPLICATION_STATUSES, candidateFilter, candidateWhere, filterEntries } from "@/lib/candidate-filter";
@@ -28,9 +29,9 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
   const filter = { ...raw, site: sites.includes(raw.site) ? raw.site : "" };
   const { q, job, status, tag, city, rating: minRating, queue } = filter;
   const now = new Date();
-  const page = Math.max(Number(sp.page) || 1, 1);
+  const page = pageOf(sp.page);
   const sla = await loadSla(now);
-  const where = candidateWhere(user, filter, now, sla);
+  const { where, broad } = await candidateWhere(user, filter, now, sla);
 
   const [t, tEnums, format, jobs, tags, stages, total, rows] = await Promise.all([
     getTranslations("Pipeline"),
@@ -177,8 +178,9 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
       </form>
 
       <p className="text-sm text-slate-600 dark:text-slate-400">{t("resultsCount", { count: total })}</p>
+      {broad ? <p role="alert" className="text-sm text-amber-700 dark:text-amber-400">{t("searchBroad")}</p> : null}
       {sp.export === "limit" ? <p role="alert" className="text-sm text-red-600">{t("exportLimit")}</p> : null}
-      {total && can(user, "candidates.export") ? (
+      {total && !broad && can(user, "candidates.export") ? (
         <details data-export className="rounded-xl border border-slate-200 p-4 text-sm dark:border-slate-800">
           <summary className="cursor-pointer font-medium">{t("export")}</summary>
           <form action="/api/exports/candidates" className="mt-3 space-y-3">
@@ -192,13 +194,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
 
       {manages ? <BulkForm key={pageHref(page)} locale={locale} empty={rows.length === 0} reasons={REJECTION_REASONS} stages={stages.map((s) => ({ id: s.id, name: ar ? s.nameAr : s.nameEn }))}>{table}</BulkForm> : table}
 
-      {pages > 1 ? (
-        <nav className="flex items-center justify-center gap-3 text-sm" aria-label={t("pagination")}>
-          {page > 1 ? <Link href={pageHref(page - 1)} className={secondaryButtonClass}>{t("prev")}</Link> : null}
-          <span>{t("pageOf", { page, pages })}</span>
-          {page < pages ? <Link href={pageHref(page + 1)} className={secondaryButtonClass}>{t("next")}</Link> : null}
-        </nav>
-      ) : null}
+      <Pagination page={page} pages={pages} href={pageHref} />
     </div>
   );
 }
