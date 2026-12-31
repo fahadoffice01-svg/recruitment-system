@@ -1,6 +1,6 @@
 import "server-only";
 import { getTranslations } from "next-intl/server";
-import { cityName } from "@/lib/cities";
+import { cityName, cityNames } from "@/lib/cities";
 import { logActivity } from "@/lib/activity";
 import { candidateWhere, type CandidateFilter } from "@/lib/candidate-filter";
 import { companyOptions } from "@/lib/companies";
@@ -45,7 +45,7 @@ export async function exportCandidates(user: CurrentUser, filter: CandidateFilte
       orderBy: [{ submittedAt: "desc" }, { id: "desc" }],
       take: BATCH,
       select: {
-        id: true, status: true, rating: true, score: true, source: true, submittedAt: true,
+        id: true, status: true, rating: true, score: true, source: true, submittedAt: true, cities: true,
         job: { select: { titleAr: true, titleEn: true, company: { select: { nameAr: true, nameEn: true } }, department: { select: { nameAr: true, nameEn: true } } } },
         stage: { select: { nameAr: true, nameEn: true } },
         profile: { select: { city: true, yearsOfExperience: true, phone: contact, user: { select: { name: true, email: contact } } } },
@@ -72,6 +72,7 @@ export async function exportCandidates(user: CurrentUser, filter: CandidateFilte
     // النقاط تُقارن داخل الوظيفة نفسها فقط
     ...(filter.job ? [{ title: t("score"), width: 10, value: (r: Row) => r.score }] : []),
     { title: t("city"), width: 16, value: (r) => cityName(r.profile.city, locale) },
+    { title: t("acceptedCities"), width: 24, value: (r) => cityNames(r.cities, locale) || null },
     { title: t("experience"), width: 14, value: (r) => r.profile.yearsOfExperience },
     { title: t("source"), width: 16, value: (r) => (!r.source || r.source === "careers" ? t("careers") : r.source) },
     { title: t("tags"), width: 24, value: (r) => r.tags.map((x) => x.tag.name).join(ar ? "، " : ", ") },

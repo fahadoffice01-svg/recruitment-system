@@ -43,6 +43,7 @@ export default async function EditRequisitionPage({ params }: PageProps<"/[local
           departmentId: job.departmentId ?? "",
           hiringManagerId: job.hiringManagerId ?? user.id,
           location: job.location,
+          otherLocations: job.otherLocations,
           employmentType: job.employmentType,
           workplaceType: job.workplaceType,
           openings: job.openings?.toString() ?? "1",

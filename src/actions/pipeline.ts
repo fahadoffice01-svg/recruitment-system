@@ -19,6 +19,7 @@ import { rejectApplication } from "@/lib/reject";
 import { REQUIREMENT_DECISIONS, decideRequirement, hasMissingBefore, isOfferBlocked } from "@/lib/requirements";
 import { isFeedbackLocked } from "@/lib/scorecard";
 import { inTransaction } from "@/lib/transaction";
+import { isOfferCity, jobCities } from "@/lib/cities";
 import { OFFER_VIEWERS, STAFF_ROLES, can } from "@/lib/roles";
 import type { Prisma } from "@/generated/prisma/client";
 import { routing } from "@/i18n/routing";
@@ -117,7 +118,18 @@ export async function reopenApplicationAction(formData: FormData) {
   const user = await requireScoped(localeFrom(formData), ["candidates.manage"], formData);
   const app = await activeApplication(str(formData, "applicationId"));
   if (!app || app.status !== "REJECTED") return;
-  await db.application.update({ where: { id: app.id }, data: { status: "ACTIVE", rejectionReason: null, closedAt: null, stageEnteredAt: new Date() } });
+  const reopened = await inTransaction(async (tx) => {
+    // الوظيفة أولًا، فلا تتغير مدنها الآن
+    await tx.$queryRaw`SELECT "id" FROM "Job" WHERE "id" = ${app.jobId} FOR SHARE`;
+    const { count } = await tx.application.updateMany({ where: { id: app.id, status: "REJECTED" }, data: { status: "ACTIVE", rejectionReason: null, closedAt: null, stageEnteredAt: new Date() } });
+    if (count !== 1) return false;
+    const offer = await tx.offer.findUnique({ where: { applicationId: app.id }, select: { status: true, location: true } });
+    const job = await tx.job.findUniqueOrThrow({ where: { id: app.jobId }, select: { location: true, otherLocations: true } });
+    // عرض أُرسل لمدينة حُذفت بعد الرفض لا يعود قابلًا للقبول
+    if (offer?.status === "SENT" && !isOfferCity(offer.location, job)) await tx.offer.update({ where: { applicationId: app.id }, data: { expiresAt: new Date() } });
+    return true;
+  });
+  if (!reopened) return;
   await logActivity({ actorId: user.id, action: "application.reopened", entityType: "Application", entityId: app.id });
   refresh(app.id);
 }
@@ -534,6 +546,7 @@ const offerSchema = z.object({
   currency: z.enum(["SAR", "USD", "AED", "EUR"]),
   startDate: z.iso.date().optional(),
   rangeReason: z.string().trim().max(1000).optional(),
+  city: z.string().max(100).optional(),
 });
 
 /** فريق التوظيف يجهّز العرض كمسودة، ويمكن تعديله ما دام مسودة */
@@ -544,6 +557,7 @@ export async function saveOfferAction(_prev: PipelineState, formData: FormData):
     currency: str(formData, "currency"),
     startDate: str(formData, "startDate") || undefined,
     rangeReason: str(formData, "rangeReason") || undefined,
+    city: str(formData, "city") || undefined,
   });
   if (!parsed.success) return { error: "offerInvalid" };
   const terms = {
@@ -557,7 +571,8 @@ export async function saveOfferAction(_prev: PipelineState, formData: FormData):
   let requestId: string | null = null;
   let isNew = false;
   const saved = await inTransaction(async (tx) => {
-    // القفل يمنع تعديل عرض يُعتمد أو يُرسل الآن
+    // الوظيفة أولًا، فلا تتغير مدنها أثناء الحفظ. وقفل الطلب يمنع تعديل عرض يُعتمد أو يُرسل الآن
+    await tx.$queryRaw`SELECT "id" FROM "Job" WHERE "id" = (SELECT "jobId" FROM "Application" WHERE "id" = ${id}) FOR SHARE`;
     await tx.$queryRaw`SELECT "id" FROM "Application" WHERE "id" = ${id} FOR UPDATE`;
     const app = await tx.application.findUnique({
       where: { id },
@@ -574,16 +589,23 @@ export async function saveOfferAction(_prev: PipelineState, formData: FormData):
       error = "offerLocked";
       return false;
     }
+    const cities = jobCities(app.job);
+    const location = cities.length > 1 ? (parsed.data.city ?? null) : null;
+    // ومدينة حُذفت بعد فتح النموذج لا تُهمل بصمت
+    if (!isOfferCity(parsed.data.city ?? null, app.job)) {
+      error = "offerCity";
+      return false;
+    }
     const facts = offerFacts(app.job, terms);
     // السبب للمتجاوز فقط، فلا يبقى بعد خفض الراتب
-    const data = { ...terms, rangeReason: facts.aboveRange ? (parsed.data.rangeReason ?? null) : null };
+    const data = { ...terms, location, rangeReason: facts.aboveRange ? (parsed.data.rangeReason ?? null) : null };
     if (facts.aboveRange && !data.rangeReason) {
       error = "rangeReasonRequired";
       return false;
     }
     isNew = app.offer?.status !== "DRAFT";
     const unchanged =
-      !isNew && app.offer!.salary === data.salary && app.offer!.currency === data.currency && app.offer!.startDate?.getTime() === data.startDate?.getTime() && app.offer!.rangeReason === data.rangeReason;
+      !isNew && app.offer!.salary === data.salary && app.offer!.currency === data.currency && app.offer!.startDate?.getTime() === data.startDate?.getTime() && app.offer!.rangeReason === data.rangeReason && app.offer!.location === data.location;
     if (unchanged && (await pendingApproval(subject, tx))) return true;
 
     const draft = { ...data, status: "DRAFT" as const, sentAt: null, expiresAt: null, respondedAt: null };
@@ -618,6 +640,10 @@ export async function sendOfferAction(_prev: PipelineState, formData: FormData):
     if (!app?.offer) return false;
     if (await isOfferBlocked(tx, id, app.jobId)) {
       error = "requirementsMissing";
+      return false;
+    }
+    if (!isOfferCity(app.offer.location, app.job)) {
+      error = "offerCity";
       return false;
     }
     // عرض له سلسلة لا يرسله شخص واحد

@@ -1,5 +1,5 @@
 import "server-only";
-import { cityName } from "@/lib/cities";
+import { cityName, jobCities } from "@/lib/cities";
 import { db } from "@/lib/db";
 import type { ApiKey, Prisma } from "@/generated/prisma/client";
 import { bearerKey, encodeCursor, endOfList, hashApiKey, isRecordId, parseListQuery, type ListQuery } from "@/lib/api-keys";
@@ -35,7 +35,7 @@ const byChange = [{ updatedAt: "asc" as const }, { id: "asc" as const }];
 const text = (ar: string | null, en: string | null) => (ar === null && en === null ? null : { ar, en });
 
 const jobSelect = {
-  id: true, slug: true, titleAr: true, titleEn: true, descriptionAr: true, descriptionEn: true, requirementsAr: true, requirementsEn: true, location: true,
+  id: true, slug: true, titleAr: true, titleEn: true, descriptionAr: true, descriptionEn: true, requirementsAr: true, requirementsEn: true, location: true, otherLocations: true,
   employmentType: true, workplaceType: true, minExperience: true, salaryMin: true, salaryMax: true, salaryCurrency: true, showSalary: true, openings: true,
   status: true, publishedAt: true, closesAt: true, createdAt: true, updatedAt: true,
   company: { select: { id: true, nameAr: true, nameEn: true } },
@@ -57,6 +57,7 @@ function jobRow(job: Prisma.JobGetPayload<{ select: typeof jobSelect }>): Row {
       department: job.department && unit(job.department),
       location: job.location,
       location_name: text(cityName(job.location, "ar"), cityName(job.location, "en")),
+      locations: jobCities(job).map((city) => ({ location: city, location_name: text(cityName(city, "ar"), cityName(city, "en")) })),
       employment_type: job.employmentType,
       workplace_type: job.workplaceType,
       min_experience: job.minExperience,
@@ -99,11 +100,13 @@ function applicationRow(app: Prisma.ApplicationGetPayload<{ select: typeof appli
 const hireSelect = {
   id: true, jobId: true, stageEnteredAt: true, updatedAt: true,
   profile: { select: { phone: true, city: true, user: { select: { name: true, email: true } } } },
-  offer: { select: { startDate: true, salary: true, currency: true } },
+  job: { select: { location: true } },
+  offer: { select: { location: true, startDate: true, salary: true, currency: true } },
 } satisfies Prisma.ApplicationSelect;
 
 function hireRow(key: ApiKey, app: Prisma.ApplicationGetPayload<{ select: typeof hireSelect }>): Row {
   const { profile, offer } = app;
+  const workCity = offer?.location ?? app.job.location;
   return {
     id: app.id,
     at: app.updatedAt,
@@ -116,6 +119,8 @@ function hireRow(key: ApiKey, app: Prisma.ApplicationGetPayload<{ select: typeof
       phone: profile.phone,
       city: profile.city,
       city_name: text(cityName(profile.city, "ar"), cityName(profile.city, "en")),
+      work_city: workCity,
+      work_city_name: text(cityName(workCity, "ar"), cityName(workCity, "en")),
       start_date: offer?.startDate?.toISOString().slice(0, 10) ?? null,
       ...(key.scopes.includes("hires.salary") ? { salary: offer && { amount: offer.salary, currency: offer.currency } } : {}),
       hired_at: app.stageEnteredAt,

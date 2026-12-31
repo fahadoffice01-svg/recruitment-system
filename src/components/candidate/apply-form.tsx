@@ -19,6 +19,7 @@ export function ApplyForm({
   slug,
   source,
   resumes,
+  cities,
   questions,
   notice,
   pool,
@@ -26,6 +27,8 @@ export function ApplyForm({
   slug: string;
   source: string | null;
   resumes: { id: string; fileName: string }[];
+  /** فارغة لوظيفة في مدينة واحدة */
+  cities: { value: string; name: string }[];
   questions: ApplyQuestion[];
   notice: ShownNotice;
   pool: PoolChoice[];
@@ -88,6 +91,19 @@ export function ApplyForm({
           </label>
         ) : null}
       </Section>
+
+      {cities.length ? (
+        <Section title={t("cities")}>
+          <p className="text-sm text-slate-600 dark:text-slate-400">{t("citiesHint")}</p>
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            {cities.map((c) => (
+              <label key={c.value} className="flex items-center gap-2 text-sm">
+                <input type="checkbox" name="cities" value={c.value} /> <bdi>{c.name}</bdi>
+              </label>
+            ))}
+          </div>
+        </Section>
+      ) : null}
 
       {questions.length > 0 ? (
         <Section title={t("questions")}>

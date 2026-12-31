@@ -5,7 +5,7 @@ import { CityFilter } from "@/components/city-field";
 import { TalentInviteForm } from "@/components/pipeline/talent-invite";
 import { buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
 import { Link } from "@/i18n/navigation";
-import { canonicalCity, cityName, cityWhere } from "@/lib/cities";
+import { canonicalCity, cityName, cityWhere, jobCities } from "@/lib/cities";
 import { logActivity } from "@/lib/activity";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
@@ -160,7 +160,7 @@ export default async function TalentPoolPage({ searchParams }: PageProps<"/[loca
                 <div className="min-w-0 flex-1 space-y-1">
                   <p className="font-semibold" dir="auto">{r.user.name ?? t("noName")}</p>
                   <p className="text-slate-600 dark:text-slate-400">
-                    {r.city ? <><bdi>{cityName(r.city, locale)}</bdi>{job && canonicalCity(r.city) === canonicalCity(job.location) ? ` (${t("jobCity")})` : ""} · </> : null}
+                    {r.city ? <><bdi>{cityName(r.city, locale)}</bdi>{job && jobCities(job).includes(canonicalCity(r.city)) ? ` (${t("jobCity")})` : ""} · </> : null}
                     {[r.yearsOfExperience != null ? t("years", { count: r.yearsOfExperience }) : null, t("until", { date: day(r.talentConsents[0]?.expiresAt ?? now) })].filter(Boolean).join(" · ")}
                   </p>
                   {fit ? (

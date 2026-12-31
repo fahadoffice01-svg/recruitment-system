@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { hasLocale } from "next-intl";
 import { z } from "zod";
 import { signOut } from "@/auth";
-import { canonicalCity } from "@/lib/cities";
+import { canonicalCity, jobCities } from "@/lib/cities";
 import { archiveApplications } from "@/lib/job-report";
 import { db } from "@/lib/db";
 import { requireCandidate } from "@/lib/dal";
@@ -155,6 +155,12 @@ export async function applyAction(
   // موافقة مستقلة، وغيابها أو تغيّر عرضها لا يمنع التقديم
   const pool = await chosenOption(formData, locale);
 
+  // وظيفة في أكثر من مدينة: يختار المتقدم ما يقبله منها
+  const offered = jobCities(job);
+  const cities = [...new Set(formData.getAll("cities").map(String))];
+  if (cities.some((c) => !offered.includes(c))) return { error: "jobChanged" };
+  if (offered.length > 1 && !cities.length) return { error: "cityRequired" };
+
   // الإجابات: نتحقق من كل سؤال ونحسب الاجتياز في الخادم
   const answers: { questionId: string; value: string; passed: boolean | null }[] = [];
   for (const q of job.questions) {
@@ -187,13 +193,16 @@ export async function applyAction(
       where: { id: job.id },
       select: {
         status: true,
+        location: true,
+        otherLocations: true,
         questions: true,
         stages: { orderBy: { order: "asc" }, take: 1, select: { id: true } },
       },
     });
     const asked = new Set(job.questions.map((q) => q.id));
     const sameQuestions = current?.questions.length === asked.size && current.questions.every((q) => asked.has(q.id));
-    if (!current || current.status !== "PUBLISHED" || !sameQuestions) return null;
+    const sameCities = !!current && JSON.stringify(jobCities(current)) === JSON.stringify(offered);
+    if (!current || current.status !== "PUBLISHED" || !sameQuestions || !sameCities) return null;
     const value = new Map(answers.map((a) => [a.questionId, a.value]));
     return tx.application.create({
       data: {
@@ -201,6 +210,7 @@ export async function applyAction(
         profileId: profile.id,
         resumeId,
         coverLetter,
+        cities: offered.length > 1 ? cities : [],
         source: cleanSource(formData.get("source")) ?? "careers",
         stageId: current.stages[0]?.id ?? null,
         status: knockedOut ? "REJECTED" : "ACTIVE",

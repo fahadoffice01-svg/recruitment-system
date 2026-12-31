@@ -1,6 +1,6 @@
 import { getFormatter, getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
-import { cityName } from "@/lib/cities";
+import { cityName, cityNames, jobCities } from "@/lib/cities";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { applicationScope, jobScope } from "@/lib/scope";
@@ -21,7 +21,11 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
   const locale = await rootLocale();
   const user = await requireRole(locale, ["candidates.view"]);
   const sp = await searchParams;
-  const filter = candidateFilter((key) => sp[key]);
+  const raw = candidateFilter((key) => sp[key]);
+  const chosen = raw.job ? await db.job.findFirst({ where: { id: raw.job, ...jobScope(user) }, select: { location: true, otherLocations: true } }) : null;
+  const sites = chosen && chosen.otherLocations.length ? jobCities(chosen) : [];
+  // اختيار بقي من وظيفة أخرى لا يفرغ النتائج
+  const filter = { ...raw, site: sites.includes(raw.site) ? raw.site : "" };
   const { q, job, status, tag, city, rating: minRating, queue } = filter;
   const now = new Date();
   const page = Math.max(Number(sp.page) || 1, 1);
@@ -50,6 +54,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
         id: true,
         status: true,
         rating: true,
+        cities: true,
         score: true,
         submittedAt: true,
         stageEnteredAt: true,
@@ -96,7 +101,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
                   {r.profile.user.name ?? r.profile.user.email}
                 </Link>
                 <p className="text-xs text-slate-500">
-                  {[cityName(r.profile.city, locale), r.profile.yearsOfExperience != null ? t("yearsShort", { n: r.profile.yearsOfExperience }) : null, ...r.tags.map((x) => x.tag.name)]
+                  {[cityName(r.profile.city, locale), r.profile.yearsOfExperience != null ? t("yearsShort", { n: r.profile.yearsOfExperience }) : null, r.cities.length ? t("accepts", { cities: cityNames(r.cities, locale) }) : null, ...r.tags.map((x) => x.tag.name)]
                     .filter(Boolean)
                     .join(" · ")}
                 </p>
@@ -157,6 +162,12 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
           <button type="submit" className={buttonClass}>{t("search")}</button>
         </div>
         <CityFilter label={t("filterCity")} defaultValue={city} />
+        {sites.length ? (
+          <select name="site" defaultValue={filter.site} aria-label={t("filterSite")} className={inputClass}>
+            <option value="">{t("anySite")}</option>
+            {sites.map((c) => <option key={c} value={c}>{t("siteAccepted", { city: cityName(c, locale) })}</option>)}
+          </select>
+        ) : null}
         <select name="queue" defaultValue={queue ?? ""} aria-label={t("filterQueue")} className={`${inputClass} sm:col-span-2`}>
           <option value="">{t("allQueues")}</option>
           {CANDIDATE_QUEUES.map((x) => (

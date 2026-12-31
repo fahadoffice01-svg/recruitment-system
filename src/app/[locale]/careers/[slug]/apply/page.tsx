@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
+import { cityName, jobCities } from "@/lib/cities";
 import { db } from "@/lib/db";
 import { getCurrentUser, requireCandidate } from "@/lib/dal";
 import { getOpenJob } from "@/lib/jobs";
@@ -29,6 +30,7 @@ export default async function ApplyPage({ params, searchParams }: PageProps<"/[l
   if (!job) notFound();
 
   const ar = locale === "ar";
+  const places = jobCities(job);
   const title = ar ? job.titleAr : job.titleEn;
 
   const [existing, resumes, notice, pool, live] = await Promise.all([
@@ -63,6 +65,7 @@ export default async function ApplyPage({ params, searchParams }: PageProps<"/[l
             resumes={resumes}
             pool={poolChoices.some((o) => o.target === job.companyId) ? poolChoices : []}
             notice={{ id: notice.id, number: notice.number }}
+            cities={places.length > 1 ? places.map((value) => ({ value, name: cityName(value, locale) })) : []}
             questions={job.questions.map((q) => ({
               id: q.id,
               text: ar ? q.textAr : q.textEn,

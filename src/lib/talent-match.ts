@@ -6,7 +6,7 @@ import type { Prisma } from "@/generated/prisma/client";
 /** تُفحص الوظيفة كل دقيقة خلال هذه المدة من أول نشر لها. ما نُشر قبلها لا يُقترح له */
 export const MATCH_WINDOW_MINUTES = 60;
 
-export const fitSelect = { id: true, companyId: true, departmentId: true, titleAr: true, titleEn: true, minExperience: true, location: true } satisfies Prisma.JobSelect;
+export const fitSelect = { id: true, companyId: true, departmentId: true, titleAr: true, titleEn: true, minExperience: true, location: true, otherLocations: true } satisfies Prisma.JobSelect;
 export type FitJob = Prisma.JobGetPayload<{ select: typeof fitSelect }>;
 
 /** المقارنة دون حالة الأحرف تصير ILIKE، فتُحمى رموزه في المسمى */

@@ -1,5 +1,5 @@
 import "server-only";
-import { cityName } from "@/lib/cities";
+import { cityNames, jobCities } from "@/lib/cities";
 import { db } from "@/lib/db";
 import { APP_TIMEZONE } from "@/lib/pipeline";
 import { enqueueEmails, type EmailJob } from "@/lib/queue";
@@ -614,7 +614,7 @@ export async function notifyTalentInvite(inviteId: string): Promise<boolean> {
     where: { id: inviteId },
     select: {
       profileId: true,
-      job: { select: { slug: true, titleAr: true, titleEn: true, location: true, companyId: true, company: { select: { nameAr: true, nameEn: true } } } },
+      job: { select: { slug: true, titleAr: true, titleEn: true, location: true, otherLocations: true, companyId: true, company: { select: { nameAr: true, nameEn: true } } } },
       profile: { select: { user: { select: { id: true, name: true, email: true, locale: true } } } },
     },
   });
@@ -629,7 +629,7 @@ export async function notifyTalentInvite(inviteId: string): Promise<boolean> {
         name: user.name ?? user.email,
         job: title(job, user.locale),
         company: companyName(job.company, user.locale),
-        location: cityName(job.location, user.locale),
+        location: cityNames(jobCities(job), user.locale),
         link: `${appUrl()}/${user.locale}/careers/${job.slug}?source=talent-pool`,
         leave: leaveUrl(invite.profileId, user.locale),
       },

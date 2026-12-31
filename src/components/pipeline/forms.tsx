@@ -268,10 +268,13 @@ export function OfferForm({
   applicationId,
   existing,
   range,
+  cities,
 }: {
   locale: string;
   applicationId: string;
-  existing?: { salary: number; currency: string; startDate: string; rangeReason: string };
+  /** مدن الوظيفة إن تعددت، وهل قبلها المتقدم */
+  cities: { value: string; name: string; accepted: boolean }[];
+  existing?: { salary: number; currency: string; startDate: string; rangeReason: string; city: string };
   /** نطاق راتب الوظيفة */
   range: { min: number | null; max: number | null; currency: string };
 }) {
@@ -281,6 +284,7 @@ export function OfferForm({
   const [salary, setSalary] = useState(existing?.salary.toString() ?? "");
   const [currency, setCurrency] = useState(existing?.currency ?? "SAR");
   const above = salary !== "" && isAboveRange({ salaryMax: range.max, salaryCurrency: range.currency }, Number(salary), currency);
+  const accepted = cities.filter((c) => c.accepted);
   const limits = [range.min, range.max].filter((n) => n !== null).map((n) => format.number(n));
   return (
     <form ref={ref} onSubmit={onSubmit} className="space-y-3">
@@ -307,6 +311,15 @@ export function OfferForm({
         <label className="block space-y-1 text-sm">
           <span className="font-medium">{t("rangeReason")}</span>
           <textarea name="rangeReason" required maxLength={1000} rows={2} defaultValue={existing?.rangeReason} className={inputClass} />
+        </label>
+      ) : null}
+      {cities.length ? (
+        <label className="block space-y-1 text-sm">
+          <span className="font-medium">{t("offerCity")}</span>
+          <select name="city" required defaultValue={existing?.city || (accepted.length === 1 ? accepted[0].value : "")} className={inputClass}>
+            <option value="" disabled>{t("offerCityChoose")}</option>
+            {cities.map((c) => <option key={c.value} value={c.value}>{c.accepted ? c.name : t("offerCityNotAccepted", { city: c.name })}</option>)}
+          </select>
         </label>
       ) : null}
       <label className="block space-y-1 text-sm">

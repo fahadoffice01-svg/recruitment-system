@@ -3,7 +3,7 @@
 import { startTransition, useActionState, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { saveRequisitionAction } from "@/actions/requisitions";
-import { CityField } from "@/components/city-field";
+import { CityField, OtherCitiesField } from "@/components/city-field";
 import { Field, FormError, buttonClass, secondaryButtonClass } from "@/components/ui";
 import { Section, Select, TextArea } from "@/components/ui-extra";
 import { Link } from "@/i18n/navigation";
@@ -17,6 +17,7 @@ export type RequisitionValues = {
   departmentId: string;
   hiringManagerId: string;
   location: string;
+  otherLocations: string[];
   employmentType: string;
   workplaceType: string;
   openings: string;
@@ -94,6 +95,7 @@ export function RequisitionForm({
             {staff.filter((u) => !u.companyId || u.companyId === companyId).map((u) => <option key={u.id} value={u.id}>{u.name}</option>)}
           </Select>
           <CityField label={tJobs("location")} name="location" defaultValue={initial.location} required minLength={2} />
+          <OtherCitiesField defaultValue={initial.otherLocations} />
           <Select label={tJobs("employmentType")} name="employmentType" defaultValue={initial.employmentType}>
             {EMPLOYMENT.map((v) => <option key={v} value={v}>{tEnums(`EmploymentType.${v}`)}</option>)}
           </Select>

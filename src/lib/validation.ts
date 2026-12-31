@@ -1,7 +1,7 @@
 import { WEBHOOK_EVENTS } from "@/lib/webhook-events";
 import { z } from "zod";
 import { API_SCOPES, KEY_DAYS, normalizeScopes } from "@/lib/api-scopes";
-import { canonicalCity } from "@/lib/cities";
+import { MAX_OTHER_CITIES, canonicalCity, otherCities } from "@/lib/cities";
 import { isValidAnswer } from "@/lib/screening";
 import { MAX_REQUIREMENTS, requirementSchema } from "@/lib/requirement-rules";
 import { PERMISSIONS, STAFF_ROLES, normalizePermissions } from "./roles";
@@ -144,6 +144,10 @@ export const stageTemplateSchema = z.object({
     .refine((s) => s.slice(-2).every((x) => x.requirements.length === 0), { message: "stageTemplateInvalid" }),
 });
 
+/** الحقل الذي تُرك فارغًا لا يُعدّ مدينة */
+const otherLocationsSchema = z.preprocess((v) => (Array.isArray(v) ? v.filter((x) => typeof x !== "string" || x.trim()) : []), z.array(z.string().trim().min(2).max(100)).max(MAX_OTHER_CITIES));
+const uniqueCities = <T extends { location: string; otherLocations: string[] }>(job: T): T => ({ ...job, otherLocations: otherCities(job.location, job.otherLocations) });
+
 export const jobSchema = z
   .object({
     titleAr: z.string().trim().min(2).max(150),
@@ -153,6 +157,7 @@ export const jobSchema = z
     requirementsAr: optionalText(10000),
     requirementsEn: optionalText(10000),
     location: z.string().trim().min(2).max(100).transform(canonicalCity),
+    otherLocations: otherLocationsSchema,
     companyId: optionalText(50),
     departmentId: optionalText(50),
     employmentType: z.enum(["FULL_TIME", "PART_TIME", "CONTRACT", "INTERNSHIP"]),
@@ -184,7 +189,8 @@ export const jobSchema = z
   .refine(
     (j) => uniqueNames(j.criteria),
     { message: "criterionDuplicate", path: ["criteria"] },
-  );
+  )
+  .transform(uniqueCities);
 
 /** طلب احتياج: ما يحتاجه المعتمدون فقط. وصف الوظيفة وأسئلتها يكتبها أخصائي التوظيف بعد الاعتماد */
 export const requisitionSchema = z
@@ -195,6 +201,7 @@ export const requisitionSchema = z
     departmentId: optionalText(50),
     hiringManagerId: z.string().min(1).max(50),
     location: z.string().trim().min(2).max(100).transform(canonicalCity),
+    otherLocations: otherLocationsSchema,
     employmentType: z.enum(["FULL_TIME", "PART_TIME", "CONTRACT", "INTERNSHIP"]),
     workplaceType: z.enum(["ONSITE", "HYBRID", "REMOTE"]),
     openings: z.coerce.number().int().min(1).max(1000),
@@ -204,7 +211,8 @@ export const requisitionSchema = z
     justification: z.string().trim().min(10).max(2000),
     neededBy: z.iso.date(),
   })
-  .refine((r) => r.salaryMin == null || r.salaryMax == null || r.salaryMin <= r.salaryMax, { message: "salaryRange", path: ["salaryMax"] });
+  .refine((r) => r.salaryMin == null || r.salaryMax == null || r.salaryMin <= r.salaryMax, { message: "salaryRange", path: ["salaryMax"] })
+  .transform(uniqueCities);
 
 export type JobInput = z.infer<typeof jobSchema>;
 export type ScreeningQuestionInput = z.infer<typeof screeningQuestionSchema>;

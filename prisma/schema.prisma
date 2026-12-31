@@ -249,6 +249,8 @@ model Job {
   requirementsAr    String?
   requirementsEn    String?
   location          String
+  // مدن أخرى يُشغل فيها الشاغر نفسه. الوظيفة واحدة ومسارها واحد، فلا تُعدّ الشواغر مرتين
+  otherLocations    String[]       @default([])
   employmentType    EmploymentType @default(FULL_TIME)
   workplaceType     WorkplaceType  @default(ONSITE)
   minExperience     Int?
@@ -567,6 +569,8 @@ model Application {
   score           Int?
   source          String?
   coverLetter     String?
+  // ما قبله المتقدم من مدن الوظيفة. فارغ لوظيفة في مدينة واحدة
+  cities          String[]          @default([])
   submittedAt     DateTime          @default(now())
   // وقت دخول المرحلة الحالية، لحساب المرشحين المتأخرين
   stageEnteredAt  DateTime          @default(now())
@@ -844,6 +848,8 @@ model Offer {
   sentAt        DateTime?
   // آخر وقت لقبول العرض، ويُحسب عند إرساله. فارغ يعني بلا مهلة
   expiresAt     DateTime?
+  // مدينة العمل لوظيفة في أكثر من مدينة. فارغ يعني مدينة الوظيفة الوحيدة
+  location      String?
   // سبب تجاوز نطاق راتب الوظيفة، للمعتمدين وفريق التوظيف فقط
   rangeReason   String?
   respondedAt   DateTime?

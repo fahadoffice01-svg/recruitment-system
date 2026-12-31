@@ -26,7 +26,7 @@ export default async function NewRequisitionPage() {
         <p className="text-sm text-slate-600 dark:text-slate-400">{t("newIntro")}</p>
       </div>
       <RequisitionForm
-        initial={{ titleAr: "", titleEn: "", companyId: companies[0]?.id ?? "", departmentId: "", hiringManagerId: user.id, location: "", employmentType: "FULL_TIME", workplaceType: "ONSITE", openings: "1", salaryMin: "", salaryMax: "", reason: "NEW", justification: "", neededBy: "" }}
+        initial={{ titleAr: "", titleEn: "", companyId: companies[0]?.id ?? "", departmentId: "", hiringManagerId: user.id, location: "", otherLocations: [], employmentType: "FULL_TIME", workplaceType: "ONSITE", openings: "1", salaryMin: "", salaryMax: "", reason: "NEW", justification: "", neededBy: "" }}
         companies={companies}
         departments={departments}
         staff={staff}

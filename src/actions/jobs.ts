@@ -18,6 +18,7 @@ import { isComplete, isPreapproved, termsChanged } from "@/lib/job-terms";
 import { stageRowsFor } from "@/lib/job-admin";
 import { recruiterWhere } from "@/lib/requisitions";
 import { inTransaction } from "@/lib/transaction";
+import { jobCities } from "@/lib/cities";
 import { OFFER_VIEWERS, STAFF_ROLES, allows, can } from "@/lib/roles";
 import { departmentSchema, jobSchema } from "@/lib/validation";
 import { redirect } from "@/i18n/navigation";
@@ -56,6 +57,7 @@ export async function saveJobAction(
     requirementsAr: formData.get("requirementsAr"),
     requirementsEn: formData.get("requirementsEn"),
     location: formData.get("location"),
+    otherLocations: formData.getAll("otherLocations"),
     companyId: formData.get("companyId"),
     departmentId: formData.get("departmentId"),
     employmentType: formData.get("employmentType"),
@@ -196,6 +198,21 @@ export async function saveJobAction(
       if (before.salaryMax !== data.salaryMax && (await tx.offer.count({ where: { status: "DRAFT", rangeReason: { not: null }, application: { jobId, status: "ACTIVE" } } }))) {
         error = "offerAboveRangePending";
         return false;
+      }
+      // مدينة وُعد بها مرشح في عرض قائم لا تُحذف قبل تغيير عرضه
+      const cities = jobCities(data);
+      const several = jobCities(before).length < 2 && cities.length > 1;
+      // عرض بلا مدينة هو لمدينة الوظيفة الوحيدة
+      const unnamed = several && !cities.includes(before.location);
+      if (await tx.offer.count({ where: { status: { in: ["DRAFT", "SENT"] }, OR: [{ location: { not: null, notIn: cities } }, ...(unnamed ? [{ location: null }] : [])], application: { jobId, status: "ACTIVE" } } })) {
+        error = "offerCityPending";
+        return false;
+      }
+      // من تقدّم أو جُهّز عرضه والوظيفة في مدينة واحدة فمدينته هي. updatedAt لا يتغير، فلا يسقط اعتماد عرض مفتوح
+      if (several && before.location) await tx.$executeRaw`UPDATE "Application" SET "cities" = ARRAY[${before.location}] WHERE "jobId" = ${jobId} AND cardinality("cities") = 0`;
+      // ومن عُيّن تبقى مدينته كما كانت ولو نُقلت الوظيفة بعده
+      if (before.location && (several || before.location !== data.location)) {
+        await tx.$executeRaw`UPDATE "Offer" SET "location" = ${before.location} FROM "Application" a WHERE a."id" = "Offer"."applicationId" AND a."jobId" = ${jobId} AND "Offer"."location" IS NULL AND (${several} OR a."status" = 'HIRED')`;
       }
       const live = before.status === "PUBLISHED" || before.status === "CLOSED";
       // الوظيفة المنشورة تظهر باسم شركتها، فلا يغيّرها من لا يملك النشر
