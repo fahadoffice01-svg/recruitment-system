@@ -67,7 +67,7 @@ test("company roles grant exactly their permissions, on screen and on the server
   const job = await createPublishedJob(admin, `R${id}`);
   await registerAndApply(browser, { slug: job.slug, name: `Sara ${id}`, email: mail("sara"), resume: "tests/fixtures/sample-cv.pdf", resident: "yes", years: "4" });
   const [app] = await sql(`select id from "Application" where "jobId" = $1`, [job.jobId]);
-  await analyst.goto("/ar/dashboard/reports?period=30");
+  await analyst.goto("/ar/dashboard/reports?period=30&jobs=all");
   const row = analyst.locator("tr", { hasText: `R${id}` });
   await expect(row).toBeVisible();
   await expect(row.locator("a")).toHaveCount(0);

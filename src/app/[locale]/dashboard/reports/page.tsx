@@ -10,16 +10,20 @@ import { Link } from "@/i18n/navigation";
 import { Section } from "@/components/ui-extra";
 import { secondaryButtonClass } from "@/components/ui";
 
+/** أكثر ما يُعرض من الوظائف قبل طلب عرضها كلها */
+const TOP_JOBS = 50;
+
 /** لوحة التقارير لمدير التوظيف ومدير النظام */
 export default async function ReportsPage({ searchParams }: PageProps<"/[locale]/dashboard/reports">) {
   const locale = await rootLocale();
   const user = await requireRole(locale, ["reports.view"]);
   await connection();
-  const { period: raw, company: rawCompany, export: exported } = await searchParams;
+  const { period: raw, company: rawCompany, export: exported, jobs: rawJobs } = await searchParams;
   const period = periodOf(raw);
   const companies = await companyOptions(user, locale);
   const company = companies.find((c) => c.id === rawCompany)?.id;
   const [t, tJobs, format, report] = await Promise.all([getTranslations("Reports"), getTranslations("Jobs"), getFormatter(), getReport({ companyId: company ?? user.companyId }, period)]);
+  const top = rawJobs === "all" ? report.jobs : report.jobs.slice(0, TOP_JOBS);
   const href = (p: Period, c?: string) => `/dashboard/reports?${new URLSearchParams({ period: p, ...(c ? { company: c } : {}) })}`;
   const ar = locale === "ar";
   const pct = (n: number, of: number) => (of ? format.number(n / of, { style: "percent", maximumFractionDigits: 0 }) : "-");
@@ -121,8 +125,13 @@ export default async function ReportsPage({ searchParams }: PageProps<"/[locale]
           <Section title={t("byJob")}>
             <CountsTable
               label={t("job")}
-              rows={report.jobs.map((j) => ({ ...j, name: can(user, "candidates.view") ? <Link href={`/dashboard/jobs/${j.id}/pipeline`} className="hover:underline">{ar ? j.titleAr : j.titleEn}</Link> : ar ? j.titleAr : j.titleEn }))}
+              rows={top.map((j) => ({ ...j, name: can(user, "candidates.view") ? <Link href={`/dashboard/jobs/${j.id}/pipeline`} className="hover:underline">{ar ? j.titleAr : j.titleEn}</Link> : ar ? j.titleAr : j.titleEn }))}
             />
+            {report.jobs.length > top.length ? (
+              <p className="text-xs text-slate-500">
+                {t("topJobs", { n: TOP_JOBS, total: report.jobs.length })} <Link href={`${href(period, company)}&jobs=all`} className="underline">{t("allJobs")}</Link>
+              </p>
+            ) : null}
           </Section>
           {report.sectors.length ? (
             <Section title={t("bySector")}>

@@ -3,13 +3,13 @@ import { locale as rootLocale } from "next/root-params";
 import { resetMfaAction, setCompanyAction, toggleActiveAction, unlinkSsoAction } from "@/actions/users";
 import { ConfirmButton } from "@/components/confirm-button";
 import { secondaryButtonClass, inputClass } from "@/components/ui";
+import { Pagination, pageOf } from "@/components/pagination";
 import { companyOptions } from "@/lib/companies";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { STAFF_ROLES } from "@/lib/roles";
 import { ssoConfig } from "@/lib/sso";
 import { SSO_PROVIDER } from "@/lib/sso-config";
-import { Link } from "@/i18n/navigation";
 import type { Prisma } from "@/generated/prisma/client";
 import { CreateUserForm } from "./create-user-form";
 import { ManagerForm } from "./manager-form";
@@ -23,15 +23,14 @@ export default async function UsersPage({ searchParams }: PageProps<"/[locale]/d
   const admin = await requireRole(locale, ["ADMIN"]);
   const sp = await searchParams;
   const q = one(sp.q).trim().slice(0, 100);
-  const page = Math.max(Math.trunc(Number(one(sp.page))) || 1, 1);
+  const page = pageOf(one(sp.page));
   const isStaff = { role: { in: [...STAFF_ROLES] } } satisfies Prisma.UserWhereInput;
   const where: Prisma.UserWhereInput = q
     ? { ...isStaff, OR: [{ name: { contains: q, mode: "insensitive" } }, { email: { contains: q, mode: "insensitive" } }] }
     : isStaff;
-  const [t, tRoles, tPipeline, staff, total, managers, candidateCount, companies, roles] = await Promise.all([
+  const [t, tRoles, staff, total, managers, candidateCount, companies, roles] = await Promise.all([
     getTranslations("Users"),
     getTranslations("Roles"),
-    getTranslations("Pipeline"),
     db.user.findMany({
       where,
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
@@ -166,13 +165,7 @@ export default async function UsersPage({ searchParams }: PageProps<"/[locale]/d
         </table>
       </div>
       {staff.length === 0 ? <p className="text-sm text-slate-600 dark:text-slate-400">{t("noResults")}</p> : null}
-      {pages > 1 ? (
-        <nav className="flex items-center justify-center gap-3 text-sm" aria-label={tPipeline("pagination")}>
-          {page > 1 ? <Link href={pageHref(page - 1)} className={secondaryButtonClass}>{tPipeline("prev")}</Link> : null}
-          <span>{tPipeline("pageOf", { page, pages })}</span>
-          {page < pages ? <Link href={pageHref(page + 1)} className={secondaryButtonClass}>{tPipeline("next")}</Link> : null}
-        </nav>
-      ) : null}
+      <Pagination page={page} pages={pages} href={pageHref} />
     </div>
   );
 }

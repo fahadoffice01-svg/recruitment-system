@@ -3,7 +3,8 @@
 import { startTransition, useActionState, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { saveRequisitionAction } from "@/actions/requisitions";
-import { CityField, OtherCitiesField } from "@/components/city-field";
+import { CityField } from "@/components/city-field";
+import { OtherCitiesField } from "@/components/other-cities-field";
 import { Field, FormError, buttonClass, secondaryButtonClass } from "@/components/ui";
 import { Section, Select, TextArea } from "@/components/ui-extra";
 import { Link } from "@/i18n/navigation";

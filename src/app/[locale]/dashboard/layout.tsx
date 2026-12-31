@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { NextIntlClientProvider } from "next-intl";
 import { DashboardNav } from "./nav";
 
 export default function DashboardLayout({ children }: LayoutProps<"/[locale]/dashboard">) {
@@ -11,7 +12,8 @@ export default function DashboardLayout({ children }: LayoutProps<"/[locale]/das
           </Suspense>
         </div>
       </div>
-      {children}
+      {/* نماذج اللوحة تحتاج النصوص كلها، والتخطيط العام يرسل نصوص الصفحات العامة وحدها */}
+      <NextIntlClientProvider>{children}</NextIntlClientProvider>
     </div>
   );
 }

@@ -180,7 +180,7 @@ test("rejection keeps the reason internal and sends a polite email", async () =>
 });
 
 test("reports count the job, hires and sources", async () => {
-  await admin.goto("/ar/dashboard/reports?period=30");
+  await admin.goto("/ar/dashboard/reports?period=30&jobs=all");
   const row = admin.locator("tr", { hasText: `مهندس DevOps ${id}` });
   await expect(row.locator("td").nth(1)).toHaveText("2");
   await expect(row.locator("td").nth(3)).toHaveText("1");

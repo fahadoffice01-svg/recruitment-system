@@ -6,6 +6,7 @@ import { locale as rootLocale } from "next/root-params";
 import { canonicalCity, cityName, cityNames, jobCities } from "@/lib/cities";
 import { listCompanies, listDepartments, listOpenCities, listOpenJobs, type CareersFilters } from "@/lib/jobs";
 import { Link } from "@/i18n/navigation";
+import { Pagination, pageOf } from "@/components/pagination";
 import { buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
 import type { EmploymentType, WorkplaceType } from "@/generated/prisma/enums";
 
@@ -52,12 +53,14 @@ async function JobsList({ searchParams }: { searchParams: Promise<Record<string,
   };
 
   const locale = await rootLocale();
-  const [t, tEnums, format, jobs] = await Promise.all([
+  const page = pageOf(one(params.page));
+  const [t, tEnums, format, { total, pages, jobs }] = await Promise.all([
     getTranslations("Careers"),
     getTranslations("Enums"),
     getFormatter(),
-    listOpenJobs(filters),
+    listOpenJobs(filters, page),
   ]);
+  const pageHref = (n: number) => `/careers?${new URLSearchParams([...Object.entries(filters).flatMap(([key, value]) => (value ? [[key, value]] : [])), ["page", String(n)]])}`;
   const ar = locale === "ar";
   const several = companies.length > 1;
   const cities = [...new Set([...openCities, ...(wanted ? [wanted] : [])])].map((value) => ({ value, name: cityName(value, locale) })).sort((a, b) => a.name.localeCompare(b.name, locale));
@@ -106,7 +109,7 @@ async function JobsList({ searchParams }: { searchParams: Promise<Record<string,
         </div>
       </form>
 
-      <p className="mt-6 text-sm text-slate-500">{t("count", { count: jobs.length })}</p>
+      <p className="mt-6 text-sm text-slate-500">{t("count", { count: total })}</p>
 
       {jobs.length === 0 ? (
         <p className="mt-4 rounded-xl border border-dashed border-slate-300 p-6 text-slate-600 dark:border-slate-700">{t("empty")}</p>
@@ -144,6 +147,7 @@ async function JobsList({ searchParams }: { searchParams: Promise<Record<string,
           ))}
         </ul>
       )}
+      <div className="mt-6"><Pagination page={page} pages={pages} href={pageHref} /></div>
     </>
   );
 }

@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import { IBM_Plex_Sans_Arabic } from "next/font/google";
 import { NextIntlClientProvider } from "next-intl";
-import { getTranslations } from "next-intl/server";
+import { getMessages, getTranslations } from "next-intl/server";
+import { PUBLIC_MESSAGES } from "@/i18n/client-messages";
 import { locale as rootLocale } from "next/root-params";
 import { notFound } from "next/navigation";
 import { hasLocale } from "next-intl";
@@ -34,7 +35,8 @@ export default async function LocaleLayout({
   const locale = await rootLocale();
   if (!hasLocale(routing.locales, locale)) notFound();
 
-  const t = await getTranslations("Header");
+  const [t, messages] = await Promise.all([getTranslations("Header"), getMessages()]);
+  const publicMessages = Object.fromEntries(PUBLIC_MESSAGES.map((name) => [name, messages[name]]));
 
   return (
     <html
@@ -43,7 +45,7 @@ export default async function LocaleLayout({
       className={`${plexArabic.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
-        <NextIntlClientProvider>
+        <NextIntlClientProvider messages={publicMessages}>
           <header className="border-b border-slate-200 dark:border-slate-800">
             <div className="mx-auto flex max-w-5xl items-center justify-between px-6 py-4">
               <Link href="/" className="text-lg font-semibold">
