@@ -327,7 +327,9 @@
     "documentReplace": "Replace document",
     "documentUploading": "Uploading",
     "poolMissed": "Your application arrived, but your talent pool consent was not recorded because its text changed. <link>Review the current text</link> if you wish.",
-    "poolOffer": "Not selected this time? <link>Keep your profile with us for future jobs</link> and we will invite you to apply when a suitable role opens."
+    "poolOffer": "Not selected this time? <link>Keep your profile with us for future jobs</link> and we will invite you to apply when a suitable role opens.",
+    "acceptedCities": "Cities you chose: {cities}",
+    "offerCity": "Work city: {city}"
   },
   "Enums": {
     "JobStatus": {
@@ -470,7 +472,8 @@
       "requisitionTermsLocked": "After publishing, only someone who approves jobs can change what the hiring request approved: title, department, manager, employment type, salary and openings.",
       "closeReasonRequired": "Choose a closing reason.",
       "cancelNoteRequired": "Write why the job is cancelled.",
-      "closeChanged": "The job status changed. Refresh the page and try again."
+      "closeChanged": "The job status changed. Refresh the page and try again.",
+      "offerCityPending": "A city in an open offer cannot be removed. Change the city in that offer or finish it first."
     },
     "pipeline": "Candidate pipeline",
     "sectionCriteria": "Interview scorecard",
@@ -556,7 +559,12 @@
     "reopenDraft": "Back to draft",
     "report": "Job report",
     "wrapUpCancelled": "The job was cancelled. Candidates awaiting an answer: {count}, not counting anyone with an offer.",
-    "talentPool": "Search the talent pool"
+    "talentPool": "Search the talent pool",
+    "otherLocations": "Other cities for the same opening (optional)",
+    "otherLocationsHint": "It stays one job with its openings counted once, and applicants choose the cities that suit them.",
+    "otherLocation": "Other city {n}",
+    "removeLocation": "Remove other city {n}",
+    "addLocation": "Add a city"
   },
   "Departments": {
     "title": "Departments",
@@ -698,9 +706,12 @@
       "resumeMissing": "Choose a resume or upload a file.",
       "resumeTooLarge": "The file is larger than 5 MB.",
       "resumeType": "The file must be PDF or DOCX.",
-      "jobChanged": "The job changed while you were applying. Reload the page and submit again."
+      "jobChanged": "The job changed while you were applying. Reload the page and submit again.",
+      "cityRequired": "Choose at least one city you would work in."
     },
-    "poolTitle": "Future jobs (optional)"
+    "poolTitle": "Future jobs (optional)",
+    "cities": "Work city",
+    "citiesHint": "This job is open in more than one city. Choose every city you would work in."
   },
   "Pipeline": {
     "title": "Candidate pipeline",
@@ -753,7 +764,8 @@
       "requirementReason": "Write a reason of 3 to 500 characters.",
       "waiveNeedsManager": "Only someone who approves offers can waive an item.",
       "requirementOfferSent": "The offer has been sent, so items stay settled until the candidate answers or it expires.",
-      "holidayConflict": "This day is a public holiday."
+      "holidayConflict": "This day is a public holiday.",
+      "offerCity": "Choose the work city from the job's cities."
     },
     "notePlaceholder": "Internal note, not visible to the candidate",
     "addNote": "Add note",
@@ -1102,7 +1114,17 @@
     "exportDownload": "Download file",
     "exportLimit": "You have reached the hourly export limit. Try again later.",
     "holiday": "Public holiday: {name}",
-    "filterCity": "City"
+    "filterCity": "City",
+    "acceptedCities": "Would work in",
+    "cityGone": "{city} (no longer in this job)",
+    "offerCity": "Work city",
+    "offerCityChoose": "Choose a city",
+    "offerCityNotAccepted": "{city} (not chosen by the applicant)",
+    "offerCityLine": "Work city: {city}",
+    "filterSite": "Accepted work city",
+    "anySite": "All cities of this job",
+    "siteAccepted": "Would work in {city}",
+    "accepts": "Accepts: {cities}"
   },
   "Settings": {
     "emailsTitle": "Email templates",
@@ -1569,7 +1591,8 @@
       "policyChanged": "A colleague changed this chain. Refresh, then edit again.",
       "rangeChanged": "The job salary range changed and this offer is now above it. Reject it so the recruiter can save it again with a reason.",
       "requirementsMissing": "The candidate's mandatory items are no longer complete, so the offer can't be sent now. Complete or waive them, then approve.",
-      "approverOutside": "An approver's scope does not cover everything this chain applies to. Choose someone from the same company or with group scope."
+      "approverOutside": "An approver's scope does not cover everything this chain applies to. Choose someone from the same company or with group scope.",
+      "offerCity": "The offer's city is no longer one of the job's cities. Reject it so the recruiter can choose another."
     },
     "aboveRange": "Only for offers above the job salary range. Checked before other chains",
     "salaryRange": "Job salary range",
@@ -1910,7 +1933,8 @@
     "none": "None",
     "agreed": "Agreed",
     "until": "Ends",
-    "invitation": "Invitation to apply"
+    "invitation": "Invitation to apply",
+    "acceptedCities": "Work cities you chose"
   },
   "Webhooks": {
     "title": "Notifications (webhooks)",
@@ -2217,6 +2241,7 @@
     "careers": "Careers page",
     "tags": "Tags",
     "submitted": "Applied on",
-    "openings": "Openings"
+    "openings": "Openings",
+    "acceptedCities": "Accepted work cities"
   }
 }

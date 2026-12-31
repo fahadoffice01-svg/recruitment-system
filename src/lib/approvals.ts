@@ -1,4 +1,5 @@
 import "server-only";
+import { isOfferCity } from "@/lib/cities";
 import { db } from "@/lib/db";
 import { closeInvites } from "@/lib/interviews";
 import { logActivity } from "@/lib/activity";
@@ -30,7 +31,7 @@ export function jobFacts(job: { companyId: string; departmentId: string | null; 
 }
 
 type OfferJob = { companyId: string; departmentId: string | null; openings: number | null; salaryMax: number | null; salaryCurrency: string | null };
-export const offerJobSelect = { companyId: true, departmentId: true, openings: true, salaryMax: true, salaryCurrency: true } satisfies Prisma.JobSelect;
+export const offerJobSelect = { companyId: true, departmentId: true, openings: true, salaryMax: true, salaryCurrency: true, location: true, otherLocations: true } satisfies Prisma.JobSelect;
 
 export function offerFacts(job: OfferJob, offer: { salary: number; currency: string }): ApprovalFacts {
   return { companyId: job.companyId, departmentId: job.departmentId, openings: job.openings, salary: offer.salary, currency: offer.currency, aboveRange: isAboveRange(job, offer.salary, offer.currency) };
@@ -191,7 +192,7 @@ export function approvedJobStatus(publishAt: Date | null) {
   return publishAt && publishAt > new Date() ? ("SCHEDULED" as const) : ("PUBLISHED" as const);
 }
 
-type StepError = "stepChanged" | "rangeChanged" | "requirementsMissing";
+type StepError = "offerCity" | "stepChanged" | "rangeChanged" | "requirementsMissing";
 
 /** قرار في خطوة. الموافقة الأخيرة تنشر الوظيفة أو ترسل العرض، والرفض يعيد الطلب إلى صاحبه */
 export async function decideStep(user: CurrentUser, stepId: string, approve: boolean, comment: string | null): Promise<{ error?: StepError }> {
@@ -249,6 +250,10 @@ export async function decideStep(user: CurrentUser, stepId: string, approve: boo
     const { offer, job } = app;
     if (offer && !offer.rangeReason && offerFacts(job, offer).aboveRange) {
       error = "rangeChanged";
+      return false;
+    }
+    if (offer && !isOfferCity(offer.location, job)) {
+      error = "offerCity";
       return false;
     }
     if (await isOfferBlocked(tx, applicationId!, app.jobId)) {

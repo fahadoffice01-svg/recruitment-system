@@ -1,5 +1,6 @@
 import "server-only";
 import { cacheLife, cacheTag } from "next/cache";
+import { jobCities } from "@/lib/cities";
 import { db } from "@/lib/db";
 import type { EmploymentType, WorkplaceType } from "@/generated/prisma/enums";
 import type { Prisma } from "@/generated/prisma/client";
@@ -35,6 +36,7 @@ const publicJobSelect = {
   titleAr: true,
   titleEn: true,
   location: true,
+  otherLocations: true,
   employmentType: true,
   workplaceType: true,
   minExperience: true,
@@ -66,7 +68,7 @@ export async function listOpenJobs(filters: CareersFilters) {
           : {},
         filters.company ? { companyId: filters.company } : {},
         filters.department ? { departmentId: filters.department } : {},
-        filters.city ? { location: filters.city } : {},
+        filters.city ? { OR: [{ location: filters.city }, { otherLocations: { has: filters.city } }] } : {},
         filters.workplace ? { workplaceType: filters.workplace } : {},
         filters.type ? { employmentType: filters.type } : {},
       ],
@@ -83,8 +85,8 @@ export async function listOpenCities(): Promise<string[]> {
   cacheTag(JOBS_TAG);
   cacheLife(JOBS_CACHE);
 
-  const rows = await db.job.findMany({ where: openJobsWhere(), distinct: ["location"], select: { location: true } });
-  return rows.map((r) => r.location);
+  const rows = await db.job.findMany({ where: openJobsWhere(), select: { location: true, otherLocations: true } });
+  return [...new Set(rows.flatMap(jobCities))];
 }
 
 export async function getOpenJob(slug: string) {

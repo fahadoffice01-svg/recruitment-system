@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
+import { cityNames } from "@/lib/cities";
 import { db } from "@/lib/db";
 import { findDuplicates } from "@/lib/duplicates";
 import { loadSla } from "@/lib/company-settings";
@@ -35,6 +36,7 @@ export default async function PipelinePage({ params }: PageProps<"/[locale]/dash
             status: true,
             offer: { select: { status: true } },
             rating: true,
+            cities: true,
             score: true,
             profileId: true,
             submittedAt: true,
@@ -69,6 +71,7 @@ export default async function PipelinePage({ params }: PageProps<"/[locale]/dash
     score: a.score,
     duplicate: duplicates.has(a.profileId),
     submittedAt: a.submittedAt.toISOString(),
+    cities: a.cities.length ? cityNames(a.cities, locale) : null,
     tags: a.tags.map((x) => x.tag.name),
     review: a.status === "ACTIVE" ? (a.managerReviews[0]?.status ?? null) : null,
     failedAnswers: a.answers.length,

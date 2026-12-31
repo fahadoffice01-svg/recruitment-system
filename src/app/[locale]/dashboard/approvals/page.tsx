@@ -1,7 +1,7 @@
 import { getFormatter, getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
 import { connection } from "next/server";
-import { cityName } from "@/lib/cities";
+import { cityName, cityNames, jobCities } from "@/lib/cities";
 import { decidableSteps } from "@/lib/approvals";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
@@ -70,7 +70,7 @@ export default async function ApprovalsPage() {
       [t("startDate"), offer?.startDate && format.dateTime(offer.startDate, { dateStyle: "medium", timeZone: "UTC" })],
       [t("openings"), offer ? null : job.openings ? format.number(job.openings) : t("unspecified")],
       [t("employmentType"), offer ? null : tEnums(`EmploymentType.${job.employmentType}`)],
-      [t("location"), offer ? null : cityName(job.location, locale)],
+      [t("location"), offer ? offer.location && cityName(offer.location, locale) : cityNames(jobCities(job), locale)],
       [tReq("reason"), requisition && tReq(`reasons.${requisition.reason}`)],
       [tReq("neededBy"), requisition && format.dateTime(requisition.neededBy, { dateStyle: "medium", timeZone: "UTC" })],
     ];

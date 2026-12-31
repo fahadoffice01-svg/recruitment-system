@@ -18,6 +18,8 @@ export type KanbanCard = {
   duplicate: boolean;
   submittedAt: string;
   tags: string[];
+  /** مدن الوظيفة التي قبلها، إن تعددت */
+  cities: string | null;
   failedAnswers: number;
   /** بنود إلزامية غير مكتملة في المراحل التي بلغها */
   missing: number;
@@ -115,6 +117,7 @@ export function KanbanBoard({ locale, stages, cards, readOnly }: { locale: strin
                       {card.rating ? ` · ${"★".repeat(card.rating)}` : ""}
                       {card.interviews ? ` · ${t("interviewsCount", { count: card.interviews })}` : ""}
                     </p>
+                    {card.cities ? <p data-card-cities className="text-xs text-slate-500">{card.cities}</p> : null}
                     {card.score != null || card.duplicate || card.stuckDays || card.failedAnswers || card.missing || card.review || card.tags.length ? (
                       <div className="flex flex-wrap gap-1">
                         {card.score != null ? <span data-card-score className="rounded bg-slate-900 px-1.5 text-xs text-white dark:bg-slate-100 dark:text-slate-900">{t("scoreOf", { score: card.score })}</span> : null}

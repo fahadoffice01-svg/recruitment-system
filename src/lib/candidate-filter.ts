@@ -21,6 +21,8 @@ export function candidateFilter(get: (key: string) => string | string[] | null |
     status: APPLICATION_STATUSES.find((s) => s === one("status")),
     tag: one("tag"),
     city: one("city").slice(0, 100),
+    // مدينة قبل المتقدم العمل فيها، من مدن الوظيفة المختارة
+    site: one("site").slice(0, 100),
     rating: Math.min(Math.max(Math.trunc(Number(one("rating"))) || 0, 0), 5),
     queue: CANDIDATE_QUEUES.find((x) => x === one("queue")),
   };
@@ -30,7 +32,7 @@ export type CandidateFilter = ReturnType<typeof candidateFilter>;
 /** ما اختير من التصفية فقط، للروابط والحقول المخفية */
 export const filterEntries = (filter: CandidateFilter) => Object.entries(filter).flatMap(([key, value]) => (value ? [[key, String(value)] as [string, string]] : []));
 
-export function candidateWhere(user: Pick<CurrentUser, "companyId">, { q, job, status, tag, city, rating, queue }: CandidateFilter, now: Date, sla: Sla): Prisma.ApplicationWhereInput {
+export function candidateWhere(user: Pick<CurrentUser, "companyId">, { q, job, status, tag, city, site, rating, queue }: CandidateFilter, now: Date, sla: Sla): Prisma.ApplicationWhereInput {
   const contains = { contains: q, mode: "insensitive" } as const;
   return {
     ...applicationScope(user),
@@ -39,6 +41,7 @@ export function candidateWhere(user: Pick<CurrentUser, "companyId">, { q, job, s
     ...(queue ? { AND: [candidateQueueWhere(queue, now, sla)] } : {}),
     ...(tag ? { tags: { some: { tag: { name: tag } } } } : {}),
     ...(city ? { profile: cityWhere(city) } : {}),
+    ...(site ? { cities: { has: site } } : {}),
     ...(rating ? { rating: { gte: rating } } : {}),
     ...(q ? { OR: [{ profile: { user: { name: contains } } }, { profile: { user: { email: contains } } }, { resume: { extractedText: contains } }, { coverLetter: contains }] } : {}),
   };

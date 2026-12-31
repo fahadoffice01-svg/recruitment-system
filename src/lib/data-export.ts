@@ -1,6 +1,6 @@
 import "server-only";
 import { getFormatter, getTranslations } from "next-intl/server";
-import { cityName } from "@/lib/cities";
+import { cityName, cityNames } from "@/lib/cities";
 import { db } from "@/lib/db";
 import { isOfferExpired } from "@/lib/offers";
 import { entryName, renderExport, type ExportSection } from "@/lib/export-file";
@@ -35,13 +35,14 @@ async function readData(profileId: string) {
           status: true,
           source: true,
           coverLetter: true,
+          cities: true,
           submittedAt: true,
           closedAt: true,
           job: { select: { titleAr: true, titleEn: true, company: { select: { nameAr: true, nameEn: true } } } },
           answers: { orderBy: { question: { order: "asc" } }, select: { value: true, question: { select: { textAr: true, textEn: true, type: true } } } },
           interviews: { orderBy: { scheduledAt: "asc" }, select: { type: true, status: true, scheduledAt: true, durationMinutes: true, location: true, meetingUrl: true, candidateNote: true } },
           // ما أُرسل إليه فقط، كما في صفحة حسابه
-          offer: { where: { status: { not: "DRAFT" } }, select: { salary: true, currency: true, startDate: true, status: true, sentAt: true, expiresAt: true, respondedAt: true } },
+          offer: { where: { status: { not: "DRAFT" } }, select: { salary: true, currency: true, location: true, startDate: true, status: true, sentAt: true, expiresAt: true, respondedAt: true } },
           requirements: {
             where: { requirement: { type: "DOCUMENT" } },
             orderBy: { createdAt: "asc" },
@@ -112,6 +113,7 @@ export async function prepareExport(profileId: string, locale: "ar" | "en") {
           closedAt: a.closedAt,
           source: a.source,
           coverLetter: a.coverLetter,
+          cities: a.cities,
           resume: file(a.resumePath),
           answers: a.answers.map((x) => ({ questionAr: x.question.textAr, questionEn: x.question.textEn, answer: x.value })),
           interviews: a.interviews,
@@ -189,6 +191,7 @@ export async function prepareExport(profileId: string, locale: "ar" | "en") {
             [t("source"), a.source],
             [t("resume"), file(a.resumePath)],
             [t("coverLetter"), a.coverLetter],
+            [t("acceptedCities"), cityNames(a.cities, locale) || null],
             ...a.answers.map((x) => [ar ? x.question.textAr : x.question.textEn, x.question.type === "YES_NO" ? (x.value === "yes" ? tApply("yes") : tApply("no")) : x.value] as [string, string]),
             ...a.interviews.map(
               (i) =>
@@ -203,6 +206,7 @@ export async function prepareExport(profileId: string, locale: "ar" | "en") {
                     t("offer"),
                     [
                       `${t("salary")}: ${format.number(a.offer.salary)} ${a.offer.currency}`,
+                      a.offer.location ? cityName(a.offer.location, locale) : null,
                       a.offer.startDate ? `${t("start")}: ${day(a.offer.startDate)}` : null,
                       a.offer.sentAt ? `${t("sent")}: ${time(a.offer.sentAt)}` : null,
                       a.offer.expiresAt ? `${t("expires")}: ${time(a.offer.expiresAt)}` : null,

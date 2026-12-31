@@ -117,3 +117,21 @@ export function cityWhere(value: string) {
   const names = city ? spellings(city) : [value.trim(), ...(key.length > 1 ? CITIES.filter((c) => cityKeys(c).some((k) => k.startsWith(key))).map((c) => c.ar) : [])];
   return { OR: [...new Set(names)].map((name) => ({ city: { contains: name, mode: "insensitive" as const } })) };
 }
+
+type JobPlace = { location: string; otherLocations: readonly string[] };
+
+export const MAX_OTHER_CITIES = 9;
+
+/** المدن الأخرى بأسمائها الموحدة، بلا تكرار ولا مدينة الوظيفة الأولى */
+export const otherCities = (location: string, others: readonly string[]) => [...new Set(others.map(canonicalCity))].filter((c) => c && c !== canonicalCity(location));
+
+/** كل مدن الوظيفة، وأولها الأساسية */
+export const jobCities = (job: JobPlace) => [job.location, ...job.otherLocations].filter(Boolean);
+
+/** مدينة العرض ما زالت من مدن الوظيفة. وفي وظيفة بمدينة واحدة يكفي ألا يُذكر غيرها */
+export function isOfferCity(city: string | null, job: JobPlace) {
+  const cities = jobCities(job);
+  return city === null ? cities.length < 2 : cities.includes(city);
+}
+
+export const cityNames = (cities: readonly string[], locale: string) => cities.map((c) => cityName(c, locale)).join(locale === "ar" ? "، " : ", ");

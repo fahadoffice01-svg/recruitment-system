@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { getFormatter, getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
-import { canonicalCity, cityName } from "@/lib/cities";
+import { canonicalCity, cityName, cityNames, jobCities } from "@/lib/cities";
 import { listCompanies, listDepartments, listOpenCities, listOpenJobs, type CareersFilters } from "@/lib/jobs";
 import { Link } from "@/i18n/navigation";
 import { buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
@@ -121,7 +121,7 @@ async function JobsList({ searchParams }: { searchParams: Promise<Record<string,
                   {[
                     several ? (ar ? job.company.nameAr : job.company.nameEn) : null,
                     job.department ? (ar ? job.department.nameAr : job.department.nameEn) : null,
-                    cityName(job.location, locale),
+                    cityNames(jobCities(job), locale),
                     tEnums(`EmploymentType.${job.employmentType}`),
                     tEnums(`WorkplaceType.${job.workplaceType}`),
                     job.minExperience != null ? t("experience", { years: job.minExperience }) : null,

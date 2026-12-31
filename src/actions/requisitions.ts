@@ -31,7 +31,7 @@ export async function saveRequisitionAction(_prev: RequisitionState, formData: F
   const user = await requireScoped(locale, STAFF_ROLES, formData);
   const jobId = String(formData.get("jobId") ?? "") || null;
 
-  const parsed = requisitionSchema.safeParse(Object.fromEntries(formData));
+  const parsed = requisitionSchema.safeParse({ ...Object.fromEntries(formData), otherLocations: formData.getAll("otherLocations") });
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
     return issue?.message === "salaryRange" ? { error: "salaryRange" } : { error: "invalidField", field: String(issue?.path[0] ?? "") };

@@ -4,7 +4,7 @@ import { locale as rootLocale } from "next/root-params";
 import { connection } from "next/server";
 import { decideAutomationAction } from "@/actions/automation";
 import { changeJobStatusAction, rejectRemainingAction, setRecruiterAction } from "@/actions/jobs";
-import { cityName } from "@/lib/cities";
+import { cityNames, jobCities } from "@/lib/cities";
 import { companyOptions } from "@/lib/companies";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
@@ -110,7 +110,7 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
             {[
               companies.length > 1 ? (ar ? job.company.nameAr : job.company.nameEn) : null,
               job.department ? (ar ? job.department.nameAr : job.department.nameEn) : null,
-              cityName(job.location, locale),
+              cityNames(jobCities(job), locale),
               tEnums(`EmploymentType.${job.employmentType}`),
               tEnums(`WorkplaceType.${job.workplaceType}`),
             ]

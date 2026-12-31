@@ -4,7 +4,7 @@ import { startTransition, useActionState, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { saveJobAction } from "@/actions/jobs";
 import { Link } from "@/i18n/navigation";
-import { CityField } from "@/components/city-field";
+import { CityField, OtherCitiesField } from "@/components/city-field";
 import { Field, FormError, buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
 import { Section, Select, TextArea } from "@/components/ui-extra";
 
@@ -42,6 +42,7 @@ export type JobFormValues = {
   requirementsAr: string;
   requirementsEn: string;
   location: string;
+  otherLocations: string[];
   companyId: string;
   departmentId: string;
   employmentType: string;
@@ -70,6 +71,7 @@ export const EMPTY_JOB: JobFormValues = {
   requirementsAr: "",
   requirementsEn: "",
   location: "",
+  otherLocations: [],
   companyId: "",
   departmentId: "",
   employmentType: "FULL_TIME",
@@ -144,7 +146,8 @@ export function JobForm({
 
   const fieldLabel = (field?: string) => {
     if (!field) return "";
-    const last = field.split(".").at(-1) ?? field;
+    // الأخير اسم الحقل، أو رقم سطره في قائمة نصوص
+    const last = field.split(".").filter((p) => !/^\d+$/.test(p)).at(-1) ?? field;
     const map: Record<string, string> = { textAr: "questionAr", textEn: "questionEn", type: "questionType", nameAr: "criterionAr", nameEn: "criterionEn", hiringManagerId: "hiringManager", companyId: "company", departmentId: "department" };
     const key = map[last] ?? last;
     return t.has(key) ? t(key) : key;
@@ -177,6 +180,7 @@ export function JobForm({
           <Field label={t("titleAr")} name="titleAr" defaultValue={initial.titleAr} required minLength={2} maxLength={150} dir="rtl" />
           <Field label={t("titleEn")} name="titleEn" defaultValue={initial.titleEn} required minLength={2} maxLength={150} dir="ltr" />
           <CityField label={t("location")} name="location" defaultValue={initial.location} required minLength={2} />
+          <OtherCitiesField defaultValue={initial.otherLocations} />
           {companies.length > 1 && !hasApplications ? (
             <Select label={t("company")} name="companyId" value={companyId} onChange={(e) => {
                 setCompanyId(e.target.value);

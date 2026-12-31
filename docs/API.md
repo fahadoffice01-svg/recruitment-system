@@ -18,9 +18,9 @@ curl -H "Authorization: Bearer ats_..." "https://jobs.company.com/api/v1/hires?l
 
 | المسار | الصلاحية | المحتوى |
 | --- | --- | --- |
-| `/jobs` و`/jobs/{id}` | `jobs.read` | الوظائف بكل حالاتها. الراتب المعلن فقط، وإلا `null`. المدينة في `location` بالاسم العربي الموحد، وفي `location_name` بالعربية والإنجليزية |
+| `/jobs` و`/jobs/{id}` | `jobs.read` | الوظائف بكل حالاتها. الراتب المعلن فقط، وإلا `null`. المدينة في `location` بالاسم العربي الموحد، وفي `location_name` بالعربية والإنجليزية. وظيفة في أكثر من مدينة تظهر كل مدنها في `locations` وأولها `location` |
 | `/applications` و`/applications/{id}` | `applications.read` | حالة الطلب ومرحلته وتواريخه ومصدره، بلا اسم أو وسيلة تواصل |
-| `/hires` و`/hires/{id}` | `hires.read` | **بيانات شخصية** لمن عُيّن فقط: الاسم والبريد والجوال والمدينة وتاريخ المباشرة. `city` بالاسم العربي الموحد، و`city_name` بالعربية والإنجليزية |
+| `/hires` و`/hires/{id}` | `hires.read` | **بيانات شخصية** لمن عُيّن فقط: الاسم والبريد والجوال والمدينة وتاريخ المباشرة. `city` بالاسم العربي الموحد، و`city_name` بالعربية والإنجليزية. ومدينة العمل في `work_city` و`work_city_name` |
 | حقل `salary` داخل `/hires` | `hires.salary` | راتب العرض المقبول |
 | `/deletions` | `applications.read` أو `hires.read` | معرّفات الطلبات المحذوفة نهائيًا |
 

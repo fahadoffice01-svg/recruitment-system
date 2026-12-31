@@ -1,6 +1,6 @@
 import { notFound, redirect as nextRedirect } from "next/navigation";
 import { InviteForm, ReadyInviteForm } from "@/components/pipeline/invite-form";
-import { cityName } from "@/lib/cities";
+import { cityName, jobCities } from "@/lib/cities";
 import { availableSlots } from "@/lib/interviews";
 import { findDuplicates } from "@/lib/duplicates";
 import { answerShare } from "@/lib/screening";
@@ -61,7 +61,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
     db.application.findUnique({
       where: { id },
       include: {
-        job: { select: { id: true, companyId: true, titleAr: true, titleEn: true, departmentId: true, openings: true, interviewType: true, interviewMinutes: true, interviewLocation: true, interviewUrl: true, salaryMin: true, salaryMax: true, salaryCurrency: true, hiringManager: { select: { id: true, name: true, email: true, isActive: true } }, criteria: { orderBy: { order: "asc" } }, stages: { where: { requirements: { some: {} } }, orderBy: { order: "asc" }, select: { id: true, nameAr: true, nameEn: true, order: true, requirements: { orderBy: { order: "asc" } } } } } },
+        job: { select: { id: true, companyId: true, location: true, otherLocations: true, titleAr: true, titleEn: true, departmentId: true, openings: true, interviewType: true, interviewMinutes: true, interviewLocation: true, interviewUrl: true, salaryMin: true, salaryMax: true, salaryCurrency: true, hiringManager: { select: { id: true, name: true, email: true, isActive: true } }, criteria: { orderBy: { order: "asc" } }, stages: { where: { requirements: { some: {} } }, orderBy: { order: "asc" }, select: { id: true, nameAr: true, nameEn: true, order: true, requirements: { orderBy: { order: "asc" } } } } } },
         stage: { select: { nameAr: true, nameEn: true, order: true } },
         requirements: { include: { decidedBy: { select: { name: true, email: true } } } },
         resume: { select: { id: true, fileName: true } },
@@ -134,6 +134,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
     full && invite?.status === "OPEN"
       ? (await availableSlots({ companyId: app.job.companyId, interviewerIds: invite.interviewers.map((i) => i.userId), profileId: app.profileId, durationMinutes: invite.durationMinutes, until: invite.until })).length
       : 0;
+  const places = jobCities(app.job);
   const isActive = app.status === "ACTIVE";
   // المتطلبات كلها قبل العرض
   const offerBlocked = missingMandatory(app.job.stages.flatMap((s) => s.requirements), app.requirements).length;
@@ -206,6 +207,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
               {sees ? <Item label={t("email")} value={p.user.email} ltr /> : null}
               {sees ? <Item label={t("phone")} value={p.phone} ltr /> : null}
               <Item label={t("city")} value={cityName(p.city, locale)} />
+              {app.cities.length ? <Item label={t("acceptedCities")} value={app.cities.map((c) => (places.includes(c) ? cityName(c, locale) : t("cityGone", { city: cityName(c, locale) }))).join(t("listSeparator"))} /> : null}
               <Item label={t("years")} value={p.yearsOfExperience?.toString()} />
               <Item label="LinkedIn" value={p.linkedinUrl} link />
               <Item label="GitHub" value={p.githubUrl} link />
@@ -593,6 +595,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                     {offerExpired ? t("offerExpired") : tEnums(`OfferStatus.${app.offer.status}`)}
                     {app.offer.status === "SENT" && app.offer.expiresAt ? ` · ${t("offerDeadline", { date: dt(app.offer.expiresAt) })}` : ""}
                   </p>
+                  {app.offer.location ? <p data-offer-city>{t("offerCityLine", { city: cityName(app.offer.location, locale) })}</p> : null}
                   {app.offer.rangeReason ? <p dir="auto">{t("rangeReasonLabel", { reason: app.offer.rangeReason })}</p> : null}
                 </div>
               ) : null}
@@ -601,9 +604,10 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                 offerBlocked ? <p data-offer-blocked className="text-sm text-amber-800 dark:text-amber-300">{t("errors.requirementsMissing")}</p> :
                 <OfferForm
                   range={{ min: app.job.salaryMin, max: app.job.salaryMax, currency: app.job.salaryCurrency ?? "SAR" }}
+                  cities={places.length > 1 ? places.map((value) => ({ value, name: cityName(value, locale), accepted: app.cities.includes(value) })) : []}
                   locale={locale}
                   applicationId={app.id}
-                  existing={app.offer ? { salary: app.offer.salary, currency: app.offer.currency, startDate: app.offer.startDate?.toISOString().slice(0, 10) ?? "", rangeReason: app.offer.rangeReason ?? "" } : undefined}
+                  existing={app.offer ? { salary: app.offer.salary, currency: app.offer.currency, startDate: app.offer.startDate?.toISOString().slice(0, 10) ?? "", rangeReason: app.offer.rangeReason ?? "", city: app.offer.location && places.includes(app.offer.location) ? app.offer.location : "" } : undefined}
                 />
               ) : null}
               {draftOffer && approval && (chainPending || approval.status === "REJECTED") ? <ApprovalProgress request={approval} /> : null}

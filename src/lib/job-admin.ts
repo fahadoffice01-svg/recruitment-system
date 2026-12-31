@@ -28,6 +28,7 @@ export async function getJobForEdit(user: CurrentUser, id: string) {
     requirementsAr: job.requirementsAr ?? "",
     requirementsEn: job.requirementsEn ?? "",
     location: job.location,
+    otherLocations: job.otherLocations,
     companyId: job.companyId,
     departmentId: job.departmentId ?? "",
     employmentType: job.employmentType,

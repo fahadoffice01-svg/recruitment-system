@@ -7,7 +7,7 @@ import { ApprovalProgress, latestApproval } from "@/components/approval-progress
 import { buttonClass, secondaryButtonClass } from "@/components/ui";
 import { Section, StatusBadge } from "@/components/ui-extra";
 import { Link } from "@/i18n/navigation";
-import { cityName } from "@/lib/cities";
+import { cityNames, jobCities } from "@/lib/cities";
 import { companyOptions } from "@/lib/companies";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
@@ -55,7 +55,7 @@ export default async function RequisitionPage({ params }: PageProps<"/[locale]/d
     [t("salary"), salary && `${salary} ${job.salaryCurrency ?? "SAR"}`],
     [tJobs("employmentType"), tEnums(`EmploymentType.${job.employmentType}`)],
     [tJobs("workplaceType"), tEnums(`WorkplaceType.${job.workplaceType}`)],
-    [tJobs("location"), cityName(job.location, locale)],
+    [tJobs("location"), cityNames(jobCities(job), locale)],
   ];
   const progress: [string, string | null | undefined][] = [
     [t("requestedAt"), date(requisition.createdAt)],

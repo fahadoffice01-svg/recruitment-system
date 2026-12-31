@@ -7,6 +7,7 @@ import { SlotPicker } from "@/components/candidate/slot-picker";
 import { CompanyLogo } from "@/components/company-logo";
 import { db } from "@/lib/db";
 import { listCompanies } from "@/lib/jobs";
+import { cityName, cityNames } from "@/lib/cities";
 import { isOfferExpired } from "@/lib/offers";
 import { availableSlots, changeSlots, changeableWhere } from "@/lib/interviews";
 import { APP_TIMEZONE } from "@/lib/zoned-time";
@@ -131,6 +132,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
                     {companies.length > 1 ? `${ar ? a.job.company.nameAr : a.job.company.nameEn} · ` : ""}
                     {t("colDate")}: {format.dateTime(a.submittedAt, { dateStyle: "medium" })}
                   </p>
+                  {a.cities.length ? <p data-cities className="text-sm text-slate-500">{t("acceptedCities", { cities: cityNames(a.cities, locale) })}</p> : null}
                   {a.status === "ACTIVE" && a.stage ? (
                     <p className="text-sm text-slate-600 dark:text-slate-400">
                       {/* أسماء المراحل داخلية، فيرى المتقدم وصفًا عامًا لها */}
@@ -219,6 +221,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
                   <p>
                     {t("offerSalary", { amount: format.number(a.offer.salary), currency: a.offer.currency })}
                     {a.offer.startDate ? ` · ${t("offerStart", { date: format.dateTime(a.offer.startDate, { dateStyle: "medium", timeZone: "UTC" }) })}` : ""}
+                    {a.offer.location ? ` · ${t("offerCity", { city: cityName(a.offer.location, locale) })}` : ""}
                   </p>
                   {a.offer.status === "SENT" && a.offer.expiresAt && a.status === "ACTIVE" && !isOfferExpired(a.offer, now) ? (
                     <p>{t("offerDeadline", { date: format.dateTime(a.offer.expiresAt, { dateStyle: "full", timeStyle: "short" }) })}</p>
