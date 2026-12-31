@@ -14,7 +14,7 @@ import { KanbanBoard, type KanbanCard } from "@/components/pipeline/kanban-board
 
 export default async function PipelinePage({ params }: PageProps<"/[locale]/dashboard/jobs/[id]/pipeline">) {
   const locale = await rootLocale();
-  const user = await requireRole(locale, ["candidates.manage"]);
+  const user = await requireRole(locale, ["candidates.view"]);
   const { id } = await params;
   const [t, job] = await Promise.all([
     getTranslations("Pipeline"),
@@ -57,6 +57,7 @@ export default async function PipelinePage({ params }: PageProps<"/[locale]/dash
   const duplicates = await findDuplicates(user, job.applications.map((a) => a.profileId));
 
   const ar = locale === "ar";
+  const manages = can(user, "candidates.manage");
   const sla = await loadSla(new Date());
   const cards: KanbanCard[] = job.applications.map((a) => ({
     id: a.id,
@@ -84,7 +85,7 @@ export default async function PipelinePage({ params }: PageProps<"/[locale]/dash
           <h1 className="text-2xl font-bold">{ar ? job.titleAr : job.titleEn}</h1>
         </div>
         <div className="flex flex-wrap gap-2">
-          {job._count.questions ? <Link href={`/dashboard/jobs/${job.id}/shortlist`} className={secondaryButtonClass}>{t("shortlist")}</Link> : null}
+          {manages && job._count.questions ? <Link href={`/dashboard/jobs/${job.id}/shortlist`} className={secondaryButtonClass}>{t("shortlist")}</Link> : null}
           <Link href={`/dashboard/candidates?job=${job.id}&status=REJECTED`} className={secondaryButtonClass}>
             {t("closedCount", { count: job._count.applications })}
           </Link>
@@ -95,6 +96,7 @@ export default async function PipelinePage({ params }: PageProps<"/[locale]/dash
         locale={locale}
         stages={job.stages.map((s) => ({ id: s.id, name: ar ? s.nameAr : s.nameEn, kind: s.kind }))}
         cards={cards}
+        readOnly={!manages}
       />
     </div>
   );

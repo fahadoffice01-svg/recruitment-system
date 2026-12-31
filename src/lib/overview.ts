@@ -50,10 +50,10 @@ export function candidateQueueWhere(queue: CandidateQueue, now: Date, sla: Sla):
   }
 }
 
-/** المقابلات التي يراها الموظف: مقابلات وظائف نطاقه لفريق التوظيف، وما أُسند إليه للجميع */
+/** المقابلات التي يراها الموظف: مقابلات وظائف نطاقه لمن يطّلع على المرشحين، وما أُسند إليه للجميع */
 export function interviewScope(user: CurrentUser): Prisma.InterviewWhereInput {
   const mine = { interviewers: { some: { userId: user.id } } };
-  if (!can(user, "candidates.manage")) return mine;
+  if (!can(user, "candidates.view")) return mine;
   return user.companyId ? { AND: [{ OR: [{ application: applicationScope(user) }, mine] }] } : {};
 }
 
@@ -128,7 +128,7 @@ export async function getWorkQueues(user: CurrentUser, now = new Date()): Promis
     interviewQueue(
       "feedbackDue",
       feedbackDueWhere(user.id, now),
-      recruits,
+      can(user, "candidates.view"),
       "/dashboard/interviews?view=feedback",
     ),
     (async (): Promise<Queue> => {
@@ -275,11 +275,12 @@ export async function getWorkQueues(user: CurrentUser, now = new Date()): Promis
     interviewQueue(
       "upcoming",
       {
-        ...interviewScope(user),
+        // مهام من يطّلع فقط هي مقابلاته، لا مقابلات غيره
+        ...(recruits ? interviewScope(user) : { interviewers: { some: { userId: user.id } } }),
         scheduledAt: { gte: now, lt: new Date(now.getTime() + 48 * 3600 * 1000) },
         status: { in: ["SCHEDULED", "CONFIRMED"] },
       },
-      recruits,
+      can(user, "candidates.view"),
       "/dashboard/interviews",
     ),
   );

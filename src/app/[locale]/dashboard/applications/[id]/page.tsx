@@ -47,7 +47,9 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
   const { id } = await params;
   const access = await applicationAccess(user, id);
   if (!access) nextRedirect(`/${locale}/dashboard`);
+  // full يعمل على الطلب، وsees يرى ملفه كله ومعه من يطّلع فقط
   const full = access === "full";
+  const sees = access !== "interviewer";
   // راتب العرض لمن يجهّزه أو يعتمده
   const seesOffer = full && allows(user, OFFER_VIEWERS);
 
@@ -87,14 +89,14 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
   ]);
   if (!app) notFound();
 
-  const people = full ? ((await findDuplicates(user, [app.profileId])).get(app.profileId) ?? []) : [];
-  const [staff, activity, related] = full
+  const people = sees ? ((await findDuplicates(user, [app.profileId])).get(app.profileId) ?? []) : [];
+  const [staff, activity, related] = sees
     ? await Promise.all([
-        db.user.findMany({
+        full ? db.user.findMany({
           where: { isActive: true, role: { in: [...STAFF_ROLES] }, ...staffOf(app.job.companyId) },
           orderBy: { name: "asc" },
           select: { id: true, name: true, email: true, role: true, customRole: { select: { nameAr: true, nameEn: true } } },
-        }),
+        }) : [],
         db.activityLog.findMany({
           where: {
             OR: [
@@ -122,7 +124,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
   const p = app.profile;
   const answers = [...app.answers].sort((a, b) => a.question.order - b.question.order);
   // المقيّم يرى مقابلاته فقط
-  const interviews = full ? app.interviews : app.interviews.filter((i) => i.interviewers.some((x) => x.userId === user.id));
+  const interviews = sees ? app.interviews : app.interviews.filter((i) => i.interviewers.some((x) => x.userId === user.id));
   const seen = interviews.flatMap((i) => visibleFeedbacks(i, user.id));
   const summary = summarizeScores(seen);
   const overall = overallScore(seen);
@@ -154,7 +156,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-3">
-            <h1 className="text-3xl font-bold" dir="auto">{full ? who(p.user) : (p.user.name ?? "—")}</h1>
+            <h1 className="text-3xl font-bold" dir="auto">{sees ? who(p.user) : (p.user.name ?? "—")}</h1>
             <StatusBadge status={APP_STATUS_STYLE[app.status]} label={tEnums(`ApplicationStatus.${app.status}`)} />
           </div>
           <p className="text-sm text-slate-600 dark:text-slate-400">
@@ -162,13 +164,13 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
             {app.stage ? ` · ${t("stageLabel", { stage: ar ? app.stage.nameAr : app.stage.nameEn })}` : ""}
             {` · ${t("submitted", { date: dt(app.submittedAt) })}`}
           </p>
-          {full && app.status === "REJECTED" && app.rejectionReason ? (
+          {sees && app.status === "REJECTED" && app.rejectionReason ? (
             <p className="text-sm text-red-700 dark:text-red-400">
               {t("rejectedFor", { reason: app.rejectionReason === "knockout" ? t("reasons.knockout") : t(`reasons.${app.rejectionReason}`) })}
             </p>
           ) : null}
         </div>
-        {full ? (
+        {sees ? (
           <Link href={`/dashboard/jobs/${app.job.id}/pipeline`} className={secondaryButtonClass}>{t("backToPipeline")}</Link>
         ) : (
           <Link href="/dashboard/interviews" className={secondaryButtonClass}>{t("myInterviews")}</Link>
@@ -178,7 +180,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
       <div className="grid gap-6 lg:grid-cols-3">
         <div className="space-y-6 lg:col-span-2">
           {full && isActive ? <Suggestions locale={locale} applicationId={app.id} /> : null}
-          {(full && isActive) || ((full || isHiringManager) && app.managerReviews.length) ? (
+          {(full && isActive) || ((sees || isHiringManager) && app.managerReviews.length) ? (
             <Section title={t("reviewSection")}>
               <ul className="space-y-2 text-sm">
                 {app.managerReviews.map((r) => (
@@ -201,8 +203,8 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
           ) : null}
           <Section title={t("profile")}>
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
-              {full ? <Item label={t("email")} value={p.user.email} ltr /> : null}
-              {full ? <Item label={t("phone")} value={p.phone} ltr /> : null}
+              {sees ? <Item label={t("email")} value={p.user.email} ltr /> : null}
+              {sees ? <Item label={t("phone")} value={p.phone} ltr /> : null}
               <Item label={t("city")} value={cityName(p.city, locale)} />
               <Item label={t("years")} value={p.yearsOfExperience?.toString()} />
               <Item label="LinkedIn" value={p.linkedinUrl} link />
@@ -245,7 +247,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
 
           {answers.length ? (
             <Section title={t("answers")}>
-              {full && app.score != null ? (
+              {sees && app.score != null ? (
                 <p data-score className="text-sm">
                   <span className="font-semibold">{t("matchScore", { score: app.score })}</span>
                   <span className="block text-xs text-slate-500">{t("matchScoreHint")}</span>
@@ -257,7 +259,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                     <span>{ar ? a.question.textAr : a.question.textEn}</span>
                     <span className="flex items-center gap-2">
                       <span className="font-medium" dir="auto">{a.value === "yes" ? t("yes") : a.value === "no" ? t("no") : a.value}</span>
-                      {full && a.question.weight ? (
+                      {sees && a.question.weight ? (
                         <span className="text-xs text-slate-500">
                           {t("scorePart", {
                             points: format.number((100 * a.question.weight * answerShare(a.question, a.value)) / totalWeight, { maximumFractionDigits: 1 }),
@@ -321,7 +323,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
             </Section>
           ) : null}
 
-          {full && app.job.stages.length ? (
+          {sees && app.job.stages.length ? (
             <Section title={t("requirements")}>
               <p className="text-sm text-slate-600 dark:text-slate-400">{offerBlocked ? t("requirementsMissingCount", { count: offerBlocked }) : t("requirementsDone")}</p>
               {app.job.stages.map((s) => (
@@ -360,7 +362,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                             <p className="text-xs text-slate-500">{t("documentPurged")}</p>
                           ) : null}
                           {item?.comment ? <p dir="auto">{t("requirementComment", { text: item.comment })}</p> : null}
-                          {isActive && decisions.length ? (
+                          {full && isActive && decisions.length ? (
                             <RequirementActions locale={locale} applicationId={app.id} requirementId={r.id} version={item?.updatedAt.toISOString() ?? ""} isCheck={r.type === "CHECK"} decisions={[...decisions]} />
                           ) : null}
                         </li>
@@ -544,9 +546,9 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
           </Section>
         </div>
 
-        {full ? (
+        {sees ? (
           <div className="space-y-6">
-            <Section title={t("decision")}>
+            {full ? <Section title={t("decision")}>
               <form action={rateAction} className="space-y-2">
                 {hidden("applicationId", app.id)}
                 <p className="text-sm font-medium">{t("rating")}</p>
@@ -574,7 +576,11 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                   <button type="submit" className={secondaryButtonClass}>{t("reopen")}</button>
                 </form>
               ) : null}
-            </Section>
+            </Section> : app.rating ? (
+              <Section title={t("rating")}>
+                <p className="text-2xl leading-none text-amber-500" role="img" aria-label={t("rateN", { n: app.rating })}>{"★".repeat(app.rating)}</p>
+              </Section>
+            ) : null}
 
             {seesOffer ? <Section title={t("offer")}>
               {app.offer ? (
@@ -612,9 +618,11 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
               ) : null}
             </Section> : null}
 
-            <Section title={t("tags")}>
+            {full || app.tags.length ? <Section title={t("tags")}>
               <div className="flex flex-wrap gap-2">
-                {app.tags.map(({ tag }) => (
+                {app.tags.map(({ tag }) => !full ? (
+                  <span key={tag.id} className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs dark:bg-slate-800" dir="auto">{tag.name}</span>
+                ) : (
                   <form key={tag.id} action={removeTagAction} className="flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs dark:bg-slate-800">
                     {hidden("applicationId", app.id)}
                     <input type="hidden" name="tagId" value={tag.id} />
@@ -623,22 +631,22 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                   </form>
                 ))}
               </div>
-              <form action={addTagAction} className="flex gap-2">
+              {full ? <form action={addTagAction} className="flex gap-2">
                 {hidden("applicationId", app.id)}
                 <input name="tag" required maxLength={40} placeholder={t("tagPlaceholder")} aria-label={t("tagPlaceholder")} className={inputClass} />
                 <button type="submit" className={secondaryButtonClass}>{t("add")}</button>
-              </form>
-            </Section>
+              </form> : null}
+            </Section> : null}
 
-            <Section title={t("notes")}>
-              <NoteForm locale={locale} applicationId={app.id} />
+            {full || app.notes.length ? <Section title={t("notes")}>
+              {full ? <NoteForm locale={locale} applicationId={app.id} /> : null}
               <ul className="space-y-3">
                 {app.notes.map((n) => (
                   <li key={n.id} className="space-y-1 text-sm">
                     <p className="whitespace-pre-line" dir="auto">{n.body}</p>
                     <p className="flex items-center gap-2 text-xs text-slate-500">
                       {who(n.author)} · {dt(n.createdAt)}
-                      {n.authorId === user.id ? (
+                      {full && n.authorId === user.id ? (
                         <form action={deleteNoteAction}>
                           {hidden("noteId", n.id)}
                           <button type="submit" className="underline hover:text-red-600">{t("delete")}</button>
@@ -648,7 +656,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                   </li>
                 ))}
               </ul>
-            </Section>
+            </Section> : null}
 
             <Section title={t("activity")}>
               <ul className="space-y-2 text-xs text-slate-600 dark:text-slate-400">

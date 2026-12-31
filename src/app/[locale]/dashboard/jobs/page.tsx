@@ -92,7 +92,7 @@ export default async function JobsPage({ searchParams }: PageProps<"/[locale]/da
                     <StatusBadge status={job.status} label={tEnums(`JobStatus.${job.status}`)} />
                   </td>
                   <td className="px-4 py-3">
-                    {can(user, "candidates.manage") ? <Link href={`/dashboard/jobs/${job.id}/pipeline`} className="underline">{job._count.applications}</Link> : job._count.applications}
+                    {can(user, "candidates.view") ? <Link href={`/dashboard/jobs/${job.id}/pipeline`} className="underline">{job._count.applications}</Link> : job._count.applications}
                   </td>
                   <td className="px-4 py-3">{format.dateTime(job.updatedAt, { dateStyle: "medium" })}</td>
                 </tr>

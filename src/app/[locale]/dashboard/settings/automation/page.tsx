@@ -8,7 +8,7 @@ import { ruleFor } from "@/lib/company-settings";
 import { db } from "@/lib/db";
 import { companyJobs } from "@/lib/scope";
 import { settingsPage } from "@/lib/scope-guard";
-import { JOB_VIEWERS, allows, can } from "@/lib/roles";
+import { JOB_VIEWERS, JOB_WORKERS, allows, can } from "@/lib/roles";
 import { InheritButton, ScopeBadge, SettingsScope } from "@/components/settings/scope";
 import { CustomRules } from "@/components/settings/custom-rules";
 import { Link } from "@/i18n/navigation";
@@ -84,8 +84,8 @@ export default async function AutomationPage({ searchParams }: PageProps<"/[loca
             {runs.map((run) => (
               <li key={run.id} data-run={run.ruleKey} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
                 <span>
-                  {allows(user, JOB_VIEWERS) ? <Link href={`/dashboard/${run.job.status === "REQUESTED" ? "requisitions" : "jobs"}/${run.jobId}`} className="font-medium hover:underline">{locale === "ar" ? run.job.titleAr : run.job.titleEn}</Link> : <span className="font-medium">{locale === "ar" ? run.job.titleAr : run.job.titleEn}</span>}
-                  {run.application && can(user, "candidates.manage") ? (
+                  {allows(user, run.job.status === "REQUESTED" ? JOB_WORKERS : JOB_VIEWERS) ? <Link href={`/dashboard/${run.job.status === "REQUESTED" ? "requisitions" : "jobs"}/${run.jobId}`} className="font-medium hover:underline">{locale === "ar" ? run.job.titleAr : run.job.titleEn}</Link> : <span className="font-medium">{locale === "ar" ? run.job.titleAr : run.job.titleEn}</span>}
+                  {run.application && can(user, "candidates.view") ? (
                     <>
                       {" · "}
                       <Link href={`/dashboard/applications/${run.applicationId}`} className="hover:underline">{run.application.profile.user.name ?? run.application.profile.user.email}</Link>

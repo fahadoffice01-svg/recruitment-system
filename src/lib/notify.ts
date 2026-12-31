@@ -3,7 +3,7 @@ import { cityName } from "@/lib/cities";
 import { db } from "@/lib/db";
 import { APP_TIMEZONE } from "@/lib/pipeline";
 import { enqueueEmails, type EmailJob } from "@/lib/queue";
-import { JOB_VIEWERS, STAFF_ROLES, allows, holdersOf, isStaff, permissionsOf, type Access, type Permission } from "@/lib/roles";
+import { JOB_WORKERS, STAFF_ROLES, allows, holdersOf, isStaff, permissionsOf, type Access, type Permission } from "@/lib/roles";
 import { covers, staffOf } from "@/lib/scope";
 import { awaitingCandidate } from "@/lib/requirement-rules";
 import { leaveToken } from "@/lib/talent-token";
@@ -53,7 +53,7 @@ async function hiringTeam(jobId: string, about: "candidates" | "job" = "candidat
   const holders = (permission: Permission): Promise<Recipient[]> =>
     db.user.findMany({ where: { isActive: true, AND: [holdersOf(permission), staffOf(job.companyId)] }, select: { id: true, locale: true } });
   const all = await holders(about === "job" ? "jobs.approve" : "offers.approve");
-  if (stillWorksOn(job.recruiter, job.companyId, about === "job" ? JOB_VIEWERS : ["candidates.manage"])) all.push(job.recruiter);
+  if (stillWorksOn(job.recruiter, job.companyId, about === "job" ? JOB_WORKERS : ["candidates.manage"])) all.push(job.recruiter);
   if (!all.length) all.push(...(await holders("candidates.manage")));
   return [...new Map(all.map((u) => [u.id, u])).values()];
 }
@@ -356,7 +356,7 @@ export async function notifyJobReport(jobId: string): Promise<boolean> {
   if (!job) return true;
   const { companyId } = job;
   const to: Recipient[] = [job.hiringManager, job.requisition ? job.createdBy : null].filter((u) => reachable(u, companyId) && isStaff(u.role)) as Colleague[];
-  if (stillWorksOn(job.recruiter, companyId, JOB_VIEWERS)) to.push(job.recruiter);
+  if (stillWorksOn(job.recruiter, companyId, JOB_WORKERS)) to.push(job.recruiter);
   const all = to.length ? [...new Map(to.map((u) => [u.id, u])).values()] : await hiringTeam(jobId, "job");
   return send(job, jobsFor("job.report_ready", all, (l) => ({ job: title(job, l), link: `${appUrl()}/${l}/dashboard/jobs/${jobId}/report` })));
 }
@@ -509,7 +509,7 @@ export async function notifyApprovalDecided(requestId: string, approved: boolean
   const app = request.applicationId ? await loadApplication(request.applicationId) : null;
   const job = app?.job ?? request.job;
   if (!job) return;
-  const submitters = (await db.user.findMany({ where: { id: { in: request.submitterIds } }, ...colleague })).filter((u) => stillWorksOn(u, job.companyId, app ? ["candidates.manage"] : requisition ? STAFF_ROLES : JOB_VIEWERS));
+  const submitters = (await db.user.findMany({ where: { id: { in: request.submitterIds } }, ...colleague })).filter((u) => stillWorksOn(u, job.companyId, app ? ["candidates.manage"] : requisition ? STAFF_ROLES : JOB_WORKERS));
   const candidate = app ? (app.profile.user.name ?? app.profile.user.email) : "";
   await send(
     job,

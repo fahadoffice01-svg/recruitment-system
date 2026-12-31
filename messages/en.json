@@ -1669,9 +1669,13 @@
         "title": "Approve and publish jobs",
         "hint": "Publishes and closes jobs, and decides the HR manager step for jobs."
       },
+      "candidates_view": {
+        "title": "View candidates",
+        "hint": "Sees candidates with their contact details, resumes, documents and team notes, but cannot move, reject or change anything. Suits an auditor."
+      },
       "candidates_manage": {
         "title": "Work with candidates",
-        "hint": "Sees candidates and resumes, moves them between stages, schedules interviews and rejects."
+        "hint": "Moves candidates between stages, schedules interviews, writes notes and rejects."
       },
       "candidates_export": {
         "title": "Export candidates",

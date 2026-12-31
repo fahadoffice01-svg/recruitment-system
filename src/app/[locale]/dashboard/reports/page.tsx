@@ -121,7 +121,7 @@ export default async function ReportsPage({ searchParams }: PageProps<"/[locale]
           <Section title={t("byJob")}>
             <CountsTable
               label={t("job")}
-              rows={report.jobs.map((j) => ({ ...j, name: can(user, "candidates.manage") ? <Link href={`/dashboard/jobs/${j.id}/pipeline`} className="hover:underline">{ar ? j.titleAr : j.titleEn}</Link> : ar ? j.titleAr : j.titleEn }))}
+              rows={report.jobs.map((j) => ({ ...j, name: can(user, "candidates.view") ? <Link href={`/dashboard/jobs/${j.id}/pipeline`} className="hover:underline">{ar ? j.titleAr : j.titleEn}</Link> : ar ? j.titleAr : j.titleEn }))}
             />
           </Section>
           {report.sectors.length ? (

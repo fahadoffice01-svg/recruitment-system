@@ -75,7 +75,7 @@ export default async function InterviewsPage({ searchParams }: PageProps<"/[loca
               <li key={iv.id} className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 p-4 dark:border-slate-800">
                 <div className="space-y-1">
                   <Link href={`/dashboard/applications/${iv.application.id}`} className="font-medium hover:underline" dir="auto">
-                    {candidate.name ?? (can(user, "candidates.manage") ? candidate.email : "—")}
+                    {candidate.name ?? (can(user, "candidates.view") ? candidate.email : "—")}
                   </Link>
                   <p className="text-sm text-slate-600 dark:text-slate-400">
                     {ar ? iv.application.job.titleAr : iv.application.job.titleEn} · {tEnums(`InterviewType.${iv.type}`)} ·{" "}
