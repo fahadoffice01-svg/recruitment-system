@@ -21,13 +21,13 @@ export type RejectionReason = (typeof REJECTION_REASONS)[number];
 
 /**
  * مستوى وصول الموظف إلى طلب:
- * "full" لفريق توظيف الشركة التي تتبعها الوظيفة، و"interviewer" لمن أُسندت إليه إحدى مقابلات الطلب فقط.
+ * "full" لفريق توظيف الشركة التي تتبعها الوظيفة، و"view" لمن يطّلع عليها دون إجراء، و"interviewer" لمن أُسندت إليه إحدى مقابلات الطلب فقط.
  */
 export async function applicationAccess(
   user: CurrentUser,
   applicationId: string,
-): Promise<"full" | "interviewer" | null> {
-  if (await editsApplication(user, applicationId)) return "full";
+): Promise<"full" | "view" | "interviewer" | null> {
+  if (await seesApplication(user, applicationId)) return can(user, "candidates.manage") ? "full" : "view";
   if (!isStaff(user.role)) return null;
   const assigned = await db.interviewerOnInterview.findFirst({
     where: { userId: user.id, interview: { applicationId } },
@@ -42,15 +42,15 @@ export async function applicationAccess(
   return reviewed ? "interviewer" : null;
 }
 
-/** هل المستخدم من فريق التوظيف والطلب ضمن نطاقه */
-export async function editsApplication(user: CurrentUser, applicationId: string): Promise<boolean> {
-  if (!can(user, "candidates.manage")) return false;
+/** هل يطّلع المستخدم على المرشحين والطلب ضمن نطاقه */
+export async function seesApplication(user: CurrentUser, applicationId: string): Promise<boolean> {
+  if (!can(user, "candidates.view")) return false;
   return !user.companyId || (await db.application.count({ where: { id: applicationId, ...applicationScope(user) } })) > 0;
 }
 
-/** سيرة قُدّم بها على وظيفة ضمن نطاق فريق التوظيف، أو وافق صاحبها على بنك المواهب لشركته، أو أُسند إلى هذا الموظف */
+/** سيرة قُدّم بها على وظيفة ضمن نطاق من يطّلع على المرشحين، أو وافق صاحبها على بنك المواهب لشركة فريق التوظيف، أو أُسند إلى هذا الموظف */
 export async function staffCanSeeResume(user: CurrentUser, resumeId: string): Promise<boolean> {
-  if (can(user, "candidates.manage") && (!user.companyId || (await db.application.count({ where: { resumeId, ...applicationScope(user) } })) > 0)) return true;
+  if (can(user, "candidates.view") && (!user.companyId || (await db.application.count({ where: { resumeId, ...applicationScope(user) } })) > 0)) return true;
   if (can(user, "candidates.manage") && (await isPooledResume(user, resumeId))) return true;
   return isStaff(user.role) && interviewerCanSeeResume(user.id, resumeId);
 }

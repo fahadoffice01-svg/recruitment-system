@@ -32,9 +32,9 @@ type Stage = { id: string; name: string; kind: string };
 
 /**
  * لوحة المراحل: سحب البطاقة وإفلاتها في عمود آخر،
- * أو استخدام قائمة "نقل إلى" من لوحة المفاتيح والجوال.
+ * أو استخدام قائمة "نقل إلى" من لوحة المفاتيح والجوال. ومن يطّلع فقط يراها دون نقل.
  */
-export function KanbanBoard({ locale, stages, cards }: { locale: string; stages: Stage[]; cards: KanbanCard[] }) {
+export function KanbanBoard({ locale, stages, cards, readOnly }: { locale: string; stages: Stage[]; cards: KanbanCard[]; readOnly: boolean }) {
   const t = useTranslations("Pipeline");
   const format = useFormatter();
   const [pending, startTransition] = useTransition();
@@ -48,7 +48,7 @@ export function KanbanBoard({ locale, stages, cards }: { locale: string; stages:
 
   function move(id: string, stageId: string) {
     const card = optimistic.find((c) => c.id === id);
-    if (!card || card.hired || card.stageId === stageId) return;
+    if (readOnly || !card || card.hired || card.stageId === stageId) return;
     setError(null);
     const toHired = stages.find((s) => s.id === stageId)?.kind === "HIRED";
     if (toHired && card.hireBlock) return setError(t(`errors.${card.hireBlock}`));
@@ -79,7 +79,7 @@ export function KanbanBoard({ locale, stages, cards }: { locale: string; stages:
               key={stage.id}
               data-stage={stage.id}
               aria-label={stage.name}
-              onDragOver={(e) => {
+              onDragOver={readOnly ? undefined : (e) => {
                 e.preventDefault();
                 setOver(stage.id);
               }}
@@ -100,12 +100,12 @@ export function KanbanBoard({ locale, stages, cards }: { locale: string; stages:
                   <li
                     key={card.id}
                     data-card={card.id}
-                    draggable={!card.hired}
+                    draggable={!readOnly && !card.hired}
                     onDragStart={(e) => {
                       e.dataTransfer.setData("text/plain", card.id);
                       e.dataTransfer.effectAllowed = "move";
                     }}
-                    className={`space-y-2 rounded-lg border border-slate-200 bg-white p-3 text-sm shadow-sm dark:border-slate-700 dark:bg-slate-950 ${card.hired ? "" : "cursor-grab"}`}
+                    className={`space-y-2 rounded-lg border border-slate-200 bg-white p-3 text-sm shadow-sm dark:border-slate-700 dark:bg-slate-950 ${readOnly || card.hired ? "" : "cursor-grab"}`}
                   >
                     <Link href={`/dashboard/applications/${card.id}`} className="block font-medium hover:underline" dir="auto">
                       {card.name}
@@ -145,7 +145,7 @@ export function KanbanBoard({ locale, stages, cards }: { locale: string; stages:
                         ))}
                       </div>
                     ) : null}
-                    {card.hired ? null : (
+                    {readOnly || card.hired ? null : (
                       <label className="flex items-center gap-2 text-xs text-slate-500">
                         <span>{t("moveTo")}</span>
                         <select

@@ -67,8 +67,8 @@ export default async function CustomRulePage({ params, searchParams }: PageProps
               return a ? (
                 <li key={m.dedupeKey} className="flex flex-wrap items-baseline justify-between gap-2 py-2">
                   <span>
-                    {/* اسم المرشح لمن يعمل على المرشحين */}
-                    {can(user, "candidates.manage") ? <><Link href={`/dashboard/applications/${a.id}`} className="font-medium hover:underline" dir="auto">{a.profile.user.name ?? a.profile.user.email}</Link>{" · "}</> : null}
+                    {/* اسم المرشح لمن يطّلع على المرشحين */}
+                    {can(user, "candidates.view") ? <><Link href={`/dashboard/applications/${a.id}`} className="font-medium hover:underline" dir="auto">{a.profile.user.name ?? a.profile.user.email}</Link>{" · "}</> : null}
                     {ar ? a.job.titleAr : a.job.titleEn}
                   </span>
                   <span className="text-xs text-slate-500">

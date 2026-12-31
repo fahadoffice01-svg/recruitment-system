@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { companyJobs, staffOf } from "@/lib/scope";
-import { JOB_VIEWERS, allows, can, holdersOf, permissionsOf } from "@/lib/roles";
+import { JOB_WORKERS, allows, can, holdersOf, permissionsOf } from "@/lib/roles";
 import type { CurrentUser } from "@/lib/dal";
 import type { Prisma } from "@/generated/prisma/client";
 
@@ -9,7 +9,7 @@ import type { Prisma } from "@/generated/prisma/client";
 export function requisitionScope(user: CurrentUser): Prisma.JobWhereInput {
   return {
     AND: [companyJobs(user), { requisition: { isNot: null } }],
-    ...(allows(user, JOB_VIEWERS) ? {} : { OR: [{ createdById: user.id }, { hiringManagerId: user.id }] }),
+    ...(allows(user, JOB_WORKERS) ? {} : { OR: [{ createdById: user.id }, { hiringManagerId: user.id }] }),
   };
 }
 

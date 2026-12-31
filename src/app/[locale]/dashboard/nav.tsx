@@ -14,7 +14,7 @@ export async function DashboardNav() {
   ];
   items.push({ href: "/dashboard/requisitions", label: t("requisitions") });
   if (allows(user, JOB_VIEWERS)) items.push({ href: "/dashboard/jobs", label: t("jobs") });
-  if (can(user, "candidates.manage")) items.push({ href: "/dashboard/candidates", label: t("candidates") });
+  if (can(user, "candidates.view")) items.push({ href: "/dashboard/candidates", label: t("candidates") });
   items.push({ href: "/dashboard/interviews", label: t("interviews") });
   items.push({ href: "/dashboard/availability", label: t("availability") });
   // لمن هو مدير مباشر لوظيفة

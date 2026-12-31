@@ -19,7 +19,7 @@ const PAGE_SIZE = 50;
 /** البحث في المرشحين: بالاسم أو البريد أو نص السيرة، مع فلترة بالوظيفة والحالة والوسم والتقييم */
 export default async function CandidatesPage({ searchParams }: PageProps<"/[locale]/dashboard/candidates">) {
   const locale = await rootLocale();
-  const user = await requireRole(locale, ["candidates.manage"]);
+  const user = await requireRole(locale, ["candidates.view"]);
   const sp = await searchParams;
   const filter = candidateFilter((key) => sp[key]);
   const { q, job, status, tag, city, rating: minRating, queue } = filter;
@@ -68,11 +68,63 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
     return `/dashboard/candidates?${params.toString()}`;
   };
 
+  const manages = can(user, "candidates.manage");
+  const table = rows.length === 0 ? (
+    <p className="rounded-xl border border-dashed border-slate-300 p-6 text-slate-600 dark:border-slate-700">{t("noResults")}</p>
+  ) : (
+    <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
+      <table className="w-full text-sm">
+        <thead className="bg-slate-50 text-slate-600 dark:bg-slate-900 dark:text-slate-400">
+          <tr>
+            {manages ? <th className="w-10 px-4 py-3"><input type="checkbox" data-select-all aria-label={t("bulkSelectAll")} /></th> : null}
+            <th className="px-4 py-3 text-start font-medium">{t("colCandidate")}</th>
+            <th className="px-4 py-3 text-start font-medium">{t("colJob")}</th>
+            <th className="px-4 py-3 text-start font-medium">{t("colStage")}</th>
+            {scored ? <th className="px-4 py-3 text-start font-medium">{t("score")}</th> : null}
+            <th className="px-4 py-3 text-start font-medium">{t("rating")}</th>
+            <th className="px-4 py-3 text-start font-medium">{t("colDate")}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map((r) => ({ ...r, stuckDays: r.status === "ACTIVE" ? sla.stuckDays(r.stageEnteredAt, r.job.companyId) : null })).map((r) => (
+            <tr key={r.id} className="border-t border-slate-200 dark:border-slate-800">
+              {manages ? <td className="px-4 py-3">
+                <input type="checkbox" name="ids" value={r.id} aria-label={t("bulkSelectOne", { name: r.profile.user.name ?? r.profile.user.email })} />
+              </td> : null}
+              <td className="px-4 py-3">
+                <Link href={`/dashboard/applications/${r.id}`} className="font-medium hover:underline" dir="auto">
+                  {r.profile.user.name ?? r.profile.user.email}
+                </Link>
+                <p className="text-xs text-slate-500">
+                  {[cityName(r.profile.city, locale), r.profile.yearsOfExperience != null ? t("yearsShort", { n: r.profile.yearsOfExperience }) : null, ...r.tags.map((x) => x.tag.name)]
+                    .filter(Boolean)
+                    .join(" · ")}
+                </p>
+              </td>
+              <td className="px-4 py-3">{ar ? r.job.titleAr : r.job.titleEn}</td>
+              <td className="px-4 py-3">
+                {r.status === "ACTIVE" && r.stage ? (ar ? r.stage.nameAr : r.stage.nameEn) : tEnums(`ApplicationStatus.${r.status}`)}
+                {r.stuckDays !== null ? (
+                  <span className="ms-2 rounded bg-red-50 px-1.5 text-xs text-red-700 dark:bg-red-950 dark:text-red-300">
+                    {t("stuckFor", { count: r.stuckDays })}
+                  </span>
+                ) : null}
+              </td>
+              {scored ? <td className="px-4 py-3" data-score>{r.score ?? "-"}</td> : null}
+              <td className="px-4 py-3 text-amber-500">{r.rating ? "★".repeat(r.rating) : "-"}</td>
+              <td className="px-4 py-3">{format.dateTime(r.submittedAt, { dateStyle: "medium" })}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+
   return (
     <div className="mx-auto max-w-6xl space-y-6 px-6 py-12">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <h1 className="text-3xl font-bold">{t("candidatesTitle")}</h1>
-        <Link href="/dashboard/talent-pool" className={secondaryButtonClass}>{t("talentPool")}</Link>
+        {manages ? <Link href="/dashboard/talent-pool" className={secondaryButtonClass}>{t("talentPool")}</Link> : null}
       </div>
 
       <form className="grid gap-3 rounded-xl border border-slate-200 p-4 sm:grid-cols-6 dark:border-slate-800" role="search">
@@ -127,58 +179,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
         </details>
       ) : null}
 
-      <BulkForm key={pageHref(page)} locale={locale} empty={rows.length === 0} reasons={REJECTION_REASONS} stages={stages.map((s) => ({ id: s.id, name: ar ? s.nameAr : s.nameEn }))}>
-      {rows.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-slate-300 p-6 text-slate-600 dark:border-slate-700">{t("noResults")}</p>
-      ) : (
-        <div className="overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800">
-          <table className="w-full text-sm">
-            <thead className="bg-slate-50 text-slate-600 dark:bg-slate-900 dark:text-slate-400">
-              <tr>
-                <th className="w-10 px-4 py-3"><input type="checkbox" data-select-all aria-label={t("bulkSelectAll")} /></th>
-                <th className="px-4 py-3 text-start font-medium">{t("colCandidate")}</th>
-                <th className="px-4 py-3 text-start font-medium">{t("colJob")}</th>
-                <th className="px-4 py-3 text-start font-medium">{t("colStage")}</th>
-                {scored ? <th className="px-4 py-3 text-start font-medium">{t("score")}</th> : null}
-                <th className="px-4 py-3 text-start font-medium">{t("rating")}</th>
-                <th className="px-4 py-3 text-start font-medium">{t("colDate")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => ({ ...r, stuckDays: r.status === "ACTIVE" ? sla.stuckDays(r.stageEnteredAt, r.job.companyId) : null })).map((r) => (
-                <tr key={r.id} className="border-t border-slate-200 dark:border-slate-800">
-                  <td className="px-4 py-3">
-                    <input type="checkbox" name="ids" value={r.id} aria-label={t("bulkSelectOne", { name: r.profile.user.name ?? r.profile.user.email })} />
-                  </td>
-                  <td className="px-4 py-3">
-                    <Link href={`/dashboard/applications/${r.id}`} className="font-medium hover:underline" dir="auto">
-                      {r.profile.user.name ?? r.profile.user.email}
-                    </Link>
-                    <p className="text-xs text-slate-500">
-                      {[cityName(r.profile.city, locale), r.profile.yearsOfExperience != null ? t("yearsShort", { n: r.profile.yearsOfExperience }) : null, ...r.tags.map((x) => x.tag.name)]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
-                  </td>
-                  <td className="px-4 py-3">{ar ? r.job.titleAr : r.job.titleEn}</td>
-                  <td className="px-4 py-3">
-                    {r.status === "ACTIVE" && r.stage ? (ar ? r.stage.nameAr : r.stage.nameEn) : tEnums(`ApplicationStatus.${r.status}`)}
-                    {r.stuckDays !== null ? (
-                      <span className="ms-2 rounded bg-red-50 px-1.5 text-xs text-red-700 dark:bg-red-950 dark:text-red-300">
-                        {t("stuckFor", { count: r.stuckDays })}
-                      </span>
-                    ) : null}
-                  </td>
-                  {scored ? <td className="px-4 py-3" data-score>{r.score ?? "-"}</td> : null}
-                  <td className="px-4 py-3 text-amber-500">{r.rating ? "★".repeat(r.rating) : "-"}</td>
-                  <td className="px-4 py-3">{format.dateTime(r.submittedAt, { dateStyle: "medium" })}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      </BulkForm>
+      {manages ? <BulkForm key={pageHref(page)} locale={locale} empty={rows.length === 0} reasons={REJECTION_REASONS} stages={stages.map((s) => ({ id: s.id, name: ar ? s.nameAr : s.nameEn }))}>{table}</BulkForm> : table}
 
       {pages > 1 ? (
         <nav className="flex items-center justify-center gap-3 text-sm" aria-label={t("pagination")}>

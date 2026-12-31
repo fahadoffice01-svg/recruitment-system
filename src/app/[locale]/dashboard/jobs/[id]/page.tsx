@@ -9,7 +9,7 @@ import { companyOptions } from "@/lib/companies";
 import { db } from "@/lib/db";
 import { requireRole } from "@/lib/dal";
 import { jobScope } from "@/lib/scope";
-import { JOB_VIEWERS, can } from "@/lib/roles";
+import { JOB_VIEWERS, JOB_WORKERS, allows, can } from "@/lib/roles";
 import { jobPolicy } from "@/lib/approvals";
 import { ApprovalProgress, latestApproval } from "@/components/approval-progress";
 import { isComplete, isPreapproved } from "@/lib/job-terms";
@@ -61,6 +61,7 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
   const approver = can(user, "jobs.approve");
   const editor = can(user, "jobs.edit");
   const recruits = can(user, "candidates.manage");
+  const seesCandidates = can(user, "candidates.view");
   const approval = job.approvals[0];
   const chainPending = job.status === "PENDING_APPROVAL" && approval?.status === "PENDING";
   const preapproved = !chainPending && isPreapproved(job, job.requisition);
@@ -130,7 +131,7 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
           </p>
         </div>
         <div className="flex gap-2">
-          {recruits ? <Link href={`/dashboard/jobs/${job.id}/pipeline`} className={buttonClass}>{t("pipeline")}</Link> : null}
+          {seesCandidates ? <Link href={`/dashboard/jobs/${job.id}/pipeline`} className={buttonClass}>{t("pipeline")}</Link> : null}
           {editor ? <Link href={`/dashboard/jobs/${job.id}/edit`} className={secondaryButtonClass}>{t("edit")}</Link> : null}
         </div>
       </div>
@@ -199,7 +200,7 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
         </Section>
       ) : null}
 
-      {job.requisition ? (
+      {job.requisition && (allows(user, JOB_WORKERS) || job.createdById === user.id || job.hiringManagerId === user.id) ? (
         <Section title={tReq("one")}>
           <dl className="grid gap-3 text-sm sm:grid-cols-3">
             <div><dt className="text-xs text-slate-500">{tReq("reason")}</dt><dd>{tReq(`reasons.${job.requisition.reason}`)}</dd></div>

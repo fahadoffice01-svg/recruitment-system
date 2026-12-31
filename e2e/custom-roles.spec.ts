@@ -40,7 +40,7 @@ test("company roles grant exactly their permissions, on screen and on the server
   const publisherRole = await createRole("ناشر", ["jobs.approve"]);
   const analystRole = await createRole("محلل", ["reports.view", "settings.manage"]);
   const offersRole = await createRole("منسق عروض", ["offers.manage"]);
-  expect(await sql(`select permissions from "CustomRole" where id = $1`, [offersRole])).toEqual([{ permissions: ["candidates.manage", "offers.manage"] }]);
+  expect(await sql(`select permissions from "CustomRole" where id = $1`, [offersRole])).toEqual([{ permissions: ["candidates.view", "candidates.manage", "offers.manage"] }]);
   const publisher = await hire("publisher", publisherRole);
   const analyst = await hire("analyst", analystRole);
   const offers = await hire("offers", offersRole);
