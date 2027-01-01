@@ -17,7 +17,8 @@ import { cancelInviteAction,
 import { closeMessagesAction, sendMessageAction } from "@/actions/messages";
 import { MessageForm } from "@/components/message-form";
 import { MessageList } from "@/components/message-list";
-import { openToMessages } from "@/lib/message-rules";
+import { messageTemplates, messageVars } from "@/lib/messages";
+import { fillMessage, openToMessages } from "@/lib/message-rules";
 import { db } from "@/lib/db";
 import { missingMandatory } from "@/lib/requirement-rules";
 import { RequirementActions } from "@/components/pipeline/requirements";
@@ -66,11 +67,11 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
     db.application.findUnique({
       where: { id },
       include: {
-        job: { select: { id: true, companyId: true, location: true, otherLocations: true, titleAr: true, titleEn: true, departmentId: true, openings: true, interviewType: true, interviewMinutes: true, interviewLocation: true, interviewUrl: true, salaryMin: true, salaryMax: true, salaryCurrency: true, hiringManager: { select: { id: true, name: true, email: true, isActive: true } }, criteria: { orderBy: { order: "asc" } }, stages: { where: { requirements: { some: {} } }, orderBy: { order: "asc" }, select: { id: true, nameAr: true, nameEn: true, order: true, requirements: { orderBy: { order: "asc" } } } } } },
+        job: { select: { id: true, companyId: true, company: { select: { nameAr: true, nameEn: true } }, location: true, otherLocations: true, titleAr: true, titleEn: true, departmentId: true, openings: true, interviewType: true, interviewMinutes: true, interviewLocation: true, interviewUrl: true, salaryMin: true, salaryMax: true, salaryCurrency: true, hiringManager: { select: { id: true, name: true, email: true, isActive: true } }, criteria: { orderBy: { order: "asc" } }, stages: { where: { requirements: { some: {} } }, orderBy: { order: "asc" }, select: { id: true, nameAr: true, nameEn: true, order: true, requirements: { orderBy: { order: "asc" } } } } } },
         stage: { select: { nameAr: true, nameEn: true, order: true } },
         requirements: { include: { decidedBy: { select: { name: true, email: true } } } },
         resume: { select: { id: true, fileName: true } },
-        profile: { include: { user: { select: { name: true, email: true } } } },
+        profile: { include: { user: { select: { name: true, email: true, locale: true } } } },
         answers: { include: { question: { select: { textAr: true, textEn: true, isKnockout: true, order: true, type: true, options: true, requiredAnswer: true, weight: true } } } },
         interviews: {
           orderBy: { scheduledAt: "asc" },
@@ -125,6 +126,10 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
   const totalWeight = app.answers.reduce((sum, a) => sum + a.question.weight, 0);
 
   const ar = locale === "ar";
+  // القالب يُدرج بلغة المرشح، لا بلغة من يكتب
+  const templates = full && openToMessages(app.status) ? await messageTemplates(app.job.companyId) : [];
+  const vars = messageVars(app);
+  const insertable = templates.map((x) => ({ id: x.id, name: ar ? x.nameAr : x.nameEn, body: fillMessage(app.profile.user.locale === "ar" ? x.bodyAr : x.bodyEn, vars) }));
   const who = (u: { name: string | null; email: string }) => u.name ?? u.email;
   const dt = (d: Date) => format.dateTime(d, { dateStyle: "medium", timeStyle: "short" });
   const p = app.profile;
@@ -661,7 +666,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                         <button type="submit" className="underline">{tMessages("noReply")}</button>
                       </form>
                     ) : null}
-                    <MessageForm action={sendMessageAction} locale={locale} applicationId={app.id} seen={app.messages.at(-1)?.createdAt.toISOString()} label={tMessages("toCandidate")} />
+                    <MessageForm action={sendMessageAction} locale={locale} applicationId={app.id} seen={app.messages.at(-1)?.createdAt.toISOString()} label={tMessages("toCandidate")} templates={insertable} />
                     <p className="text-xs text-slate-500">{tMessages("staffHint")}</p>
                   </>
                 ) : null}

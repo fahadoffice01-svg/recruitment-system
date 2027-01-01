@@ -3,7 +3,8 @@
 import { startTransition, useActionState, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { bulkAction } from "@/actions/bulk";
-import { MESSAGE_MAX } from "@/lib/message-rules";
+import { TemplateInsert, type InsertableTemplate } from "@/components/template-insert";
+import { MESSAGE_MAX, MESSAGE_VARS } from "@/lib/message-rules";
 import { FormError, buttonClass, inputClass } from "@/components/ui";
 
 type Props = {
@@ -11,13 +12,14 @@ type Props = {
   reasons: readonly string[];
   /** مراحل الوظيفة المختارة في الفلتر؛ فارغة إن لم تُختر وظيفة */
   stages: { id: string; name: string }[];
+  messageTemplates: InsertableTemplate[];
   /** لا نتائج: نُخفي الشريط ونُبقي نتيجة آخر إجراء */
   empty: boolean;
   children: ReactNode;
 };
 
 /** شريط الإجراءات الجماعية حول جدول المرشحين، ومربعات الاختيار داخل الجدول باسم ids */
-export function BulkForm({ locale, reasons, stages, empty, children }: Props) {
+export function BulkForm({ locale, reasons, stages, messageTemplates, empty, children }: Props) {
   const t = useTranslations("Pipeline");
   const [state, dispatch, pending] = useActionState(bulkAction, undefined);
   const [selected, setSelected] = useState(0);
@@ -80,7 +82,11 @@ export function BulkForm({ locale, reasons, stages, empty, children }: Props) {
           <input name="tag" required maxLength={40} placeholder={t("tagPlaceholder")} aria-label={t("tagPlaceholder")} className={`${inputClass} !w-40`} />
         ) : null}
         {operation === "message" ? (
-          <textarea name="message" required maxLength={MESSAGE_MAX} rows={3} placeholder={t("bulkMessageText")} aria-label={t("bulkMessageText")} className={`${inputClass} basis-full`} />
+          <>
+            <TemplateInsert templates={messageTemplates} track />
+            <textarea name="message" required maxLength={MESSAGE_MAX} rows={5} placeholder={t("bulkMessageText")} aria-label={t("bulkMessageText")} className={`${inputClass} basis-full [unicode-bidi:plaintext]`} />
+            <p className="basis-full text-xs text-slate-500">{t("bulkMessageHint", { vars: MESSAGE_VARS.map((v) => `{{${v}}}`).join(" ") })}{messageTemplates.length ? ` ${t("bulkMessageLanguage")}` : ""}</p>
+          </>
         ) : null}
         {operation === "reject" ? (
           <select name="reason" required defaultValue="" aria-label={t("rejectReason")} className={`${inputClass} !w-auto`}>

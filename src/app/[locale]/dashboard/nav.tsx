@@ -26,6 +26,7 @@ export async function DashboardNav() {
     items.push({ href: "/dashboard/settings/stages", label: t("stages") });
     items.push({ href: "/dashboard/settings/automation", label: t("automation") });
     items.push({ href: "/dashboard/settings/emails", label: t("emails") });
+    items.push({ href: "/dashboard/settings/messages", label: t("messageTemplates") });
   }
   if (user.role === "ADMIN") {
     items.push({ href: "/dashboard/settings/approvals", label: t("approvalPolicies") });

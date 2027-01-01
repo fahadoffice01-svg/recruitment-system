@@ -215,6 +215,7 @@ model Company {
   automationRules  CompanyAutomationRule[]
   emailTemplates   CompanyEmailTemplate[]
   stageTemplates   StageTemplate[]         @relation("CompanyTemplates")
+  messageTemplates MessageTemplate[]
   customRules      CustomRule[]
   approvalPolicies ApprovalPolicy[]
   apiKeys          ApiKey[]
@@ -824,6 +825,22 @@ model Note {
 }
 
 /// مراسلة بين فريق التوظيف والمتقدم حول طلب واحد. يراها الطرفان، بخلاف Note
+/// نص جاهز يُدرج عند مراسلة مرشح. للمجموعة كلها، أو لشركة واحدة
+model MessageTemplate {
+  id        String   @id @default(cuid())
+  companyId String?
+  nameAr    String
+  nameEn    String
+  bodyAr    String
+  bodyEn    String
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  company Company? @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([companyId])
+}
+
 model Message {
   id            String    @id @default(cuid())
   applicationId String

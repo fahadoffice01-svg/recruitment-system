@@ -28,7 +28,7 @@ test("the hiring team and the applicant exchange messages inside the application
   const version = async () => (await sql(`select "updatedAt" from "Application" where id=$1`, [appId]))[0].updatedAt.getTime();
   const before = await version();
   await staffForm.locator("textarea").fill("هل يناسبك الدوام <b>المسائي</b>؟\n\nشكرًا لك {{link}}");
-  await staffForm.locator("button").click();
+  await staffForm.locator("button[type=submit]").click();
   await expect(rec.locator("[data-message=team]").filter({ visible: true })).toContainText("الدوام <b>المسائي</b>");
   await expect(staffForm.locator("textarea")).toHaveValue("");
   // مسودة كُتبت بعد الإرسال لا تضيع بالذهاب إلى صفحة أخرى والعودة
@@ -68,7 +68,7 @@ test("the hiring team and the applicant exchange messages inside the application
   await expect(waiting).toBeVisible();
   await reply("سؤال أخير: أين المقر؟");
   await staffForm.locator("textarea").fill("ممتاز");
-  await staffForm.locator("button").click();
+  await staffForm.locator("button[type=submit]").click();
   await expect(rec.locator("[data-message=candidate]").filter({ visible: true })).toHaveCount(3);
   await expect(waiting).toBeVisible();
   await rec.getByRole("button", { name: "لا تحتاج ردًا" }).filter({ visible: true }).click();
