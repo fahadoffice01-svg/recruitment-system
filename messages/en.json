@@ -574,7 +574,16 @@
     "mine": "My jobs only",
     "mineHint": "You are the recruiter or the hiring manager",
     "noMatch": "No matching jobs.",
-    "found": "{count, plural, one {# job} other {# jobs}}"
+    "found": "{count, plural, one {# job} other {# jobs}}",
+    "copy": "Copy job",
+    "copyFrom": "Start from a previous job",
+    "copyInto": "Fill the posting from a previous job",
+    "copyPlaceholder": "Type a job title",
+    "copyFill": "Fill in",
+    "copied": "Copied “{title}” with its questions and criteria. Review it, set the openings and dates, then save.",
+    "copiedInto": "Filled the description, requirements, questions, criteria and interview settings from “{title}”. Nothing changes until you save.",
+    "copyMissing": "The job to copy isn’t available. Choose another one.",
+    "copyDiscard": "Your unsaved changes in this form will be lost. Fill it from the previous job?"
   },
   "Departments": {
     "title": "Departments",
@@ -1144,7 +1153,9 @@
     "searchBroad": "This search is too broad: only the newest results are shown and the count is incomplete. Add a word or choose a job.",
     "bulkMessage": "Send a message",
     "bulkMessageText": "Message text, sent to each candidate separately",
-    "bulkMessageConfirm": "The message will reach the selected candidates ({count}) by email and in their accounts. Continue?"
+    "bulkMessageConfirm": "The message will reach the selected candidates ({count}) by email and in their accounts. Continue?",
+    "staffSearch": "Search by staff name",
+    "staffNone": "No staff member has this name."
   },
   "Settings": {
     "emailsTitle": "Email templates",
@@ -1865,7 +1876,8 @@
       "companyArchived": "This company is archived.",
       "templateMissing": "There is no default pipeline. Contact the administrator."
     },
-    "withdraw": "Withdraw request"
+    "withdraw": "Withdraw request",
+    "copied": "Copied “{title}”. After approval, you can fill the posting from it on the job’s edit page."
   },
   "Privacy": {
     "title": "Privacy notice",
@@ -2277,5 +2289,12 @@
       "closed": "Not sent: this application is no longer open for messages.",
       "tooMany": "You sent many messages within an hour. Please try later."
     }
+  },
+  "JobPicker": {
+    "loading": "Searching…",
+    "none": "No job has this title.",
+    "failed": "Search failed. Try again.",
+    "more": "Show more",
+    "count": "{count, plural, one {# result} other {# results}}"
   }
 }

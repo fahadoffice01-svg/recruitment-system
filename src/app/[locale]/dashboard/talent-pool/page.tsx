@@ -2,6 +2,7 @@ import { getFormatter, getTranslations } from "next-intl/server";
 import { locale as rootLocale } from "next/root-params";
 import { connection } from "next/server";
 import { CityFilter } from "@/components/city-field";
+import { JobPicker } from "@/components/job-picker";
 import { TalentInviteForm } from "@/components/pipeline/talent-invite";
 import { buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
 import { Pagination, pageOf } from "@/components/pagination";
@@ -44,12 +45,8 @@ export default async function TalentPoolPage({ searchParams }: PageProps<"/[loca
   const tag = one(sp.tag).slice(0, 100);
   const years = Math.min(Math.max(Math.trunc(Number(one(sp.years))) || 0, 0), 60);
   const page = pageOf(one(sp.page));
-  const jobs = await db.job.findMany({
-    where: { AND: [jobScope(user), invitableJob()] },
-    orderBy: { publishedAt: "desc" },
-    select: fitSelect,
-  });
-  const job = jobs.find((j) => j.id === one(sp.job));
+  const jobId = one(sp.job);
+  const job = jobId ? ((await db.job.findFirst({ where: { AND: [{ id: jobId }, jobScope(user), invitableJob()] }, select: fitSelect })) ?? undefined) : undefined;
   // من يناسب الوظيفة المختارة، بالقاعدة نفسها التي يُحسب بها العدد عند النشر
   const wantsFit = one(sp.fit) === "1";
   const fit = wantsFit ? job : undefined;
@@ -121,13 +118,10 @@ export default async function TalentPoolPage({ searchParams }: PageProps<"/[loca
           {tags.map((x) => <option key={x.name} value={x.name}>{x.name}</option>)}
         </select>
         <button type="submit" className={buttonClass}>{t("find")}</button>
-        <label className="space-y-1.5 text-sm sm:col-span-3">
+        <div className="space-y-1.5 text-sm sm:col-span-3">
           <span className="font-medium">{t("inviteFor")}</span>
-          <select name="job" defaultValue={job?.id ?? ""} className={inputClass}>
-            <option value="">{t("chooseJob")}</option>
-            {jobs.map((j) => <option key={j.id} value={j.id}>{ar ? j.titleAr : j.titleEn}</option>)}
-          </select>
-        </label>
+          <JobPicker key={job?.id} name="job" label={t("inviteFor")} placeholder={t("chooseJob")} selected={job ? { id: job.id, title: ar ? job.titleAr : job.titleEn } : null} only="invitable" />
+        </div>
         <label className="flex items-center gap-2 text-sm sm:col-span-3 sm:self-end sm:pb-2">
           <input type="checkbox" name="fit" value="1" defaultChecked={wantsFit} />
           {t("fitOnly")}

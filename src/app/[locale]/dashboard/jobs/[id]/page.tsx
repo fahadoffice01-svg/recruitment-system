@@ -133,6 +133,7 @@ export default async function JobDetailPage({ params }: PageProps<"/[locale]/das
         <div className="flex gap-2">
           {seesCandidates ? <Link href={`/dashboard/jobs/${job.id}/pipeline`} className={buttonClass}>{t("pipeline")}</Link> : null}
           {editor ? <Link href={`/dashboard/jobs/${job.id}/edit`} className={secondaryButtonClass}>{t("edit")}</Link> : null}
+          {editor ? <Link href={`/dashboard/${job.company.requireRequisition ? "requisitions" : "jobs"}/new?from=${job.id}`} className={secondaryButtonClass}>{t("copy")}</Link> : null}
         </div>
       </div>
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useActionState, useState, type ComponentProps } from "react";
+import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { saveJobAction } from "@/actions/jobs";
 import { Link } from "@/i18n/navigation";
@@ -98,8 +99,14 @@ const WORKPLACE = ["ONSITE", "HYBRID", "REMOTE"] as const;
 const INTERVIEW_TYPES = ["PHONE", "TECHNICAL", "ONSITE", "FINAL"] as const;
 const QUESTION_TYPES: QuestionType[] = ["YES_NO", "NUMBER", "SHORT_TEXT", "SINGLE_CHOICE"];
 
-export function JobForm({
+/** كل فتح للنموذج من رابط يبدأ من بيانات الخادم، لا مما بقي في صفحة مخفية. والرجوع في المتصفح يبقي ما كُتب */
+export function JobForm(props: ComponentProps<typeof JobFields>) {
+  return <JobFields key={useRouter().bfcacheId} {...props} />;
+}
+
+function JobFields({
   initial,
+  templateId: copiedTemplate,
   companies,
   departments,
   templates,
@@ -108,6 +115,8 @@ export function JobForm({
   hasApplications = false,
 }: {
   initial: JobFormValues;
+  /** قالب مراحل الوظيفة المنسوخة */
+  templateId?: string;
   companies: { id: string; name: string }[];
   departments: { id: string; name: string; companyId: string }[];
   templates: { id: string; name: string; companyId: string | null; defaultFor: string[]; stages: string[] }[];
@@ -124,7 +133,7 @@ export function JobForm({
   const templatesOf = (company: string) => templates.filter((x) => !x.companyId || x.companyId === company);
   // الوظيفة القائمة تبقي مراحلها ما لم يُختر قالب
   const defaultTemplate = (company: string) => (initial.id ? "" : ((templates.find((x) => x.defaultFor.includes(company)) ?? templatesOf(company)[0])?.id ?? ""));
-  const [templateId, setTemplateId] = useState(() => defaultTemplate(companyId));
+  const [templateId, setTemplateId] = useState(() => copiedTemplate ?? defaultTemplate(companyId));
   const template = templates.find((x) => x.id === templateId);
   const [criteria, setCriteria] = useState<CriterionDraft[]>(initial.criteria);
   // نص الخيارات كما يكتبه المستخدم، ويُحوَّل إلى قائمة عند الإرسال
@@ -163,6 +172,11 @@ export function JobForm({
   return (
     <form
       className="space-y-6"
+      // للتنبيه قبل أن تمحو التعبئة من وظيفة سابقة ما لم يُحفظ
+      onChange={(event) => event.currentTarget.setAttribute("data-edited", "")}
+      onClick={(event) => {
+        if ((event.target as HTMLElement).closest("button[type=button]")) event.currentTarget.setAttribute("data-edited", "");
+      }}
       // نرسل يدويًا حتى لا يمسح React الحقول عند ظهور خطأ تحقق
       onSubmit={(event) => {
         event.preventDefault();
