@@ -117,7 +117,8 @@
       "requisitions": "Hiring requests",
       "privacy": "Privacy notice",
       "dataRequests": "Data requests",
-      "security": "Account security"
+      "security": "Account security",
+      "messageTemplates": "Message templates"
     },
     "welcome": "Welcome, {name}",
     "roleLabel": "Your role: {role}",
@@ -785,7 +786,9 @@
       "requirementOfferSent": "The offer has been sent, so items stay settled until the candidate answers or it expires.",
       "holidayConflict": "This day is a public holiday.",
       "offerCity": "Choose the work city from the job's cities.",
-      "messageLength": "Write a message of up to 2000 characters."
+      "messageLength": "Write a message of up to 2000 characters.",
+      "messageVariable": "The text has an unknown placeholder in double braces. Available: name, job and company.",
+      "messageTemplateChanged": "This template was changed or deleted after you opened the page, so nothing was sent. Reload the page and insert it again."
     },
     "notePlaceholder": "Internal note, not visible to the candidate",
     "addNote": "Add note",
@@ -1155,7 +1158,9 @@
     "bulkMessageText": "Message text, sent to each candidate separately",
     "bulkMessageConfirm": "The message will reach the selected candidates ({count}) by email and in their accounts. Continue?",
     "staffSearch": "Search by staff name",
-    "staffNone": "No staff member has this name."
+    "staffNone": "No staff member has this name.",
+    "bulkMessageHint": "{vars} become each candidate’s name, job and company.",
+    "bulkMessageLanguage": "A template you haven’t edited reaches each candidate in their own language."
   },
   "Settings": {
     "emailsTitle": "Email templates",
@@ -1225,7 +1230,11 @@
       "stageOrder": "A pipeline starts with a review stage and ends with offer, then hired.",
       "stageDuplicate": "Two stages have the same name.",
       "stageTemplateChanged": "A colleague changed or deleted this pipeline. Reload the page and try again.",
-      "requirementDuplicate": "One of the stages has two items with the same name."
+      "requirementDuplicate": "One of the stages has two items with the same name.",
+      "messageTemplateInvalid": "The name needs at least 2 characters and the text 10 to 2,000.",
+      "messageVariable": "The text has an unknown placeholder in double braces. Available: name, job and company.",
+      "messageTemplateChanged": "A colleague changed or deleted this template. Reload the page and try again.",
+      "messageTemplateLimit": "The limit is 50 templates. Delete the ones you don’t use."
     },
     "stagesTitle": "Hiring pipelines",
     "stagesIntro": "Prepare a pipeline for each type of job, then choose it when you create one. Changes here don't affect existing jobs. Stage names are internal; applicants don't see them.",
@@ -1265,7 +1274,18 @@
     "removeRequirement": "Remove item {name}",
     "requirementsHint": "A candidate cannot move past this stage until its mandatory items are accepted. Ask only for what you need, and leave ID copies to the last stage before the offer.",
     "groupTemplate": "This pipeline belongs to the whole group. You can use it for the company, but it is edited in the group settings.",
-    "defaultFor": "Default pipeline for: {names}. It cannot be deleted until another one is chosen."
+    "defaultFor": "Default pipeline for: {names}. It cannot be deleted until another one is chosen.",
+    "messagesTitle": "Message templates",
+    "messagesIntro": "Ready-made texts the hiring team inserts when messaging a candidate and can edit before sending. A template is inserted in the candidate’s language.",
+    "messagesVars": "Replaced automatically: {name} candidate’s name, {job} job, {company} company.",
+    "messagesEmpty": "No templates yet.",
+    "messagesSuggest": "Add suggested templates",
+    "messageNameAr": "Template name in Arabic",
+    "messageNameEn": "Template name in English",
+    "messageNew": "New template",
+    "messageDelete": "Delete template",
+    "messageDeleteConfirm": "Delete {name}? This can’t be undone. Messages already sent stay as they are.",
+    "messageGroup": "This template belongs to the whole group and is edited in the group’s settings."
   },
   "Reports": {
     "title": "Reports",
@@ -2288,7 +2308,9 @@
       "length": "Write a message of up to 2000 characters.",
       "closed": "Not sent: this application is no longer open for messages.",
       "tooMany": "You sent many messages within an hour. Please try later."
-    }
+    },
+    "insertTemplate": "Insert",
+    "template": "Template"
   },
   "JobPicker": {
     "loading": "Searching…",

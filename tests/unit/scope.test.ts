@@ -89,7 +89,7 @@ describe("every hiring-team entry point is scoped", () => {
   });
   it("record ids in those actions are known to requireScoped", () => {
     // يُتحقق منها مع سجلها نفسه داخل الإجراء
-    const checkedInPlace = ["companyId", "departmentId", "hiringManagerId", "stageTemplateId", "requirementId", "tagId", "ruleId", "reviewId", "recruiterId", "profileId", "consentId"];
+    const checkedInPlace = ["companyId", "departmentId", "hiringManagerId", "stageTemplateId", "requirementId", "tagId", "ruleId", "reviewId", "recruiterId", "profileId", "consentId", "messageTemplateId"];
     for (const file of files("src/actions", /\.ts$/)) {
       const code = read(file);
       if (!code.includes("requireScoped(")) continue;

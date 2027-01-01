@@ -7,7 +7,8 @@ import { requireScoped } from "@/lib/scope-guard";
 import { logActivity } from "@/lib/activity";
 import { REJECTION_REASONS } from "@/lib/pipeline";
 import { requestReviews } from "@/lib/manager-review";
-import { messageBody, sendToCandidate } from "@/lib/messages";
+import { hasUnknownVar } from "@/lib/message-rules";
+import { messageBody, sendToCandidate, untouchedTemplate } from "@/lib/messages";
 import { moveApplications } from "@/lib/move-applications";
 import { rejectApplication } from "@/lib/reject";
 import { routing } from "@/i18n/routing";
@@ -47,8 +48,12 @@ export async function bulkAction(_prev: BulkState, formData: FormData): Promise<
     case "message": {
       const body = messageBody(formData);
       if (!body) return { error: "messageLength" };
+      if (hasUnknownVar(body)) return { error: "messageVariable" };
+      const template = await untouchedTemplate(user, formData, body);
+      if (template === "changed") return { error: "messageTemplateChanged" };
+      const text = template ?? body;
       done = 0;
-      for (const id of ids) if (await sendToCandidate(user.id, id, body)) done++;
+      for (const id of ids) if (await sendToCandidate(user.id, id, text)) done++;
       break;
     }
     case "tag": {
