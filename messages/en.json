@@ -200,6 +200,10 @@
       "jobsToPrepare": {
         "title": "Approved jobs to publish",
         "hint": "The request is approved. Complete the posting, then publish"
+      },
+      "messages": {
+        "title": "Replies from candidates",
+        "hint": "Answer them, or close those that need no reply"
       }
     }
   },
@@ -771,7 +775,8 @@
       "waiveNeedsManager": "Only someone who approves offers can waive an item.",
       "requirementOfferSent": "The offer has been sent, so items stay settled until the candidate answers or it expires.",
       "holidayConflict": "This day is a public holiday.",
-      "offerCity": "Choose the work city from the job's cities."
+      "offerCity": "Choose the work city from the job's cities.",
+      "messageLength": "Write a message of up to 2000 characters."
     },
     "notePlaceholder": "Internal note, not visible to the candidate",
     "addNote": "Add note",
@@ -921,6 +926,10 @@
       "automation": {
         "team_notified": "Alerted the hiring team by a rule",
         "dismissed": "Dismissed a rule suggestion"
+      },
+      "message": {
+        "sent": "Sent a message to the candidate",
+        "handled": "Closed the candidate's message without a reply"
       }
     },
     "candidatesTitle": "Candidates",
@@ -974,7 +983,8 @@
       "noslot": "No interview time chosen",
       "ready": "Invitation ready to send",
       "expired": "Offer expired",
-      "documents": "Documents to review"
+      "documents": "Documents to review",
+      "messages": "Replies waiting for an answer"
     },
     "needsMyFeedback": "Needs my feedback",
     "editInterview": "Edit interview",
@@ -1131,7 +1141,10 @@
     "anySite": "All cities of this job",
     "siteAccepted": "Would work in {city}",
     "accepts": "Accepts: {cities}",
-    "searchBroad": "This search is too broad: only the newest results are shown and the count is incomplete. Add a word or choose a job."
+    "searchBroad": "This search is too broad: only the newest results are shown and the count is incomplete. Add a word or choose a job.",
+    "bulkMessage": "Send a message",
+    "bulkMessageText": "Message text, sent to each candidate separately",
+    "bulkMessageConfirm": "The message will reach the selected candidates ({count}) by email and in their accounts. Continue?"
   },
   "Settings": {
     "emailsTitle": "Email templates",
@@ -1175,7 +1188,9 @@
       "job_report_ready": "Job closing report",
       "pool_invited": "Talent pool invitation to apply",
       "pool_expiring": "Talent pool consent ending soon",
-      "job_talent_match": "Talent pool matches for a published job"
+      "job_talent_match": "Talent pool matches for a published job",
+      "message_to_candidate": "Message from the hiring team",
+      "message_to_team": "Candidate's reply to a message"
     },
     "audience": {
       "candidate": "To the candidate",
@@ -2244,5 +2259,23 @@
     "submitted": "Applied on",
     "openings": "Openings",
     "acceptedCities": "Accepted work cities"
+  },
+  "Messages": {
+    "title": "Messages",
+    "team": "Hiring team",
+    "you": "You",
+    "send": "Send",
+    "sent": "Sent.",
+    "toCandidate": "Write a message to the candidate",
+    "toTeam": "Write your reply to the hiring team",
+    "staffHint": "It reaches the candidate by email and in their account, so leave out sensitive data. Everyone who can see candidates can read the conversation.",
+    "waiting": "Waiting for your reply.",
+    "noReply": "No reply needed",
+    "ended": "Messaging ended when the application was closed.",
+    "errors": {
+      "length": "Write a message of up to 2000 characters.",
+      "closed": "Not sent: this application is no longer open for messages.",
+      "tooMany": "You sent many messages within an hour. Please try later."
+    }
   }
 }

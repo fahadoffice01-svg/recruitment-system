@@ -17,6 +17,8 @@ export type EmailJob = {
   interviewId?: string;
   /** لمقيّم أُزيل من المقابلة: ملف تقويم يحذف الموعد من تقويمه */
   removed?: { start: string; durationMinutes: number };
+  /** رسالة إلى المتقدم: يُقرأ نصها عند الإرسال، فلا يبقى في الطابور بعد حذف حسابه */
+  messageId?: string;
   /** رسالة من بنك المواهب: لا تُرسل إن انتهت الموافقة قبل وصول دورها */
   pool?: { consentId?: string; companyId?: string };
 };

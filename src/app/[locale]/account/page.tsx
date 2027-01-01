@@ -5,6 +5,10 @@ import { respondOfferAction, withdrawAction } from "@/actions/candidate";
 import { InterviewActions } from "@/components/candidate/interview-actions";
 import { SlotPicker } from "@/components/candidate/slot-picker";
 import { CompanyLogo } from "@/components/company-logo";
+import { replyMessageAction } from "@/actions/messages";
+import { MessageForm } from "@/components/message-form";
+import { MessageList } from "@/components/message-list";
+import { openToMessages } from "@/lib/message-rules";
 import { db } from "@/lib/db";
 import { listCompanies } from "@/lib/jobs";
 import { cityName, cityNames } from "@/lib/cities";
@@ -35,8 +39,9 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
   const { applied, pool: poolResult } = await searchParams;
   await connection();
   const now = new Date();
-  const [t, tEnums, format, companies, applications] = await Promise.all([
+  const [t, tMessages, tEnums, format, companies, applications] = await Promise.all([
     getTranslations("Account"),
+    getTranslations("Messages"),
     getTranslations("Enums"),
     getFormatter(),
     listCompanies(),
@@ -62,6 +67,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
           orderBy: { scheduledAt: "asc" },
           select: { id: true, type: true, scheduledAt: true, durationMinutes: true, location: true, meetingUrl: true, status: true, updatedAt: true },
         },
+        messages: { orderBy: { createdAt: "asc" }, select: { id: true, fromCandidate: true, body: true, createdAt: true } },
         invites: { where: { status: "OPEN", expiresAt: { gt: now } }, include: { interviewers: { select: { userId: true } } } },
         // المتقدم يرى العرض بعد اعتماده وإرساله فقط
         offer: { where: { status: { in: ["SENT", "ACCEPTED", "DECLINED"] } }, omit: { rangeReason: true } },
@@ -193,6 +199,13 @@ export default async function AccountPage({ searchParams }: PageProps<"/[locale]
                     </div>
                   ))
                 : null}
+              {a.messages.length ? (
+                <div data-messages className="space-y-3 rounded-lg border border-slate-200 p-4 text-sm dark:border-slate-700">
+                  <h3 className="font-medium">{tMessages("title")}</h3>
+                  <MessageList mine="candidate" items={a.messages.map((m) => ({ ...m, name: m.fromCandidate ? tMessages("you") : tMessages("team") }))} />
+                  {openToMessages(a.status) ? <MessageForm action={replyMessageAction} locale={locale} applicationId={a.id} label={tMessages("toTeam")} /> : <p className="text-slate-500">{tMessages("ended")}</p>}
+                </div>
+              ) : null}
               {documentsOf(a).length ? (
                 <div data-documents className="space-y-3 rounded-lg bg-slate-50 p-4 text-sm dark:bg-slate-900">
                   <div className="space-y-1">

@@ -300,6 +300,22 @@ export const EMAIL_EVENTS = {
     bodyAr: "مرحبًا {{name}}،\n\nلم نتمكن من قبول المستند \"{{document}}\" لوظيفة {{job}}.\nالسبب: {{note}}\n\nارفع نسخة أخرى من حسابك.",
     bodyEn: "Hello {{name}},\n\nWe could not accept the document \"{{document}}\" for {{job}}.\nReason: {{note}}\n\nPlease upload another copy in your account.",
   },
+  "message.to_candidate": {
+    audience: "candidate",
+    vars: ["name", "job", "message", "link"],
+    subjectAr: "رسالة من فريق التوظيف: {{job}}",
+    subjectEn: "A message from the hiring team: {{job}}",
+    bodyAr: "مرحبًا {{name}}،\n\nوصلتك رسالة من فريق التوظيف بخصوص طلبك على {{job}}:\n\n{{message}}\n\nللرد افتح حسابك. لا يصلنا الرد على هذا البريد.",
+    bodyEn: "Hello {{name}},\n\nThe hiring team sent you a message about your application for {{job}}:\n\n{{message}}\n\nTo reply, open your account. Replies to this email do not reach us.",
+  },
+  "message.to_team": {
+    audience: "staff",
+    vars: ["candidate", "job", "link"],
+    subjectAr: "رد من {{candidate}} على {{job}}",
+    subjectEn: "{{candidate}} replied about {{job}}",
+    bodyAr: "ردّ {{candidate}} على رسالتك بخصوص وظيفة {{job}}. افتح ملفه لقراءة الرد.",
+    bodyEn: "{{candidate}} replied to your message about {{job}}. Open the application to read it.",
+  },
   "offer.sent": {
     audience: "candidate",
     vars: ["name", "job", "deadline", "link"],

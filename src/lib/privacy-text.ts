@@ -46,7 +46,7 @@ export function defaultNotice({ months, days }: { months: number | null; days: n
 - بيانات الحساب: الاسم والبريد الإلكتروني وكلمة مرور تُحفظ مشفرة.
 - بيانات الملف: الجوال والمدينة وسنوات الخبرة والروابط المهنية، وكلها اختيارية.
 - بيانات التقديم: السيرة الذاتية وإجاباتك عن أسئلة الوظيفة، والرسالة التعريفية إن كتبتها.
-- ما ينتج عن التوظيف: مواعيد المقابلات وتقييمها، والعرض الوظيفي، والمستندات التي نطلبها منك في مراحل لاحقة.
+- ما ينتج عن التوظيف: مواعيد المقابلات وتقييمها، والعرض الوظيفي، ومراسلاتك مع فريق التوظيف، والمستندات التي نطلبها منك في مراحل لاحقة.
 
 الاسم والبريد والسيرة وأسئلة الوظيفة لازمة للتقديم، ولا يمكننا استقبال طلبك بدونها.
 
@@ -87,7 +87,7 @@ export function defaultNotice({ months, days }: { months: number | null; days: n
 - Account data: your name, email address and a password stored in encrypted form.
 - Profile data: mobile number, city, years of experience and professional links, all optional.
 - Application data: your resume, your answers to the job questions, and a cover letter if you write one.
-- Data created during hiring: interview times and evaluations, the job offer, and documents we ask you for in later stages.
+- Data created during hiring: interview times and evaluations, the job offer, your messages with the hiring team, and documents we ask you for in later stages.
 
 Your name, email, resume and the job questions are needed to apply. We cannot receive your application without them.
 

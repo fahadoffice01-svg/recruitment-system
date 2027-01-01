@@ -7,6 +7,7 @@ import { requireScoped } from "@/lib/scope-guard";
 import { logActivity } from "@/lib/activity";
 import { REJECTION_REASONS } from "@/lib/pipeline";
 import { requestReviews } from "@/lib/manager-review";
+import { messageBody, sendToCandidate } from "@/lib/messages";
 import { moveApplications } from "@/lib/move-applications";
 import { rejectApplication } from "@/lib/reject";
 import { routing } from "@/i18n/routing";
@@ -15,7 +16,7 @@ export type BulkState = { error?: string; done?: number; skipped?: number } | un
 
 const MAX = 50;
 
-/** إجراء واحد على عدة طلبات: رفض أو نقل مرحلة أو إرسال إلى المدير المباشر أو وسم. يتخطى الطلبات غير النشطة ويعيد عددها */
+/** إجراء واحد على عدة طلبات: رفض أو نقل مرحلة أو إرسال إلى المدير المباشر أو رسالة أو وسم. يتخطى الطلبات غير النشطة ويعيد عددها */
 export async function bulkAction(_prev: BulkState, formData: FormData): Promise<BulkState> {
   const raw = String(formData.get("locale") ?? "");
   const user = await requireScoped(hasLocale(routing.locales, raw) ? raw : routing.defaultLocale, ["candidates.manage"], formData);
@@ -41,6 +42,13 @@ export async function bulkAction(_prev: BulkState, formData: FormData): Promise<
     }
     case "review": {
       done = await requestReviews(user, ids);
+      break;
+    }
+    case "message": {
+      const body = messageBody(formData);
+      if (!body) return { error: "messageLength" };
+      done = 0;
+      for (const id of ids) if (await sendToCandidate(user.id, id, body)) done++;
       break;
     }
     case "tag": {

@@ -14,6 +14,10 @@ import { cancelInviteAction,
   removeTagAction,
   reopenApplicationAction,
 } from "@/actions/pipeline";
+import { closeMessagesAction, sendMessageAction } from "@/actions/messages";
+import { MessageForm } from "@/components/message-form";
+import { MessageList } from "@/components/message-list";
+import { openToMessages } from "@/lib/message-rules";
 import { db } from "@/lib/db";
 import { missingMandatory } from "@/lib/requirement-rules";
 import { RequirementActions } from "@/components/pipeline/requirements";
@@ -53,8 +57,9 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
   // راتب العرض لمن يجهّزه أو يعتمده
   const seesOffer = full && allows(user, OFFER_VIEWERS);
 
-  const [t, tEnums, tRoles, format, app] = await Promise.all([
+  const [t, tMessages, tEnums, tRoles, format, app] = await Promise.all([
     getTranslations("Pipeline"),
+    getTranslations("Messages"),
     getTranslations("Enums"),
     getTranslations("Roles"),
     getFormatter(),
@@ -78,6 +83,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
           },
         },
         notes: { orderBy: { createdAt: "desc" }, include: { author: { select: { id: true, name: true, email: true } } } },
+        messages: { orderBy: { createdAt: "asc" }, include: { author: { select: { name: true, email: true } } } },
         tags: { include: { tag: true } },
         offer: true,
         approvals: latestApproval,
@@ -641,6 +647,26 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                 <button type="submit" className={secondaryButtonClass}>{t("add")}</button>
               </form> : null}
             </Section> : null}
+
+            {(full && openToMessages(app.status)) || app.messages.length ? (
+              <Section title={tMessages("title")}>
+                {app.messages.length ? <MessageList mine="team" items={app.messages.map((m) => ({ ...m, name: m.fromCandidate ? who(p.user) : m.author ? who(m.author) : tMessages("team") }))} /> : null}
+                {full && openToMessages(app.status) ? (
+                  <>
+                    {app.messages.some((m) => m.fromCandidate && !m.handledAt) ? (
+                      <form action={closeMessagesAction} className="flex flex-wrap items-center gap-2 text-sm">
+                        {hidden("applicationId", app.id)}
+                        <input type="hidden" name="seen" value={app.messages.at(-1)!.createdAt.toISOString()} />
+                        <span data-message-waiting className="text-amber-800 dark:text-amber-300">{tMessages("waiting")}</span>
+                        <button type="submit" className="underline">{tMessages("noReply")}</button>
+                      </form>
+                    ) : null}
+                    <MessageForm action={sendMessageAction} locale={locale} applicationId={app.id} seen={app.messages.at(-1)?.createdAt.toISOString()} label={tMessages("toCandidate")} />
+                    <p className="text-xs text-slate-500">{tMessages("staffHint")}</p>
+                  </>
+                ) : null}
+              </Section>
+            ) : null}
 
             {full || app.notes.length ? <Section title={t("notes")}>
               {full ? <NoteForm locale={locale} applicationId={app.id} /> : null}

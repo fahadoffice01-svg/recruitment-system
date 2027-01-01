@@ -3,6 +3,7 @@
 import { startTransition, useActionState, useState, type FormEvent, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { bulkAction } from "@/actions/bulk";
+import { MESSAGE_MAX } from "@/lib/message-rules";
 import { FormError, buttonClass, inputClass } from "@/components/ui";
 
 type Props = {
@@ -42,6 +43,7 @@ export function BulkForm({ locale, reasons, stages, empty, children }: Props) {
     event.preventDefault();
     const form = event.currentTarget;
     if (operation === "reject" && !window.confirm(t("bulkRejectConfirm", { count: selected }))) return;
+    if (operation === "message" && !window.confirm(t("bulkMessageConfirm", { count: selected }))) return;
     const data = new FormData(form);
     for (const box of form.querySelectorAll<HTMLInputElement>("input[type=checkbox]")) {
       box.checked = false;
@@ -60,6 +62,7 @@ export function BulkForm({ locale, reasons, stages, empty, children }: Props) {
         <select name="operation" value={operation} onChange={(e) => setOperation(e.target.value)} aria-label={t("bulkOperation")} className={`${inputClass} !w-auto`}>
           <option value="move">{t("bulkMove")}</option>
           <option value="review">{t("bulkReview")}</option>
+          <option value="message">{t("bulkMessage")}</option>
           <option value="tag">{t("bulkTag")}</option>
           <option value="reject">{t("bulkReject")}</option>
         </select>
@@ -75,6 +78,9 @@ export function BulkForm({ locale, reasons, stages, empty, children }: Props) {
         ) : null}
         {operation === "tag" ? (
           <input name="tag" required maxLength={40} placeholder={t("tagPlaceholder")} aria-label={t("tagPlaceholder")} className={`${inputClass} !w-40`} />
+        ) : null}
+        {operation === "message" ? (
+          <textarea name="message" required maxLength={MESSAGE_MAX} rows={3} placeholder={t("bulkMessageText")} aria-label={t("bulkMessageText")} className={`${inputClass} basis-full`} />
         ) : null}
         {operation === "reject" ? (
           <select name="reason" required defaultValue="" aria-label={t("rejectReason")} className={`${inputClass} !w-auto`}>
