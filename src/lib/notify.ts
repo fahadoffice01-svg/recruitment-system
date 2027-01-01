@@ -252,6 +252,28 @@ export async function notifyDocumentRejected(applicationId: string, requirementI
   );
 }
 
+/** رسالة فريق التوظيف بنصها إلى المتقدم، والرد من حسابه */
+export async function notifyCandidateMessage(messageId: string) {
+  const message = await db.message.findUnique({ where: { id: messageId }, select: { applicationId: true } });
+  const app = message && (await loadApplication(message.applicationId));
+  if (!app) return;
+  const c = app.profile.user;
+  const jobs = jobsFor("message.to_candidate", [c], (l) => ({ name: c.name ?? c.email, job: title(app.job, l), link: `${appUrl()}/${l}/account` }));
+  await send(app.job, jobs.map((j) => ({ ...j, messageId })));
+}
+
+/** رد المتقدم: إلى آخر من راسله ما دام يعمل على المرشحين، وإلا ففريق التوظيف. بلا نص الرسالة */
+export async function notifyTeamMessage(applicationId: string) {
+  const [app, last] = await Promise.all([
+    loadApplication(applicationId),
+    db.message.findFirst({ where: { applicationId, fromCandidate: false }, orderBy: { createdAt: "desc" }, select: { author: colleague } }),
+  ]);
+  if (!app) return;
+  const c = app.profile.user;
+  const to = stillWorksOn(last?.author, app.job.companyId, ["candidates.manage"]) ? [last.author] : await hiringTeam(app.jobId);
+  await send(app.job, jobsFor("message.to_team", to, (l) => ({ candidate: c.name ?? c.email, job: title(app.job, l), link: `${appUrl()}/${l}/dashboard/applications/${app.id}` })));
+}
+
 export async function notifyOfferResponded(applicationId: string, accepted: boolean) {
   const app = await loadApplication(applicationId);
   if (!app) return;

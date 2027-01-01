@@ -41,6 +41,7 @@ async function readData(profileId: string) {
           job: { select: { titleAr: true, titleEn: true, company: { select: { nameAr: true, nameEn: true } } } },
           answers: { orderBy: { question: { order: "asc" } }, select: { value: true, question: { select: { textAr: true, textEn: true, type: true } } } },
           interviews: { orderBy: { scheduledAt: "asc" }, select: { type: true, status: true, scheduledAt: true, durationMinutes: true, location: true, meetingUrl: true, candidateNote: true } },
+          messages: { orderBy: { createdAt: "asc" }, select: { fromCandidate: true, body: true, createdAt: true } },
           // ما أُرسل إليه فقط، كما في صفحة حسابه
           offer: { where: { status: { not: "DRAFT" } }, select: { salary: true, currency: true, location: true, startDate: true, status: true, sentAt: true, expiresAt: true, respondedAt: true } },
           requirements: {
@@ -80,7 +81,7 @@ export async function prepareExport(profileId: string, locale: "ar" | "en") {
     })),
   }));
 
-  const [t, tAccount, tProfile, tEnums, tPrivacy, tApply, tPool, tRequest, format, notice] = await Promise.all([
+  const [t, tAccount, tProfile, tEnums, tPrivacy, tApply, tPool, tRequest, tMessages, format, notice] = await Promise.all([
     getTranslations({ locale, namespace: "Export" }),
     getTranslations({ locale, namespace: "Account" }),
     getTranslations({ locale, namespace: "Profile" }),
@@ -89,6 +90,7 @@ export async function prepareExport(profileId: string, locale: "ar" | "en") {
     getTranslations({ locale, namespace: "Apply" }),
     getTranslations({ locale, namespace: "TalentPool" }),
     getTranslations({ locale, namespace: "DataRequests" }),
+    getTranslations({ locale, namespace: "Messages" }),
     getFormatter({ locale }),
     db.privacyNotice.findFirst({ orderBy: { number: "desc" }, select: { contact: true } }),
   ]);
@@ -117,6 +119,7 @@ export async function prepareExport(profileId: string, locale: "ar" | "en") {
           resume: file(a.resumePath),
           answers: a.answers.map((x) => ({ questionAr: x.question.textAr, questionEn: x.question.textEn, answer: x.value })),
           interviews: a.interviews,
+          messages: a.messages,
           offer: a.offer,
           documents: a.documents.map((d) => ({ nameAr: d.name.nameAr, nameEn: d.name.nameEn, status: d.status, reason: d.reason, file: file(d.path) })),
         })),
@@ -200,6 +203,7 @@ export async function prepareExport(profileId: string, locale: "ar" | "en") {
                   [time(i.scheduledAt), t("minutes", { count: i.durationMinutes }), tEnums(`InterviewStatus.${i.status}`), i.location, i.meetingUrl, i.candidateNote ? `${t("note")}: ${i.candidateNote}` : null].filter(Boolean).join("\n"),
                 ] as [string, string],
             ),
+            ...a.messages.map((m) => [`${tMessages(m.fromCandidate ? "you" : "team")} · ${time(m.createdAt)}`, m.body] as [string, string]),
             ...(a.offer
               ? [
                   [

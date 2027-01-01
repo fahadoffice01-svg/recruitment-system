@@ -39,6 +39,9 @@ export async function sendEmailJob(job: EmailJob) {
   }
   // غادر بنك المواهب أو مدّد موافقته بعد إضافة الرسالة
   if (job.pool && !(await stillPooled(job.userId, job.pool))) return;
+  // حُذفت مع الطلب أو الحساب قبل أن يصل دورها
+  const written = job.messageId ? await db.message.findUnique({ where: { id: job.messageId }, select: { body: true } }) : null;
+  if (job.messageId && !written) return;
   const locale = user.locale;
   const defaults = EMAIL_EVENTS[job.event];
   const { event, companyId } = job;
@@ -55,7 +58,9 @@ export async function sendEmailJob(job: EmailJob) {
   const vars =
     job.event === "auth.password_reset"
       ? { name: user.name ?? user.email, link: `${appUrl()}/${locale}/reset-password?token=${await createResetToken(job.userId)}` }
-      : job.vars;
+      : written
+        ? { ...job.vars, message: written.body }
+        : job.vars;
   // الشعار مرفق داخل الرسالة، فلا يطلبه برنامج البريد من الخادم ولا يكشف وقت فتحها. إن تعذرت قراءته تصل الرسالة باسم الشركة
   const image = logo ? await loadLogo(logo) : null;
   const message = renderEmail(template, vars, locale, { company, linkLabel: LINK_LABEL[locale], leaveLabel: LEAVE_LABEL[locale], logo: image && { cid: LOGO_CID, width: image.width, height: image.height } });

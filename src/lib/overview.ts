@@ -7,18 +7,19 @@ import { isHiringDone, remainingWhere } from "@/lib/jobs";
 import { decidableSteps } from "@/lib/approvals";
 import { pendingReviewsWhere } from "@/lib/manager-review";
 import { loadSla, type Sla } from "@/lib/company-settings";
+import { MESSAGE_STATUSES } from "@/lib/message-rules";
 import type { Prisma } from "@/generated/prisma/client";
 
 const TOP = 5;
 
-export type QueueKey = "feedbackDue" | "approvals" | "reviews" | "invitesReady" | "managerAccepted" | "managerDeclined" | "jobsToApprove" | "jobsToPrepare" | "offersToSend" | "offersExpired" | "documents" | "suggestions" | "automation" | "wrapUp" | "reschedules" | "inviteExpired" | "stuck" | "newApplications" | "upcoming";
+export type QueueKey = "feedbackDue" | "approvals" | "reviews" | "invitesReady" | "managerAccepted" | "managerDeclined" | "jobsToApprove" | "jobsToPrepare" | "offersToSend" | "offersExpired" | "documents" | "messages" | "suggestions" | "automation" | "wrapUp" | "reschedules" | "inviteExpired" | "stuck" | "newApplications" | "upcoming";
 export type QueueItem = { id: string; href: string; title: string; jobAr: string; jobEn: string; date: Date };
 export type Queue = { key: QueueKey; count: number; items: QueueItem[]; allHref?: string };
 
 const PENDING_RUN = ["SUGGESTED", "SCHEDULED"] as const;
 
 /** قوائم المرشحين نفسها في لوحة المهام وفي فلتر صفحة المرشحين */
-export const CANDIDATE_QUEUES = ["stuck", "new", "ready", "accepted", "declined", "noslot", "documents", "offers", "expired"] as const;
+export const CANDIDATE_QUEUES = ["stuck", "new", "ready", "accepted", "declined", "noslot", "documents", "messages", "offers", "expired"] as const;
 export type CandidateQueue = (typeof CANDIDATE_QUEUES)[number];
 
 export function candidateQueueWhere(queue: CandidateQueue, now: Date, sla: Sla): Prisma.ApplicationWhereInput {
@@ -43,6 +44,9 @@ export function candidateQueueWhere(queue: CandidateQueue, now: Date, sla: Sla):
     case "documents":
       // رفع المرشح مستندًا وينتظر قبوله أو طلب بديل
       return { status: "ACTIVE", requirements: { some: { status: "SUBMITTED" } } };
+    case "messages":
+      // رد المرشح على رسالة ولم يُجب بعد
+      return { status: { in: [...MESSAGE_STATUSES] }, messages: { some: { fromCandidate: true, handledAt: null } } };
     case "expired":
       return { status: "ACTIVE", offer: { status: "SENT", expiresAt: { lte: now } } };
     case "offers":
@@ -264,6 +268,20 @@ export async function getWorkQueues(user: CurrentUser, now = new Date()): Promis
       interviewQueue("reschedules", { status: "RESCHEDULE_REQUESTED", application: inScope({ status: "ACTIVE" }) }, true, "/dashboard/interviews"),
       applicationQueue("inviteExpired", inScope(candidateQueueWhere("noslot", now, sla)), "stageEnteredAt", "/dashboard/candidates?queue=noslot"),
       applicationQueue("documents", inScope(candidateQueueWhere("documents", now, sla)), "stageEnteredAt", "/dashboard/candidates?queue=documents"),
+      (async (): Promise<Queue> => {
+        const application = inScope(candidateQueueWhere("messages", now, sla));
+        const [count, rows] = await Promise.all([
+          db.application.count({ where: application }),
+          // الأقدم انتظارًا أولًا، ومرشح واحد في كل سطر
+          db.message.findMany({ where: { fromCandidate: true, handledAt: null, application }, distinct: ["applicationId"], orderBy: { createdAt: "asc" }, take: TOP, select: { applicationId: true, createdAt: true, application: { select: { job: jobTitle, profile: person } } } }),
+        ]);
+        return {
+          key: "messages",
+          count,
+          allHref: "/dashboard/candidates?queue=messages",
+          items: rows.map((m) => ({ id: m.applicationId, href: `/dashboard/applications/${m.applicationId}`, title: m.application.profile.user.name ?? m.application.profile.user.email, jobAr: m.application.job.titleAr, jobEn: m.application.job.titleEn, date: m.createdAt })),
+        };
+      })(),
       applicationQueue("invitesReady", inScope(candidateQueueWhere("ready", now, sla)), "stageEnteredAt", "/dashboard/candidates?queue=ready"),
       applicationQueue("managerAccepted", inScope(candidateQueueWhere("accepted", now, sla)), "stageEnteredAt", "/dashboard/candidates?queue=accepted"),
       applicationQueue("managerDeclined", inScope(candidateQueueWhere("declined", now, sla)), "stageEnteredAt", "/dashboard/candidates?queue=declined"),

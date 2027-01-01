@@ -62,6 +62,7 @@ model User {
   interviewers     InterviewerOnInterview[]
   feedbacks        InterviewFeedback[]
   notes            Note[]
+  messages         Message[]
   activities       ActivityLog[]
   automationRuns   AutomationRun[]
   customRules      CustomRule[]
@@ -590,6 +591,7 @@ model Application {
   answers        ScreeningAnswer[]
   interviews     Interview[]
   notes          Note[]
+  messages       Message[]
   tags           TagOnApplication[]
   offer          Offer?
   approvals      ApprovalRequest[]
@@ -819,6 +821,25 @@ model Note {
 
   application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
   author      User        @relation(fields: [authorId], references: [id], onDelete: Cascade)
+}
+
+/// مراسلة بين فريق التوظيف والمتقدم حول طلب واحد. يراها الطرفان، بخلاف Note
+model Message {
+  id            String    @id @default(cuid())
+  applicationId String
+  fromCandidate Boolean   @default(false)
+  // الموظف الذي كتبها. فارغ لرسالة المتقدم، أو لموظف حُذف حسابه
+  authorId      String?
+  body          String
+  createdAt     DateTime  @default(now())
+  // لرسالة المتقدم: وقت الرد عليها أو إغلاقها بلا رد، وفارغ يعني أنها تنتظر فريق التوظيف
+  handledAt     DateTime?
+
+  application Application @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  author      User?       @relation(fields: [authorId], references: [id], onDelete: SetNull)
+
+  @@index([applicationId, createdAt])
+  @@index([fromCandidate, handledAt])
 }
 
 model Tag {
