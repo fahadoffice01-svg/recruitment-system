@@ -14,6 +14,7 @@ import {
   updateInterviewAction,
   type PipelineState,
 } from "@/actions/pipeline";
+import { StaffChecklist } from "@/components/staff-checklist";
 import { FormError, buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
 import { isAboveRange } from "@/lib/approval-policy";
 
@@ -161,17 +162,7 @@ export function InterviewForm({
           <input name="meetingUrl" type="url" maxLength={500} defaultValue={existing?.meetingUrl} placeholder="https://" className={inputClass} dir="ltr" />
         </label>
       </div>
-      <fieldset className="space-y-1 text-sm">
-        <legend className="font-medium">{t("interviewers")}</legend>
-        <div className="flex flex-wrap gap-x-4 gap-y-1">
-          {staff.map((s) => (
-            <label key={s.id} className="flex items-center gap-2">
-              <input type="checkbox" name="interviewerIds" value={s.id} defaultChecked={existing?.interviewerIds.includes(s.id)} />
-              <span dir="auto">{s.name}</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
+      <StaffChecklist name="interviewerIds" label={t("interviewers")} staff={staff} selected={existing?.interviewerIds} />
       <button type="submit" disabled={pending} className={buttonClass}>{t(existing ? "saveInterview" : "schedule")}</button>
     </form>
   );

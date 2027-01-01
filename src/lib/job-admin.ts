@@ -1,10 +1,14 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { STAFF_ROLES } from "@/lib/roles";
+import { getFormatter, getTranslations } from "next-intl/server";
+import { companyOptions } from "@/lib/companies";
+import { JOB_VIEWERS, STAFF_ROLES, allows } from "@/lib/roles";
 import type { CurrentUser } from "@/lib/dal";
 import { utcToZonedLocal } from "@/lib/pipeline";
 import { parseRequirements } from "@/lib/requirement-rules";
 import { jobScope, staffOf } from "@/lib/scope";
+import { searchJobs } from "@/lib/search";
+import { invitableJob } from "@/lib/talent-pool";
 import type { JobFormValues } from "@/components/jobs/job-form";
 
 /** بيانات وظيفة لنموذج التعديل في لوحة التحكم (بدون تخزين مؤقت) */
@@ -14,6 +18,7 @@ export async function getJobForEdit(user: CurrentUser, id: string) {
     include: {
       questions: { orderBy: { order: "asc" } },
       criteria: { orderBy: { order: "asc" } },
+      archive: { select: { jobId: true } },
       _count: { select: { applications: true } },
     },
   });
@@ -57,7 +62,54 @@ export async function getJobForEdit(user: CurrentUser, id: string) {
     })),
     criteria: job.criteria.map((c) => ({ nameAr: c.nameAr, nameEn: c.nameEn, weight: c.weight })),
   };
-  return { values, applicationCount: job._count.applications };
+  // ما حُذف من الطلبات يبقي الأسئلة مقفلة كما في saveJobAction
+  return { values, hasApplications: job._count.applications > 0 || !!job.archive };
+}
+
+/** اختيار وظيفة بالكتابة: ما يكفي للتفريق بين وظيفتين بالمسمى نفسه */
+export type JobChoice = { id: string; title: string; hint: string };
+
+export async function jobChoices(user: CurrentUser, { q, invitable, exclude, limit, locale }: { q: string; invitable: boolean; exclude?: string; limit: number; locale: "ar" | "en" }): Promise<{ rows: JobChoice[]; more: boolean } | null> {
+  if (!allows(user, JOB_VIEWERS)) return null;
+  const [t, format, companies, rows] = await Promise.all([
+    getTranslations({ locale, namespace: "Enums" }),
+    getFormatter({ locale }),
+    companyOptions(user, locale),
+    db.job.findMany({
+      where: { AND: [jobScope(user), q ? { id: { in: await searchJobs(q) } } : {}, invitable ? invitableJob() : {}, exclude ? { id: { not: exclude } } : {}] },
+      orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+      take: limit + 1,
+      select: { id: true, titleAr: true, titleEn: true, status: true, createdAt: true, company: { select: { nameAr: true, nameEn: true } } },
+    }),
+  ]);
+  const ar = locale === "ar";
+  const choices = rows.slice(0, limit).map((j) => ({
+    id: j.id,
+    title: ar ? j.titleAr : j.titleEn,
+    hint: [companies.length > 1 ? (ar ? j.company.nameAr : j.company.nameEn) : null, t(`JobStatus.${j.status}`), format.dateTime(j.createdAt, { month: "long", year: "numeric" })].filter(Boolean).join(" · "),
+  }));
+  return { rows: choices, more: rows.length > limit };
+}
+
+/** محتوى الإعلان دون ما اعتُمد للوظيفة: يُملأ به إعلان قائم من وظيفة سابقة */
+const CONTENT = ["descriptionAr", "descriptionEn", "requirementsAr", "requirementsEn", "minExperience", "interviewType", "interviewMinutes", "interviewLocation", "interviewUrl", "questions", "criteria"] as const satisfies (keyof JobFormValues)[];
+
+/**
+ * وظيفة سابقة لبدء إعلان جديد منها. المواعيد وعدد الشواغر لا تُنسخ، فهي لتلك المرة.
+ * الأسئلة بلا معرّفاتها، فلا تبدو أسئلة الوظيفة الأولى.
+ */
+export async function getJobCopy(user: CurrentUser, from: unknown) {
+  if (typeof from !== "string" || !from) return null;
+  const source = await getJobForEdit(user, from);
+  if (!source) return null;
+  const { id, ...rest } = source.values;
+  const values: JobFormValues = { ...rest, openings: "1", publishAt: "", closesAt: "", questions: rest.questions.map((q) => ({ ...q, id: undefined })) };
+  const stages = await db.pipelineStage.findMany({ where: { jobId: id }, orderBy: { order: "asc" }, select: { nameEn: true, nameAr: true } });
+  return {
+    values,
+    content: Object.fromEntries(CONTENT.map((key) => [key, values[key]])) as Pick<JobFormValues, (typeof CONTENT)[number]>,
+    stages,
+  };
 }
 
 /** مراحل وظيفة جديدة من قالب محدد، أو من القالب الافتراضي للشركة ثم للمجموعة. null إن لم يوجد القالب */

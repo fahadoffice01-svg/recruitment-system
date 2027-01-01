@@ -86,7 +86,10 @@ test("a group runs several companies and each team sees only its own", async ({ 
   await expect(rec.getByText(`مهندس DevOps M${id}`)).toHaveCount(0);
   await rec.goto(`/ar/dashboard/candidates?q=${encodeURIComponent(`Sara ${id}`)}`);
   await expect(rec.locator("tbody tr")).toHaveCount(1);
-  await expect(rec.locator("select[name=job] option", { hasText: `M${id}` })).toHaveCount(0);
+  const picker = rec.getByRole("combobox", { name: "الوظيفة", exact: true }).filter({ visible: true });
+  await picker.fill(id);
+  await expect(rec.getByRole("option", { name: new RegExp(`B${id}`) })).toBeVisible();
+  await expect(rec.getByRole("option", { name: new RegExp(`M${id}`) })).toHaveCount(0);
   await rec.goto(`/ar/dashboard/applications/${branchApp.id}`);
   await expect(rec.getByText(`Sara ${id}`).first()).toBeVisible();
   // لا يعرف الفرع أنها تقدمت إلى شركة أخرى

@@ -26,3 +26,13 @@ export function phoneDigits(q: string): string | null {
   if (digits.length < PHONE_DIGITS) return null;
   return digits.length >= 9 ? digits.slice(-9) : digits.replace(/^0+/, "") || null;
 }
+
+const FOLDED: Record<string, string> = { أ: "ا", إ: "ا", آ: "ا", ٱ: "ا", ة: "ه", ى: "ي", ی: "ي", ک: "ك" };
+/** توحيد الكتابة كما في search_key، لتصفية قائمة قصيرة في المتصفح */
+const fold = (text: string) => text.normalize("NFKC").replace(DROPPED, "").toLowerCase().replace(/[أإآٱةىیک]/g, (c) => FOLDED[c]);
+
+/** في النص كل كلمات البحث بأي ترتيب. وبحث فارغ يطابق كل نص */
+export function matchesText(text: string, q: string): boolean {
+  const key = fold(text);
+  return fold(q).split(/\s+/).every((word) => key.includes(word));
+}

@@ -7,6 +7,7 @@ import { applicationScope, jobScope } from "@/lib/scope";
 import { Link } from "@/i18n/navigation";
 import { CityFilter } from "@/components/city-field";
 import { buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
+import { JobPicker } from "@/components/job-picker";
 import { Pagination, pageOf } from "@/components/pagination";
 import { BulkForm } from "@/components/pipeline/bulk-form";
 import { REJECTION_REASONS } from "@/lib/pipeline";
@@ -23,7 +24,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
   const user = await requireRole(locale, ["candidates.view"]);
   const sp = await searchParams;
   const raw = candidateFilter((key) => sp[key]);
-  const chosen = raw.job ? await db.job.findFirst({ where: { id: raw.job, ...jobScope(user) }, select: { location: true, otherLocations: true } }) : null;
+  const chosen = raw.job ? await db.job.findFirst({ where: { id: raw.job, ...jobScope(user) }, select: { id: true, titleAr: true, titleEn: true, location: true, otherLocations: true } }) : null;
   const sites = chosen && chosen.otherLocations.length ? jobCities(chosen) : [];
   // اختيار بقي من وظيفة أخرى لا يفرغ النتائج
   const filter = { ...raw, site: sites.includes(raw.site) ? raw.site : "" };
@@ -33,11 +34,10 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
   const sla = await loadSla(now);
   const { where, broad } = await candidateWhere(user, filter, now, sla);
 
-  const [t, tEnums, format, jobs, tags, stages, total, rows] = await Promise.all([
+  const [t, tEnums, format, tags, stages, total, rows] = await Promise.all([
     getTranslations("Pipeline"),
     getTranslations("Enums"),
     getFormatter(),
-    db.job.findMany({ where: jobScope(user), orderBy: { updatedAt: "desc" }, select: { id: true, titleAr: true, titleEn: true } }),
     db.tag.findMany({ where: user.companyId ? { applications: { some: { application: applicationScope(user) } } } : {}, orderBy: { name: "asc" }, select: { name: true } }),
     job
       ? db.pipelineStage.findMany({ where: { jobId: job, job: jobScope(user), kind: { not: "HIRED" } }, orderBy: { order: "asc" }, select: { id: true, nameAr: true, nameEn: true } })
@@ -135,12 +135,7 @@ export default async function CandidatesPage({ searchParams }: PageProps<"/[loca
 
       <form className="grid gap-3 rounded-xl border border-slate-200 p-4 sm:grid-cols-6 dark:border-slate-800" role="search">
         <input name="q" defaultValue={q} placeholder={t("searchPlaceholder")} aria-label={t("searchPlaceholder")} className={`${inputClass} sm:col-span-2`} />
-        <select name="job" defaultValue={job} aria-label={t("filterJob")} className={inputClass}>
-          <option value="">{t("allJobs")}</option>
-          {jobs.map((j) => (
-            <option key={j.id} value={j.id}>{ar ? j.titleAr : j.titleEn}</option>
-          ))}
-        </select>
+        <JobPicker key={job} name="job" label={t("filterJob")} placeholder={t("allJobs")} selected={chosen ? { id: chosen.id, title: ar ? chosen.titleAr : chosen.titleEn } : null} />
         <select name="status" defaultValue={status ?? ""} aria-label={t("filterStatus")} className={inputClass}>
           <option value="">{t("allStatuses")}</option>
           {APPLICATION_STATUSES.map((s) => (

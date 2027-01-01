@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { phoneDigits, searchWords } from "@/lib/search-words";
+import { matchesText, phoneDigits, searchWords } from "@/lib/search-words";
 
 const likes = (q: string) => searchWords(q).map((w) => w.like);
 
@@ -33,5 +33,15 @@ describe("phoneDigits", () => {
   });
   it("ignores words, short numbers and zeros alone", () => {
     for (const q of ["java 2024", "ahmed", "123", "0000", ""]) expect(phoneDigits(q)).toBeNull();
+  });
+});
+
+describe("matchesText", () => {
+  it("compares as the database search does: any order, any way of writing", () => {
+    expect(matchesText("أحمد العنزي (أخصائي توظيف)", "العنزى احمد")).toBe(true);
+    expect(matchesText("فاطمة", "فاطمه ")).toBe(true);
+    expect(matchesText("Sara Hana", "HANA")).toBe(true);
+    expect(matchesText("Sara Hana", "sara ali")).toBe(false);
+    expect(matchesText("Sara", "  ")).toBe(true);
   });
 });

@@ -1,6 +1,7 @@
 "use client";
 
-import { startTransition, useActionState, useState } from "react";
+import { startTransition, useActionState, useState, type ComponentProps } from "react";
+import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { saveRequisitionAction } from "@/actions/requisitions";
 import { CityField } from "@/components/city-field";
@@ -35,7 +36,12 @@ const REASONS = ["NEW", "REPLACEMENT"] as const;
 /** أسماء الحقول المترجمة مع نموذج الوظيفة */
 const JOB_LABELS: Record<string, string> = { companyId: "company", departmentId: "department", hiringManagerId: "hiringManager" };
 
-export function RequisitionForm({
+/** كل فتح للنموذج من رابط يبدأ من بيانات الخادم، لا مما بقي في صفحة مخفية */
+export function RequisitionForm(props: ComponentProps<typeof RequisitionFields>) {
+  return <RequisitionFields key={useRouter().bfcacheId} {...props} />;
+}
+
+function RequisitionFields({
   initial,
   companies,
   departments,
