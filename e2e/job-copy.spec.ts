@@ -57,7 +57,7 @@ test("a new job starts from a previous one, and long lists are searched by typin
   await admin.goto(`/ar/dashboard/jobs/${copyId}/edit`);
   const picker = admin.getByRole("combobox", { name: "املأ الإعلان من وظيفة سابقة" }).filter({ visible: true });
   await picker.fill(`لا وظيفة ${id}x`);
-  await expect(admin.locator("[data-job-picker] [role=status]", { hasText: "لا توجد وظيفة بهذا المسمى." })).toHaveCount(1);
+  await expect(admin.locator("[data-job-picker] [aria-live]", { hasText: "لا توجد وظيفة بهذا المسمى." })).toHaveCount(1);
   await picker.press("Escape");
   await expect(picker).toHaveValue("");
   await picker.fill(`devops ${id}`);

@@ -160,7 +160,7 @@ export function JobPicker({ name, label, placeholder, selected, only, exclude, r
           {rows.length ? null : <li role="presentation" aria-hidden className="px-3 py-2 text-slate-500">{status}</li>}
         </ul>
       ) : null}
-      <p role="status" className="sr-only">{status}</p>
+      <p aria-live="polite" className="sr-only">{status}</p>
     </div>
   );
 }
