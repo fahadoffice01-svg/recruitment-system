@@ -25,8 +25,6 @@ export function RoleForm({ role }: { role?: Role }) {
   return (
     <form
       action={dispatch}
-      inert={!ready}
-      className="space-y-4"
       onSubmit={(e) => {
         // خاصية action تعيد الحقول إلى قيمها الأولى بعد كل محاولة، ولو رُفض الحفظ
         e.preventDefault();
@@ -34,17 +32,19 @@ export function RoleForm({ role }: { role?: Role }) {
         startTransition(() => dispatch(formData));
       }}
     >
-      <input type="hidden" name="locale" value={locale} />
-      {role ? (
-        <>
-          <input type="hidden" name="roleId" value={role.id} />
-          <input type="hidden" name="version" value={role.version} />
-        </>
-      ) : null}
-      <FormError message={result?.error ? t(`errors.${result.error}`) : undefined} />
-      {result?.ok ? <p role="status" className="text-sm text-green-700 dark:text-green-400">{t("saved")}</p> : null}
-      <Fields key={role?.version ?? added} role={role} />
-      <button type="submit" disabled={!ready || pending} className={buttonClass}>{t(role ? "save" : "add")}</button>
+      <fieldset disabled={!ready} className="min-w-0 space-y-4">
+        <input type="hidden" name="locale" value={locale} />
+        {role ? (
+          <>
+            <input type="hidden" name="roleId" value={role.id} />
+            <input type="hidden" name="version" value={role.version} />
+          </>
+        ) : null}
+        <FormError message={result?.error ? t(`errors.${result.error}`) : undefined} />
+        {result?.ok ? <p role="status" className="text-sm text-green-700 dark:text-green-400">{t("saved")}</p> : null}
+        <Fields key={role?.version ?? added} role={role} />
+        <button type="submit" disabled={!ready || pending} className={buttonClass}>{t(role ? "save" : "add")}</button>
+      </fieldset>
     </form>
   );
 }

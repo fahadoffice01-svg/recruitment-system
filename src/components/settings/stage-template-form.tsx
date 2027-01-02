@@ -29,20 +29,20 @@ export function StageTemplateForm({ locale, companyId, ...props }: Props) {
   return (
     <form
       action={dispatch}
-      inert={!ready}
-      className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
         const formData = new FormData(e.currentTarget);
         startTransition(() => dispatch(formData));
       }}
     >
-      <input type="hidden" name="locale" value={locale} />
-      <input type="hidden" name="companyId" value={companyId ?? ""} />
-      <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
-      {state?.ok ? <p role="status" className="text-sm text-green-700 dark:text-green-400">{t("saved")}</p> : null}
-      {/* تبدأ الحقول من جديد بعد الحفظ فقط، وتبقى رسالة النجاح ظاهرة */}
-      <Fields key={props.template?.version ?? state?.saves ?? 0} pending={pending} {...props} />
+      <fieldset disabled={!ready} className="min-w-0 space-y-4">
+        <input type="hidden" name="locale" value={locale} />
+        <input type="hidden" name="companyId" value={companyId ?? ""} />
+        <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
+        {state?.ok ? <p role="status" className="text-sm text-green-700 dark:text-green-400">{t("saved")}</p> : null}
+        {/* تبدأ الحقول من جديد بعد الحفظ فقط، وتبقى رسالة النجاح ظاهرة */}
+        <Fields key={props.template?.version ?? state?.saves ?? 0} pending={pending} {...props} />
+      </fieldset>
     </form>
   );
 }

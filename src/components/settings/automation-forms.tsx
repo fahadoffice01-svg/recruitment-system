@@ -48,10 +48,11 @@ export function RuleForm({
 
 function RuleFields({ modes, mode: savedMode, params }: RuleValues) {
   const t = useTranslations("Automation");
+  const ready = useReady();
   const [mode, setMode] = useState(savedMode);
   return (
     <div className="grid gap-4 sm:grid-cols-3">
-      <Select label={t("mode")} name="mode" value={mode} onChange={(e) => setMode(e.target.value as AutomationMode)}>
+      <Select label={t("mode")} name="mode" value={mode} disabled={!ready} onChange={(e) => setMode(e.target.value as AutomationMode)}>
         {modes.map((m) => (
           <option key={m} value={m}>{t(`modes.${m}`)}</option>
         ))}

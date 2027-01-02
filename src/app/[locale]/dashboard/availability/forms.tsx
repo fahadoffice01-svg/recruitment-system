@@ -46,12 +46,13 @@ export function HoursForm({ scope, companyId, hours, useCompany = false }: { sco
 /** inherits: نص خيار الوراثة، وفارغ لأوقات المجموعة فهي لا ترث */
 function HoursFields({ hours, inherits, useCompany }: { hours: DayHours[]; inherits: string | null; useCompany: boolean }) {
   const t = useTranslations("Availability");
+  const ready = useReady();
   const [shared, setShared] = useState(useCompany);
   return (
     <>
       {inherits ? (
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="useCompany" checked={shared} onChange={(e) => setShared(e.target.checked)} />
+          <input type="checkbox" name="useCompany" checked={shared} disabled={!ready} onChange={(e) => setShared(e.target.checked)} />
           {inherits}
         </label>
       ) : null}

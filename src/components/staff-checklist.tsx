@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { inputClass } from "@/components/ui";
 import { matchesText } from "@/lib/search-words";
+import { useReady } from "@/components/use-ready";
 
 /** ما دونه يُقرأ دفعة واحدة، فلا يحتاج بحثًا */
 const SEARCH_FROM = 8;
@@ -11,6 +12,7 @@ const SEARCH_FROM = 8;
 /** اختيار موظفين من قائمة قد تطول. من اختير يبقى ظاهرًا مهما كُتب في البحث */
 export function StaffChecklist({ name, label, staff, selected = [] }: { name: string; label: string; staff: { id: string; name: string }[]; selected?: string[] }) {
   const t = useTranslations("Pipeline");
+  const ready = useReady();
   const [q, setQ] = useState("");
   // الخانات تبقى غير متحكم بها حتى يعيدها reset مع النموذج. :checked تُظهر المختار
   return (
@@ -20,6 +22,7 @@ export function StaffChecklist({ name, label, staff, selected = [] }: { name: st
         <input
           type="search"
           value={q}
+          disabled={!ready}
           onChange={(e) => setQ(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter") e.preventDefault();

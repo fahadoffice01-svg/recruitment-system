@@ -49,7 +49,7 @@ export function CustomRuleForm({ locale, companyId, rule, departments }: { local
       <fieldset className="space-y-3">
         <legend className="font-semibold">{t("custom.when")}</legend>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Select label={t("custom.event")} name="event" value={event} onChange={(e) => setEvent(e.target.value as CustomRuleEvent)}>
+          <Select label={t("custom.event")} name="event" value={event} disabled={!ready} onChange={(e) => setEvent(e.target.value as CustomRuleEvent)}>
             {CUSTOM_EVENT_KEYS.map((k) => <option key={k} value={k}>{t(`custom.eventNames.${k}`)}</option>)}
           </Select>
           {event === "STAGE_WAITING" ? <Field label={t("custom.waitDays")} name="waitDays" type="number" min={1} max={90} required defaultValue={rule?.waitDays ?? 3} /> : null}
@@ -80,7 +80,7 @@ export function CustomRuleForm({ locale, companyId, rule, departments }: { local
       <fieldset className="space-y-3">
         <legend className="font-semibold">{t("custom.then")}</legend>
         <div className="grid gap-4 sm:grid-cols-2">
-          <Select label={t("custom.action")} name="action" value={action} onChange={(e) => setAction(e.target.value as CustomRuleAction)}>
+          <Select label={t("custom.action")} name="action" value={action} disabled={!ready} onChange={(e) => setAction(e.target.value as CustomRuleAction)}>
             {actions.map((a) => <option key={a} value={a}>{t(`custom.actionNames.${a}`)}</option>)}
           </Select>
           {action === "ADD_TAG" ? <Field label={t("custom.tag")} name="tag" required maxLength={40} dir="auto" defaultValue={rule?.tag ?? ""} /> : null}

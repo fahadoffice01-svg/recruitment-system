@@ -47,7 +47,7 @@ export function CreateUserForm({ companies, customRoles, sso }: { companies: { i
         />
         <label className="block space-y-1.5">
           <span className="text-sm font-medium">{t("role")}</span>
-          <select name="role" className={inputClass} value={role} inert={!ready} onChange={(e) => setRole(e.target.value)}>
+          <select name="role" className={inputClass} value={role} disabled={!ready} onChange={(e) => setRole(e.target.value)}>
             <RoleOptions customRoles={customRoles} />
           </select>
         </label>
@@ -64,7 +64,7 @@ export function CreateUserForm({ companies, customRoles, sso }: { companies: { i
           </label>
         ) : null}
       </div>
-      <button type="submit" disabled={pending} className={buttonClass}>
+      <button type="submit" disabled={!ready || pending} className={buttonClass}>
         {pending ? tAuth("pending") : t("add")}
       </button>
     </form>

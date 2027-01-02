@@ -65,6 +65,10 @@ test("what is sent before the page finishes loading is saved, and never lands in
   await early(admin, "/ar/dashboard/jobs/new", () => expect(admin.locator("form button[type=submit]:visible").last()).toBeDisabled());
   await expect(admin.locator("form button[type=submit]:visible").last()).toBeEnabled();
 
+  // قائمة تتبعها حقول أخرى تنتظر أيضًا، فلا يظهر اختيار لم تعرفه الصفحة
+  await early(admin, "/ar/dashboard/jobs/new", () => expect(admin.locator("select[name=stageTemplateId]:visible")).toBeDisabled());
+  await expect(admin.locator("select[name=stageTemplateId]:visible")).toBeEnabled();
+
   // التقديم على وظيفة من جوال بطيء
   await early(candidate, `/ar/careers/${other.slug}/apply`, async () => {
     await candidate.check('input[name^="q_"][value=yes]');

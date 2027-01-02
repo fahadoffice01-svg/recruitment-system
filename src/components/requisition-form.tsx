@@ -93,7 +93,7 @@ function RequisitionFields({
           <Field label={tJobs("titleAr")} name="titleAr" defaultValue={initial.titleAr} required minLength={2} maxLength={150} dir="rtl" />
           <Field label={tJobs("titleEn")} name="titleEn" defaultValue={initial.titleEn} required minLength={2} maxLength={150} dir="ltr" />
           {companies.length > 1 ? (
-            <Select label={tJobs("company")} name="companyId" value={companyId} onChange={(e) => setCompanyId(e.target.value)}>
+            <Select label={tJobs("company")} name="companyId" value={companyId} disabled={!ready} onChange={(e) => setCompanyId(e.target.value)}>
               {companies.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </Select>
           ) : <input type="hidden" name="companyId" value={companyId} />}

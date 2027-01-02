@@ -30,7 +30,7 @@ export function CloseJobForm({ jobId, published }: { jobId: string; published: b
         <input type="hidden" name="locale" value={locale} />
         <input type="hidden" name="jobId" value={jobId} />
         {published ? (
-          <Select label={t("closeReason")} name="reason" value={reason} onChange={(e) => setReason(e.target.value)} required>
+          <Select label={t("closeReason")} name="reason" value={reason} disabled={!ready} onChange={(e) => setReason(e.target.value)} required>
             <option value="">{t("chooseReason")}</option>
             {(["FILLED", "ENOUGH_APPLICANTS", "CANCELLED"] as const).map((r) => <option key={r} value={r}>{t(`closeReasons.${r}`)}</option>)}
           </Select>

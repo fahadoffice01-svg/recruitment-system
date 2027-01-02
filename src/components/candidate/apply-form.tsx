@@ -7,6 +7,7 @@ import { FormError, buttonClass, inputClass } from "@/components/ui";
 import { Section } from "@/components/ui-extra";
 import { PoolField, type PoolChoice } from "@/components/candidate/pool-field";
 import { ConsentField, noticeLink, type ShownNotice } from "@/components/privacy/consent-field";
+import { useReady } from "@/components/use-ready";
 
 export type ApplyQuestion = {
   id: string;
@@ -36,6 +37,7 @@ export function ApplyForm({
   const t = useTranslations("Apply");
   const locale = useLocale();
   const [state, action, pending] = useActionState(applyAction, undefined);
+  const ready = useReady();
   const [resumeChoice, setResumeChoice] = useState(resumes[0]?.id ?? "new");
 
   return (
@@ -55,6 +57,7 @@ export function ApplyForm({
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
 
       <Section title={t("resume")}>
+        {ready ? null : <input type="hidden" name="resumeId" value={resumeChoice} />}
         <div className="space-y-2">
           {resumes.map((r) => (
             <label key={r.id} className="flex items-center gap-2 text-sm">
@@ -63,6 +66,7 @@ export function ApplyForm({
                 name="resumeId"
                 value={r.id}
                 checked={resumeChoice === r.id}
+                disabled={!ready}
                 onChange={() => setResumeChoice(r.id)}
               />
               <span dir="auto">{t("useSaved", { name: r.fileName })}</span>
@@ -74,6 +78,7 @@ export function ApplyForm({
               name="resumeId"
               value="new"
               checked={resumeChoice === "new"}
+              disabled={!ready}
               onChange={() => setResumeChoice("new")}
             />
             {t("uploadNew")}
