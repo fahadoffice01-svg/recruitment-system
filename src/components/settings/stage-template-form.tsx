@@ -6,6 +6,7 @@ import { saveStageTemplateAction, type SettingsState } from "@/actions/settings"
 import { Field, FormError, buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
 import { MAX_REQUIREMENTS, type RequirementInput } from "@/lib/requirement-rules";
 import type { StageKind } from "@/generated/prisma/enums";
+import { useReady } from "@/components/use-ready";
 
 type StageDraft = { nameAr: string; nameEn: string; kind: StageKind; requirements: RequirementInput[] };
 const MAX_STAGES = 12;
@@ -20,31 +21,35 @@ type Props = {
 /** نموذج قالب: المرحلة الأولى والعرض والتعيين ثابتة المكان، وما بينها يُضاف ويُرتَّب بحرية */
 export function StageTemplateForm({ locale, companyId, ...props }: Props) {
   const t = useTranslations("Settings");
+  const ready = useReady();
   const [state, dispatch, pending] = useActionState(async (prev: (SettingsState & { saves: number }) | undefined, formData: FormData) => {
     const result = await saveStageTemplateAction(undefined, formData);
     return { ...result, saves: (prev?.saves ?? 0) + (result?.ok ? 1 : 0) };
   }, undefined);
   return (
     <form
-      className="space-y-4"
+      action={dispatch}
       onSubmit={(e) => {
         e.preventDefault();
         const formData = new FormData(e.currentTarget);
         startTransition(() => dispatch(formData));
       }}
     >
-      <input type="hidden" name="locale" value={locale} />
-      <input type="hidden" name="companyId" value={companyId ?? ""} />
-      <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
-      {state?.ok ? <p role="status" className="text-sm text-green-700 dark:text-green-400">{t("saved")}</p> : null}
-      {/* تبدأ الحقول من جديد بعد الحفظ فقط، وتبقى رسالة النجاح ظاهرة */}
-      <Fields key={props.template?.version ?? state?.saves ?? 0} pending={pending} {...props} />
+      <fieldset disabled={!ready} className="min-w-0 space-y-4">
+        <input type="hidden" name="locale" value={locale} />
+        <input type="hidden" name="companyId" value={companyId ?? ""} />
+        <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
+        {state?.ok ? <p role="status" className="text-sm text-green-700 dark:text-green-400">{t("saved")}</p> : null}
+        {/* تبدأ الحقول من جديد بعد الحفظ فقط، وتبقى رسالة النجاح ظاهرة */}
+        <Fields key={props.template?.version ?? state?.saves ?? 0} pending={pending} {...props} />
+      </fieldset>
     </form>
   );
 }
 
 function Fields({ template, initialStages, pending }: Pick<Props, "template" | "initialStages"> & { pending: boolean }) {
   const t = useTranslations("Settings");
+  const ready = useReady();
   // المفتاح ثابت لكل صف حتى يبقى التركيز معه عند الترتيب
   const [stages, setStages] = useState(() => initialStages.map((s, key) => ({ ...s, key })));
   const lastMiddle = stages.length - 3;
@@ -103,7 +108,7 @@ function Fields({ template, initialStages, pending }: Pick<Props, "template" | "
       </ol>
       <div className="flex flex-wrap gap-3">
         {stages.length < MAX_STAGES ? <button type="button" className={secondaryButtonClass} onClick={add}>{t("addStage")}</button> : null}
-        <button type="submit" disabled={pending} className={buttonClass}>{t(template ? "save" : "createTemplate")}</button>
+        <button type="submit" disabled={!ready || pending} className={buttonClass}>{t(template ? "save" : "createTemplate")}</button>
       </div>
     </>
   );

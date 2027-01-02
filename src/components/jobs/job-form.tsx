@@ -9,6 +9,7 @@ import { CityField } from "@/components/city-field";
 import { OtherCitiesField } from "@/components/other-cities-field";
 import { Field, FormError, buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
 import { Section, Select, TextArea } from "@/components/ui-extra";
+import { useReady } from "@/components/use-ready";
 
 type QuestionType = "YES_NO" | "NUMBER" | "SHORT_TEXT" | "SINGLE_CHOICE";
 
@@ -127,6 +128,7 @@ function JobFields({
   const t = useTranslations("Jobs");
   const tEnums = useTranslations("Enums");
   const locale = useLocale();
+  const ready = useReady();
   const [state, action, pending] = useActionState(saveJobAction, undefined);
   const [companyId, setCompanyId] = useState(initial.companyId || (companies[0]?.id ?? ""));
   const [questions, setQuestions] = useState<QuestionDraft[]>(initial.questions);
@@ -171,6 +173,7 @@ function JobFields({
 
   return (
     <form
+      action={action}
       className="space-y-6"
       // للتنبيه قبل أن تمحو التعبئة من وظيفة سابقة ما لم يُحفظ
       onChange={(event) => event.currentTarget.setAttribute("data-edited", "")}
@@ -197,7 +200,7 @@ function JobFields({
           <CityField label={t("location")} name="location" defaultValue={initial.location} required minLength={2} />
           <OtherCitiesField defaultValue={initial.otherLocations} />
           {companies.length > 1 && !hasApplications ? (
-            <Select label={t("company")} name="companyId" value={companyId} onChange={(e) => {
+            <Select label={t("company")} name="companyId" value={companyId} disabled={!ready} onChange={(e) => {
                 setCompanyId(e.target.value);
                 setTemplateId(defaultTemplate(e.target.value));
               }}
@@ -263,7 +266,7 @@ function JobFields({
           <p className="text-sm text-slate-600 dark:text-slate-400">{t("stagesLocked")}</p>
         ) : (
           <>
-            <Select label={t("stageTemplate")} name="stageTemplateId" value={templateId} onChange={(e) => setTemplateId(e.target.value)}>
+            <Select label={t("stageTemplate")} name="stageTemplateId" value={templateId} disabled={!ready} onChange={(e) => setTemplateId(e.target.value)}>
               {initial.id ? <option value="">{t("keepStages")}</option> : null}
               {templatesOf(companyId).map((x) => (
                 <option key={x.id} value={x.id}>{x.name}</option>
@@ -287,7 +290,7 @@ function JobFields({
         {questions.length ? <p className="text-sm text-slate-600 dark:text-slate-400">{t("weightHint")}</p> : null}
         {questions.map((q, i) => (
           <div key={i} className="space-y-3 rounded-lg border border-slate-200 p-4 dark:border-slate-800">
-          <fieldset disabled={hasApplications} className="space-y-3">
+          <fieldset disabled={!ready || hasApplications} className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block space-y-1.5">
                 <span className="text-sm font-medium">{t("questionAr")}</span>
@@ -345,7 +348,7 @@ function JobFields({
               data-weight
               min={0}
               max={10}
-              disabled={!q.requiredAnswer?.trim()}
+              disabled={!ready || !q.requiredAnswer?.trim()}
               className={`${inputClass} !w-20`}
               value={q.requiredAnswer?.trim() ? q.weight : 0}
               onChange={(e) => update(i, { weight: Math.min(Math.max(Math.trunc(Number(e.target.value)) || 0, 0), 10) })}
@@ -357,6 +360,7 @@ function JobFields({
         {hasApplications ? null : (
           <button
             type="button"
+            disabled={!ready}
             className={secondaryButtonClass}
             onClick={() => {
               setQuestions((qs) => [...qs, { textAr: "", textEn: "", type: "YES_NO", options: [], isKnockout: false, weight: 0 }]);
@@ -381,6 +385,7 @@ function JobFields({
                       className={inputClass}
                       dir={k === "nameAr" ? "rtl" : "ltr"}
                       value={c[k]}
+                      disabled={!ready}
                       required
                       minLength={2}
                       maxLength={100}
@@ -394,12 +399,13 @@ function JobFields({
                     data-criterion-weight
                     className={inputClass}
                     value={c.weight}
+                    disabled={!ready}
                     onChange={(e) => setCriteria((cs) => cs.map((x, j) => (j === i ? { ...x, weight: Number(e.target.value) } : x)))}
                   >
                     {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
                   </select>
                 </label>
-                <button type="button" className={secondaryButtonClass} onClick={() => setCriteria((cs) => cs.filter((_, j) => j !== i))}>
+                <button type="button" disabled={!ready} className={secondaryButtonClass} onClick={() => setCriteria((cs) => cs.filter((_, j) => j !== i))}>
                   {t("removeCriterion")}
                 </button>
               </li>
@@ -408,12 +414,12 @@ function JobFields({
         ) : null}
         <div className="flex flex-wrap gap-3">
           {criteria.length < MAX_CRITERIA ? (
-            <button type="button" className={secondaryButtonClass} onClick={() => setCriteria((cs) => [...cs, { nameAr: "", nameEn: "", weight: 1 }])}>
+            <button type="button" disabled={!ready} className={secondaryButtonClass} onClick={() => setCriteria((cs) => [...cs, { nameAr: "", nameEn: "", weight: 1 }])}>
               {t("addCriterion")}
             </button>
           ) : null}
           {criteria.length === 0 ? (
-            <button type="button" className={secondaryButtonClass} onClick={() => setCriteria(SUGGESTED_CRITERIA)}>
+            <button type="button" disabled={!ready} className={secondaryButtonClass} onClick={() => setCriteria(SUGGESTED_CRITERIA)}>
               {t("suggestCriteria")}
             </button>
           ) : null}
@@ -435,7 +441,7 @@ function JobFields({
       </Section>
 
       <div className="flex gap-3">
-        <button type="submit" disabled={pending} className={buttonClass}>
+        <button type="submit" disabled={!ready || pending} className={buttonClass}>
           {t("save")}
         </button>
         <Link href={initial.id ? `/dashboard/jobs/${initial.id}` : "/dashboard/jobs"} className={secondaryButtonClass}>

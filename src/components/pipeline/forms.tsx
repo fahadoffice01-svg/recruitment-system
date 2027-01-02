@@ -35,7 +35,7 @@ function useForm(action: Action, resetOnOk = false) {
     const formData = new FormData(event.currentTarget);
     startTransition(() => dispatch(formData));
   };
-  return { state, onSubmit, pending, ref };
+  return { dispatch, state, onSubmit, pending, ref };
 }
 
 function Hidden({ locale, name, value }: { locale: string; name: string; value: string }) {
@@ -49,9 +49,9 @@ function Hidden({ locale, name, value }: { locale: string; name: string; value: 
 
 export function NoteForm({ locale, applicationId }: { locale: string; applicationId: string }) {
   const t = useTranslations("Pipeline");
-  const { state, onSubmit, pending, ref } = useForm(addNoteAction, true);
+  const { dispatch, state, onSubmit, pending, ref } = useForm(addNoteAction, true);
   return (
-    <form ref={ref} onSubmit={onSubmit} className="space-y-2">
+    <form action={dispatch} ref={ref} onSubmit={onSubmit} className="space-y-2">
       <Hidden locale={locale} name="applicationId" value={applicationId} />
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
       <textarea name="body" required maxLength={2000} rows={3} className={inputClass} aria-label={t("notePlaceholder")} placeholder={t("notePlaceholder")} />
@@ -62,9 +62,9 @@ export function NoteForm({ locale, applicationId }: { locale: string; applicatio
 
 export function RejectForm({ locale, applicationId, reasons }: { locale: string; applicationId: string; reasons: readonly string[] }) {
   const t = useTranslations("Pipeline");
-  const { state, onSubmit, pending, ref } = useForm(rejectAction);
+  const { dispatch, state, onSubmit, pending, ref } = useForm(rejectAction);
   return (
-    <form ref={ref} onSubmit={onSubmit} className="space-y-2">
+    <form action={dispatch} ref={ref} onSubmit={onSubmit} className="space-y-2">
       <Hidden locale={locale} name="applicationId" value={applicationId} />
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
       <label className="block space-y-1 text-sm">
@@ -113,9 +113,9 @@ export function InterviewForm({
 }) {
   const t = useTranslations("Pipeline");
   const tEnums = useTranslations("Enums");
-  const { state, onSubmit, pending, ref } = useForm(existing ? updateInterviewAction : scheduleInterviewAction, !existing);
+  const { dispatch, state, onSubmit, pending, ref } = useForm(existing ? updateInterviewAction : scheduleInterviewAction, !existing);
   return (
-    <form ref={ref} onSubmit={onSubmit} className="space-y-3">
+    <form action={dispatch} ref={ref} onSubmit={onSubmit} className="space-y-3">
       <Hidden locale={locale} name={existing ? "interviewId" : "applicationId"} value={existing?.id ?? applicationId} />
       {existing ? <input type="hidden" name="version" value={existing.version} /> : null}
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
@@ -182,9 +182,9 @@ export function FeedbackForm({
 }) {
   const t = useTranslations("Pipeline");
   const tEnums = useTranslations("Enums");
-  const { state, onSubmit, pending, ref } = useForm(submitFeedbackAction);
+  const { dispatch, state, onSubmit, pending, ref } = useForm(submitFeedbackAction);
   return (
-    <form ref={ref} onSubmit={onSubmit} className="space-y-3 rounded-lg bg-slate-50 p-4 dark:bg-slate-900">
+    <form action={dispatch} ref={ref} onSubmit={onSubmit} className="space-y-3 rounded-lg bg-slate-50 p-4 dark:bg-slate-900">
       <Hidden locale={locale} name="interviewId" value={interviewId} />
       <p className="text-sm font-medium">{existing ? t("editFeedback") : t("yourFeedback")}</p>
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
@@ -242,9 +242,9 @@ export function FeedbackForm({
 /** إضافة نصية واحدة بعد قفل التقييم */
 export function AddendumForm({ locale, interviewId }: { locale: string; interviewId: string }) {
   const t = useTranslations("Pipeline");
-  const { state, onSubmit, pending, ref } = useForm(addFeedbackAddendumAction);
+  const { dispatch, state, onSubmit, pending, ref } = useForm(addFeedbackAddendumAction);
   return (
-    <form ref={ref} onSubmit={onSubmit} className="space-y-2">
+    <form action={dispatch} ref={ref} onSubmit={onSubmit} className="space-y-2">
       <Hidden locale={locale} name="interviewId" value={interviewId} />
       <p className="text-sm text-slate-600 dark:text-slate-400">{t("feedbackLockedHint")}</p>
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
@@ -271,24 +271,31 @@ export function OfferForm({
 }) {
   const t = useTranslations("Pipeline");
   const format = useFormatter();
-  const { state, onSubmit, pending, ref } = useForm(saveOfferAction);
+  const { dispatch, state, onSubmit, pending, ref } = useForm(saveOfferAction);
   const [salary, setSalary] = useState(existing?.salary.toString() ?? "");
   const [currency, setCurrency] = useState(existing?.currency ?? "SAR");
+  // الحقلان بلا value حتى يبقى ما كُتب قبل اكتمال تحميل الصفحة، ثم يُقرأ هنا
+  useEffect(() => {
+    const data = ref.current && new FormData(ref.current);
+    if (!data) return;
+    setSalary(String(data.get("salary") ?? ""));
+    setCurrency(String(data.get("currency") ?? "SAR"));
+  }, [ref]);
   const above = salary !== "" && isAboveRange({ salaryMax: range.max, salaryCurrency: range.currency }, Number(salary), currency);
   const accepted = cities.filter((c) => c.accepted);
   const limits = [range.min, range.max].filter((n) => n !== null).map((n) => format.number(n));
   return (
-    <form ref={ref} onSubmit={onSubmit} className="space-y-3">
+    <form action={dispatch} ref={ref} onSubmit={onSubmit} className="space-y-3">
       <Hidden locale={locale} name="applicationId" value={applicationId} />
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
       <div className="grid grid-cols-3 gap-2">
         <label className="col-span-2 block space-y-1 text-sm">
           <span className="font-medium">{t("salary")}</span>
-          <input name="salary" type="number" min={1} required value={salary} onChange={(e) => setSalary(e.target.value)} className={inputClass} dir="ltr" />
+          <input name="salary" type="number" min={1} required defaultValue={existing?.salary} onChange={(e) => setSalary(e.target.value)} className={inputClass} dir="ltr" />
         </label>
         <label className="block space-y-1 text-sm">
           <span className="font-medium">{t("currency")}</span>
-          <select name="currency" value={currency} onChange={(e) => setCurrency(e.target.value)} className={inputClass}>
+          <select name="currency" defaultValue={existing?.currency ?? "SAR"} onChange={(e) => setCurrency(e.target.value)} className={inputClass}>
             {["SAR", "USD", "AED", "EUR"].map((c) => (
               <option key={c} value={c}>{c}</option>
             ))}
@@ -325,9 +332,9 @@ export function OfferForm({
 /** تمديد مهلة عرض أُرسل، بالشروط نفسها */
 export function ExtendOfferForm({ locale, applicationId }: { locale: string; applicationId: string }) {
   const t = useTranslations("Pipeline");
-  const { state, onSubmit, pending, ref } = useForm(extendOfferAction);
+  const { dispatch, state, onSubmit, pending, ref } = useForm(extendOfferAction);
   return (
-    <form ref={ref} onSubmit={onSubmit} data-extend-offer className="space-y-2">
+    <form action={dispatch} ref={ref} onSubmit={onSubmit} data-extend-offer className="space-y-2">
       <Hidden locale={locale} name="applicationId" value={applicationId} />
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
       {state?.ok ? <p role="status" className="text-sm text-green-700 dark:text-green-400">{t("offerExtended")}</p> : null}
@@ -339,9 +346,9 @@ export function ExtendOfferForm({ locale, applicationId }: { locale: string; app
 /** اعتماد العرض بالشروط المعروضة الآن وإرساله */
 export function SendOfferForm({ locale, applicationId, version }: { locale: string; applicationId: string; version: string }) {
   const t = useTranslations("Pipeline");
-  const { state, onSubmit, pending, ref } = useForm(sendOfferAction);
+  const { dispatch, state, onSubmit, pending, ref } = useForm(sendOfferAction);
   return (
-    <form ref={ref} onSubmit={onSubmit} className="space-y-2">
+    <form action={dispatch} ref={ref} onSubmit={onSubmit} className="space-y-2">
       <Hidden locale={locale} name="applicationId" value={applicationId} />
       <input type="hidden" name="version" value={version} />
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />

@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from "next-intl";
 import { createStaffAction } from "@/actions/users";
 import { RoleOptions } from "@/components/role-options";
 import { Field, FormError, buttonClass, inputClass } from "@/components/ui";
+import { useReady } from "@/components/use-ready";
 
 export function CreateUserForm({ companies, customRoles, sso }: { companies: { id: string; name: string }[]; customRoles: { id: string; name: string }[]; sso: boolean }) {
   const t = useTranslations("Users");
@@ -13,6 +14,7 @@ export function CreateUserForm({ companies, customRoles, sso }: { companies: { i
   const formRef = useRef<HTMLFormElement>(null);
   const [state, action, pending] = useActionState(createStaffAction, undefined);
 
+  const ready = useReady();
   const [role, setRole] = useState("RECRUITER");
 
   useEffect(() => {
@@ -45,7 +47,7 @@ export function CreateUserForm({ companies, customRoles, sso }: { companies: { i
         />
         <label className="block space-y-1.5">
           <span className="text-sm font-medium">{t("role")}</span>
-          <select name="role" className={inputClass} value={role} onChange={(e) => setRole(e.target.value)}>
+          <select name="role" className={inputClass} value={role} disabled={!ready} onChange={(e) => setRole(e.target.value)}>
             <RoleOptions customRoles={customRoles} />
           </select>
         </label>
@@ -62,7 +64,7 @@ export function CreateUserForm({ companies, customRoles, sso }: { companies: { i
           </label>
         ) : null}
       </div>
-      <button type="submit" disabled={pending} className={buttonClass}>
+      <button type="submit" disabled={!ready || pending} className={buttonClass}>
         {pending ? tAuth("pending") : t("add")}
       </button>
     </form>

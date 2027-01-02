@@ -12,6 +12,7 @@ export function PoolForm({ options, renew }: { options: PoolChoice[]; renew?: bo
   const [state, dispatch, pending] = useActionState(joinPoolAction, undefined);
   return (
     <form
+      action={dispatch}
       className="space-y-3"
       onSubmit={(event) => {
         event.preventDefault();

@@ -1,6 +1,6 @@
 import "server-only";
 import { PgBoss } from "pg-boss";
-import type { EmailEvent } from "@/lib/email-templates";
+import { emailPriority, type EmailEvent } from "@/lib/email-templates";
 
 export const EMAIL_QUEUE = "email";
 export const REMINDER_QUEUE = "interview-reminders";
@@ -64,8 +64,7 @@ export async function enqueueEmails(jobs: EmailJob[], options: { delaySeconds?: 
         retryLimit: 5,
         retryDelay: 60,
         retryBackoff: true,
-        // من ينتظر رابط كلمة المرور ينتظره الآن
-        priority: data.event === "auth.password_reset" ? 10 : 0,
+        priority: emailPriority(data.event),
         ...(options.delaySeconds ? { startAfter: new Date(Date.now() + options.delaySeconds * 1000) } : {}),
       })),
     );

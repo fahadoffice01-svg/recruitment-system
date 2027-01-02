@@ -6,6 +6,7 @@ import { deleteRoleAction, saveRoleAction, type RoleState } from "@/actions/role
 import { ConfirmButton } from "@/components/confirm-button";
 import { Field, FormError, buttonClass } from "@/components/ui";
 import { PERMISSIONS, normalizePermissions, permissionKey, type Permission } from "@/lib/roles";
+import { useReady } from "@/components/use-ready";
 
 type Role = { id: string; version: string; nameAr: string; nameEn: string; permissions: Permission[] };
 
@@ -13,6 +14,7 @@ export function RoleForm({ role }: { role?: Role }) {
   const t = useTranslations("CustomRoles");
   const locale = useLocale();
   // نموذج الإضافة يفرغ بعد الحفظ، ونموذج التعديل يعيد بناء حقوله من القيم المحفوظة
+  const ready = useReady();
   const [{ result, added }, dispatch, pending] = useActionState(
     async (prev: { result: RoleState; added: number }, formData: FormData) => {
       const result = await saveRoleAction(undefined, formData);
@@ -22,7 +24,7 @@ export function RoleForm({ role }: { role?: Role }) {
   );
   return (
     <form
-      className="space-y-4"
+      action={dispatch}
       onSubmit={(e) => {
         // خاصية action تعيد الحقول إلى قيمها الأولى بعد كل محاولة، ولو رُفض الحفظ
         e.preventDefault();
@@ -30,17 +32,19 @@ export function RoleForm({ role }: { role?: Role }) {
         startTransition(() => dispatch(formData));
       }}
     >
-      <input type="hidden" name="locale" value={locale} />
-      {role ? (
-        <>
-          <input type="hidden" name="roleId" value={role.id} />
-          <input type="hidden" name="version" value={role.version} />
-        </>
-      ) : null}
-      <FormError message={result?.error ? t(`errors.${result.error}`) : undefined} />
-      {result?.ok ? <p role="status" className="text-sm text-green-700 dark:text-green-400">{t("saved")}</p> : null}
-      <Fields key={role?.version ?? added} role={role} />
-      <button type="submit" disabled={pending} className={buttonClass}>{t(role ? "save" : "add")}</button>
+      <fieldset disabled={!ready} className="min-w-0 space-y-4">
+        <input type="hidden" name="locale" value={locale} />
+        {role ? (
+          <>
+            <input type="hidden" name="roleId" value={role.id} />
+            <input type="hidden" name="version" value={role.version} />
+          </>
+        ) : null}
+        <FormError message={result?.error ? t(`errors.${result.error}`) : undefined} />
+        {result?.ok ? <p role="status" className="text-sm text-green-700 dark:text-green-400">{t("saved")}</p> : null}
+        <Fields key={role?.version ?? added} role={role} />
+        <button type="submit" disabled={!ready || pending} className={buttonClass}>{t(role ? "save" : "add")}</button>
+      </fieldset>
     </form>
   );
 }

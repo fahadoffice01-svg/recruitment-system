@@ -18,6 +18,7 @@ export function RequestForm({ action, request, submit, done, primary, children }
   }, [state]);
   return (
     <form
+      action={dispatch}
       ref={ref}
       className="space-y-3"
       onSubmit={(event) => {

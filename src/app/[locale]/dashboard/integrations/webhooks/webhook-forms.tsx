@@ -32,7 +32,7 @@ export function WebhookForm({ companies, endpoint }: { companies: { id: string; 
   return (
     <div className="space-y-6">
       {result?.secret ? <SecretOnce key={result.secret} value={result.secret} message={t("copySecret")} /> : null}
-      <form key={added} className="space-y-4" onSubmit={submit(dispatch)}>
+      <form action={dispatch} key={added} className="space-y-4" onSubmit={submit(dispatch)}>
         <input type="hidden" name="locale" value={locale} />
         {endpoint ? <input type="hidden" name="endpointId" value={endpoint.id} /> : null}
         <FormError message={result?.error ? t(`errors.${result.error}`) : undefined} />
@@ -80,11 +80,11 @@ export function WebhookTools({ endpointId }: { endpointId: string }) {
   return (
     <div className="space-y-3">
       <div className="flex flex-wrap gap-2">
-        <form onSubmit={submit(sendPing)}>
+        <form action={sendPing} onSubmit={submit(sendPing)}>
           {fields}
           <button type="submit" disabled={pinging} className={secondaryButtonClass}>{t("ping")}</button>
         </form>
-        <form onSubmit={submit(rotate)}>
+        <form action={rotate} onSubmit={submit(rotate)}>
           {fields}
           <fieldset disabled={rotating}><ConfirmButton message={t("rotateConfirm")}>{t("rotate")}</ConfirmButton></fieldset>
         </form>

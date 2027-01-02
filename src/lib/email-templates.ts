@@ -470,3 +470,10 @@ export function renderEmail(
   const html = `<!doctype html><html lang="${locale}" dir="${dir}"><body style="margin:0;background:#f8fafc;font-family:Tahoma,Arial,sans-serif;color:#0f172a"><div style="max-width:560px;margin:0 auto;padding:32px 24px;text-align:${dir === "rtl" ? "right" : "left"}"><h1 style="font-size:18px;margin:0 0 24px">${brand}</h1>${paragraphs}${button}${leave}</div></body></html>`;
   return { subject, text, html };
 }
+
+/** الأعلى يُرسل أولًا: رسائل الحساب، ثم المواعيد، ثم ما يصل إلى المتقدم، ثم تنبيهات الفريق. فدفعة كبيرة لا تؤخر موعدًا */
+export function emailPriority(event: EmailEvent): number {
+  if (event.startsWith("auth.")) return 10;
+  if (event.startsWith("interview.")) return 7;
+  return EMAIL_EVENTS[event].audience === "candidate" ? 5 : 0;
+}

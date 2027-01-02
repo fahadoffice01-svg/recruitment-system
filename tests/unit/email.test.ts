@@ -1,9 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { EMAIL_EVENTS, isCustomizable, renderEmail } from "@/lib/email-templates";
+import { EMAIL_EVENTS, emailPriority, isCustomizable, renderEmail } from "@/lib/email-templates";
 
 const opts = { company: "ACME", linkLabel: "Open" };
 
 describe("email templates", () => {
+  it("sends account mail first, then interviews, then applicants, then team alerts", () => {
+    const order = (["auth.security_changed", "interview.scheduled", "message.to_candidate", "application.new"] as const).map(emailPriority);
+    expect(order).toEqual([...order].sort((a, b) => b - a));
+    expect(new Set(order).size).toBe(4);
+  });
+
   it("every default template only uses its declared variables", () => {
     for (const [event, t] of Object.entries(EMAIL_EVENTS)) {
       const used = [t.subjectAr, t.subjectEn, t.bodyAr, t.bodyEn].join(" ").match(/\{\{\s*(\w+)\s*\}\}/g) ?? [];

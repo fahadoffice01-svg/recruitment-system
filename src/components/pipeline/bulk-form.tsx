@@ -6,6 +6,7 @@ import { bulkAction } from "@/actions/bulk";
 import { TemplateInsert, type InsertableTemplate } from "@/components/template-insert";
 import { MESSAGE_MAX, MESSAGE_VARS } from "@/lib/message-rules";
 import { FormError, buttonClass, inputClass } from "@/components/ui";
+import { useReady } from "@/components/use-ready";
 
 type Props = {
   locale: string;
@@ -23,6 +24,7 @@ export function BulkForm({ locale, reasons, stages, messageTemplates, empty, chi
   const t = useTranslations("Pipeline");
   const [state, dispatch, pending] = useActionState(bulkAction, undefined);
   const [selected, setSelected] = useState(0);
+  const ready = useReady();
   const [operation, setOperation] = useState("move");
 
   const boxes = (form: HTMLFormElement) => [...form.querySelectorAll<HTMLInputElement>("input[name=ids]")];
@@ -56,12 +58,12 @@ export function BulkForm({ locale, reasons, stages, messageTemplates, empty, chi
   }
 
   return (
-    <form onChange={onChange} onSubmit={onSubmit} className="space-y-3">
+    <form action={dispatch} onChange={onChange} onSubmit={onSubmit} className="space-y-3">
       <input type="hidden" name="locale" value={locale} />
       {empty ? null : (
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-800" data-bulk-bar>
         <span className="min-w-24 text-slate-600 dark:text-slate-400" aria-live="polite">{t("bulkSelected", { count: selected })}</span>
-        <select name="operation" value={operation} onChange={(e) => setOperation(e.target.value)} aria-label={t("bulkOperation")} className={`${inputClass} !w-auto`}>
+        <select name="operation" value={operation} disabled={!ready} onChange={(e) => setOperation(e.target.value)} aria-label={t("bulkOperation")} className={`${inputClass} !w-auto`}>
           <option value="move">{t("bulkMove")}</option>
           <option value="review">{t("bulkReview")}</option>
           <option value="message">{t("bulkMessage")}</option>

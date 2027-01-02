@@ -6,6 +6,7 @@ import { runNowAction, saveRuleAction } from "@/actions/automation";
 import { Field, FormError, buttonClass, secondaryButtonClass } from "@/components/ui";
 import { Select } from "@/components/ui-extra";
 import type { AutomationMode } from "@/generated/prisma/enums";
+import { useReady } from "@/components/use-ready";
 
 /** إرسال يدوي حتى لا تُمسح الحقول بعد الحفظ */
 const submit = (dispatch: (formData: FormData) => void) => (event: FormEvent<HTMLFormElement>) => {
@@ -29,9 +30,10 @@ export function RuleForm({
   ruleKey: string;
 } & RuleValues) {
   const t = useTranslations("Automation");
+  const ready = useReady();
   const [state, dispatch, pending] = useActionState(saveRuleAction, undefined);
   return (
-    <form data-rule={ruleKey} onSubmit={submit(dispatch)} className="space-y-3">
+    <form action={dispatch} data-rule={ruleKey} onSubmit={submit(dispatch)} className="space-y-3">
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="companyId" value={companyId ?? ""} />
       <input type="hidden" name="key" value={ruleKey} />
@@ -39,17 +41,18 @@ export function RuleForm({
       {state?.ok ? <p role="status" className="text-sm text-green-700 dark:text-green-400">{t("saved")}</p> : null}
       {/* تبدأ الحقول من جديد إن تغيّر المحفوظ، كالرجوع إلى إعداد المجموعة، وتبقى رسالة النجاح */}
       <RuleFields key={JSON.stringify([mode, params])} modes={modes} mode={mode} params={params} />
-      <button type="submit" disabled={pending} className={buttonClass}>{t("save")}</button>
+      <button type="submit" disabled={!ready || pending} className={buttonClass}>{t("save")}</button>
     </form>
   );
 }
 
 function RuleFields({ modes, mode: savedMode, params }: RuleValues) {
   const t = useTranslations("Automation");
+  const ready = useReady();
   const [mode, setMode] = useState(savedMode);
   return (
     <div className="grid gap-4 sm:grid-cols-3">
-      <Select label={t("mode")} name="mode" value={mode} onChange={(e) => setMode(e.target.value as AutomationMode)}>
+      <Select label={t("mode")} name="mode" value={mode} disabled={!ready} onChange={(e) => setMode(e.target.value as AutomationMode)}>
         {modes.map((m) => (
           <option key={m} value={m}>{t(`modes.${m}`)}</option>
         ))}
@@ -71,7 +74,7 @@ export function RunNowForm({ locale }: { locale: string }) {
   const t = useTranslations("Automation");
   const [state, dispatch, pending] = useActionState(runNowAction, undefined);
   return (
-    <form onSubmit={submit(dispatch)} className="flex items-center gap-3">
+    <form action={dispatch} onSubmit={submit(dispatch)} className="flex items-center gap-3">
       <input type="hidden" name="locale" value={locale} />
       <span role="status" className="text-sm">
         {state?.ok ? t("ranNow", { count: state.done ?? 0 }) : state?.error ? t(`errors.${state.error}`) : null}

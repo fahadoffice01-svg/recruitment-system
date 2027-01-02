@@ -14,6 +14,7 @@ export function NoticeForm({ locale, notice }: { locale: string; notice: Notice 
   const [opened] = useState(notice.id);
   return (
     <form
+      action={dispatch}
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();

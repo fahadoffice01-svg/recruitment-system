@@ -11,6 +11,7 @@ export function ShortlistForm({ locale, jobId, empty, effect, children }: { loca
   const [state, action, pending] = useActionState(shortlistAction, undefined);
   return (
     <form
+      action={action}
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();

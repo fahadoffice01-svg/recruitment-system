@@ -13,14 +13,14 @@ function useReviewForm(action: (prev: PipelineState, formData: FormData) => Prom
     const formData = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
     startTransition(() => dispatch(formData));
   };
-  return { state, onSubmit, pending };
+  return { dispatch, state, onSubmit, pending };
 }
 
 export function RequestReviewForm({ locale, applicationId, again }: { locale: string; applicationId: string; again: boolean }) {
   const t = useTranslations("Pipeline");
-  const { state, onSubmit, pending } = useReviewForm(requestReviewAction);
+  const { dispatch, state, onSubmit, pending } = useReviewForm(requestReviewAction);
   return (
-    <form onSubmit={onSubmit} className="space-y-2">
+    <form action={dispatch} onSubmit={onSubmit} className="space-y-2">
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="applicationId" value={applicationId} />
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
@@ -31,9 +31,9 @@ export function RequestReviewForm({ locale, applicationId, again }: { locale: st
 
 export function DecideReviewForm({ locale, reviewId }: { locale: string; reviewId: string }) {
   const t = useTranslations("Pipeline");
-  const { state, onSubmit, pending } = useReviewForm(decideReviewAction);
+  const { dispatch, state, onSubmit, pending } = useReviewForm(decideReviewAction);
   return (
-    <form onSubmit={onSubmit} className="space-y-3">
+    <form action={dispatch} onSubmit={onSubmit} className="space-y-3">
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="reviewId" value={reviewId} />
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />

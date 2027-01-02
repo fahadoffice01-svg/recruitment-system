@@ -31,6 +31,9 @@ export async function saveHoursAction(_prev: AvailabilityState, formData: FormDa
   const userId = company ? null : user.id;
   const custom = (company && !companyId) || formData.get("useCompany") !== "on";
 
+  // خيار الوراثة أُلغي والأيام لم تظهر بعد: لا تُمحى الأوقات المحفوظة
+  if (custom && !formData.has("start_0")) return { error: "hoursInvalid" };
+
   const windows: { userId: string | null; companyId: string | null; weekday: number; startMinute: number; endMinute: number }[] = [];
   if (custom) {
     for (let weekday = 0; weekday < 7; weekday++) {

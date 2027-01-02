@@ -11,6 +11,7 @@ export function TalentInviteForm({ profileId, jobId }: { profileId: string; jobI
   const [state, dispatch, pending] = useActionState(inviteTalentAction, undefined);
   return (
     <form
+      action={dispatch}
       className="space-y-2"
       onSubmit={(event) => {
         event.preventDefault();

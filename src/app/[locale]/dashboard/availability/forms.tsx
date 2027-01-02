@@ -4,6 +4,7 @@ import { startTransition, useActionState, useEffect, useRef, useState } from "re
 import { useLocale, useTranslations } from "next-intl";
 import { addBusyAction, addHolidayAction, saveHoursAction } from "@/actions/availability";
 import { FormError, buttonClass, inputClass } from "@/components/ui";
+import { useReady } from "@/components/use-ready";
 
 const DAYS = [0, 1, 2, 3, 4, 5, 6] as const;
 
@@ -18,9 +19,11 @@ function Saved({ show }: { show?: boolean }) {
 export function HoursForm({ scope, companyId, hours, useCompany = false }: { scope: "mine" | "company"; companyId?: string | null; hours: DayHours[]; useCompany?: boolean }) {
   const t = useTranslations("Availability");
   const locale = useLocale();
+  const ready = useReady();
   const [state, dispatch, pending] = useActionState(saveHoursAction, undefined);
   return (
     <form
+      action={dispatch}
       data-hours={scope}
       className="space-y-4"
       onSubmit={(event) => {
@@ -35,7 +38,7 @@ export function HoursForm({ scope, companyId, hours, useCompany = false }: { sco
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
       <Saved show={state?.ok} />
       <HoursFields key={JSON.stringify([hours, useCompany])} hours={hours} inherits={scope === "mine" ? t("useCompany") : companyId ? t("useGroup") : null} useCompany={useCompany} />
-      <button type="submit" disabled={pending} className={buttonClass}>{t("save")}</button>
+      <button type="submit" disabled={!ready || pending} className={buttonClass}>{t("save")}</button>
     </form>
   );
 }
@@ -43,12 +46,13 @@ export function HoursForm({ scope, companyId, hours, useCompany = false }: { sco
 /** inherits: نص خيار الوراثة، وفارغ لأوقات المجموعة فهي لا ترث */
 function HoursFields({ hours, inherits, useCompany }: { hours: DayHours[]; inherits: string | null; useCompany: boolean }) {
   const t = useTranslations("Availability");
+  const ready = useReady();
   const [shared, setShared] = useState(useCompany);
   return (
     <>
       {inherits ? (
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" name="useCompany" checked={shared} onChange={(e) => setShared(e.target.checked)} />
+          <input type="checkbox" name="useCompany" checked={shared} disabled={!ready} onChange={(e) => setShared(e.target.checked)} />
           {inherits}
         </label>
       ) : null}
@@ -84,6 +88,7 @@ export function BusyForm({ timeZone }: { timeZone: string }) {
   }, [state]);
   return (
     <form
+      action={dispatch}
       ref={ref}
       data-busy-form
       className="space-y-3"
@@ -125,6 +130,7 @@ export function HolidayForm({ companyId }: { companyId: string | null }) {
   }, [state]);
   return (
     <form
+      action={dispatch}
       ref={ref}
       data-holiday-form
       className="space-y-3 text-sm"
