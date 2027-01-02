@@ -33,6 +33,7 @@ export function InviteForm({
   const days = (list: number[]) => list.map((n) => ({ value: n, label: t("inviteDays", { count: n }) }));
   return (
     <form
+      action={dispatch}
       data-invite-form
       className="space-y-3"
       onSubmit={(event) => {

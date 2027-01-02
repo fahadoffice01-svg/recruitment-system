@@ -25,6 +25,7 @@ export function ApiKeyForm({ companies, sso }: { companies: { id: string; name: 
     <div className="space-y-6">
       {result?.key ? <SecretOnce key={result.key} value={result.key} message={t("copyNow")} /> : null}
       <form
+        action={dispatch}
         key={added}
         className="space-y-4"
         onSubmit={(e) => {

@@ -1,5 +1,5 @@
 import { Client } from "pg";
-import { expect, type Browser, type Page } from "@playwright/test";
+import { expect, type Browser, type BrowserContext, type Page } from "@playwright/test";
 import { totpCode, totpStep } from "../src/lib/totp";
 
 export const ADMIN = {
@@ -9,8 +9,16 @@ export const ADMIN = {
 export const MAILPIT = process.env.E2E_MAILPIT_URL || "http://localhost:8025";
 export const stamp = () => `${Date.now()}${Math.floor(Math.random() * 1000)}`;
 
+/** صفحة اختلف محتواها بين الخادم والمتصفح (React 418) تُبنى من جديد، فيضيع ما كُتب فيها قبل اكتمال التحميل: يفشل الاختبار */
+function failOnRebuild(ctx: BrowserContext) {
+  ctx.on("weberror", (e) => {
+    if (/#418|[Hh]ydration/.test(e.error().message)) throw new Error(`${e.page()?.url()}: ${e.error().message}`);
+  });
+  return ctx;
+}
+
 export async function newPage(browser: Browser) {
-  const ctx = await browser.newContext({ acceptDownloads: true });
+  const ctx = failOnRebuild(await browser.newContext({ acceptDownloads: true }));
   return ctx.newPage();
 }
 
@@ -91,7 +99,7 @@ export async function registerAndApply(
 ) {
   // كل متقدم من عنوان مختلف، كما في الواقع: حد التسجيل 20 حسابًا في الساعة لكل عنوان
   const octet = () => 1 + Math.floor(Math.random() * 254);
-  const ctx = await browser.newContext({ acceptDownloads: true, extraHTTPHeaders: { "x-forwarded-for": `10.${octet()}.${octet()}.${octet()}` } });
+  const ctx = failOnRebuild(await browser.newContext({ acceptDownloads: true, extraHTTPHeaders: { "x-forwarded-for": `10.${octet()}.${octet()}.${octet()}` } }));
   const page = await ctx.newPage();
   const apply = `/careers/${opts.slug}/apply${opts.source ? `?source=${opts.source}` : ""}`;
   await page.goto(`/ar/register?next=${encodeURIComponent(apply)}`);

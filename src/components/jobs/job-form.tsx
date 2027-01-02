@@ -9,6 +9,7 @@ import { CityField } from "@/components/city-field";
 import { OtherCitiesField } from "@/components/other-cities-field";
 import { Field, FormError, buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
 import { Section, Select, TextArea } from "@/components/ui-extra";
+import { useReady } from "@/components/use-ready";
 
 type QuestionType = "YES_NO" | "NUMBER" | "SHORT_TEXT" | "SINGLE_CHOICE";
 
@@ -127,6 +128,7 @@ function JobFields({
   const t = useTranslations("Jobs");
   const tEnums = useTranslations("Enums");
   const locale = useLocale();
+  const ready = useReady();
   const [state, action, pending] = useActionState(saveJobAction, undefined);
   const [companyId, setCompanyId] = useState(initial.companyId || (companies[0]?.id ?? ""));
   const [questions, setQuestions] = useState<QuestionDraft[]>(initial.questions);
@@ -171,6 +173,7 @@ function JobFields({
 
   return (
     <form
+      action={action}
       className="space-y-6"
       // للتنبيه قبل أن تمحو التعبئة من وظيفة سابقة ما لم يُحفظ
       onChange={(event) => event.currentTarget.setAttribute("data-edited", "")}
@@ -286,7 +289,7 @@ function JobFields({
         </p>
         {questions.length ? <p className="text-sm text-slate-600 dark:text-slate-400">{t("weightHint")}</p> : null}
         {questions.map((q, i) => (
-          <div key={i} className="space-y-3 rounded-lg border border-slate-200 p-4 dark:border-slate-800">
+          <div key={i} inert={!ready} className="space-y-3 rounded-lg border border-slate-200 p-4 dark:border-slate-800">
           <fieldset disabled={hasApplications} className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
               <label className="block space-y-1.5">
@@ -371,7 +374,7 @@ function JobFields({
       <Section title={t("sectionCriteria")}>
         <p className="text-sm text-slate-600 dark:text-slate-400">{t("criteriaHint")}</p>
         {criteria.length ? (
-          <ul className="space-y-3">
+          <ul inert={!ready} className="space-y-3">
             {criteria.map((c, i) => (
               <li key={i} data-criterion className="flex flex-wrap items-end gap-3">
                 {(["nameAr", "nameEn"] as const).map((k) => (
@@ -435,7 +438,7 @@ function JobFields({
       </Section>
 
       <div className="flex gap-3">
-        <button type="submit" disabled={pending} className={buttonClass}>
+        <button type="submit" disabled={!ready || pending} className={buttonClass}>
           {t("save")}
         </button>
         <Link href={initial.id ? `/dashboard/jobs/${initial.id}` : "/dashboard/jobs"} className={secondaryButtonClass}>

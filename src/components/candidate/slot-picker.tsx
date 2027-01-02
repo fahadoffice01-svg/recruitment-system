@@ -4,6 +4,7 @@ import { startTransition, useActionState, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { bookSlotAction, changeSlotAction } from "@/actions/candidate";
 import { FormError, buttonClass, inputClass } from "@/components/ui";
+import { useReady } from "@/components/use-ready";
 
 /** اختيار يوم ثم وقت من المواعيد المتاحة. يعرض الأوقات فقط، دون أسماء أو أسباب انشغال */
 export function SlotPicker({ locale, id, mode, slots }: { locale: string; id: string; mode: "book" | "change"; slots: string[] }) {
@@ -12,10 +13,12 @@ export function SlotPicker({ locale, id, mode, slots }: { locale: string; id: st
   const [state, dispatch, pending] = useActionState(mode === "book" ? bookSlotAction : changeSlotAction, undefined);
   const dayOf = (iso: string) => format.dateTime(new Date(iso), { weekday: "long", day: "numeric", month: "long" });
   const days = [...new Set(slots.map(dayOf))];
+  const ready = useReady();
   const [picked, setPicked] = useState(days[0]);
   const day = days.includes(picked) ? picked : days[0];
   return (
     <form
+      action={dispatch}
       data-slots={mode}
       className="space-y-3"
       onSubmit={(event) => {
@@ -33,7 +36,7 @@ export function SlotPicker({ locale, id, mode, slots }: { locale: string; id: st
         <>
           <label className="block space-y-1">
             <span className="font-medium">{t("slotDay")}</span>
-            <select value={day} onChange={(e) => setPicked(e.target.value)} className={`${inputClass} sm:!w-72`}>
+            <select value={day} disabled={!ready} onChange={(e) => setPicked(e.target.value)} className={`${inputClass} sm:!w-72`}>
               {days.map((d) => <option key={d} value={d}>{d}</option>)}
             </select>
           </label>

@@ -31,6 +31,7 @@ export function MessageForm({ action, locale, applicationId, seen, label, templa
   }, [state]);
   return (
     <form
+      action={dispatch}
       ref={ref}
       data-message-form
       className="space-y-2"

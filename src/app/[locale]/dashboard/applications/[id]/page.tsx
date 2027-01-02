@@ -679,7 +679,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                 {app.notes.map((n) => (
                   <li key={n.id} className="space-y-1 text-sm">
                     <p className="whitespace-pre-line" dir="auto">{n.body}</p>
-                    <p className="flex items-center gap-2 text-xs text-slate-500">
+                    <div className="flex items-center gap-2 text-xs text-slate-500">
                       {who(n.author)} · {dt(n.createdAt)}
                       {full && n.authorId === user.id ? (
                         <form action={deleteNoteAction}>
@@ -687,7 +687,7 @@ export default async function ApplicationPage({ params }: PageProps<"/[locale]/d
                           <button type="submit" className="underline hover:text-red-600">{t("delete")}</button>
                         </form>
                       ) : null}
-                    </p>
+                    </div>
                   </li>
                 ))}
               </ul>

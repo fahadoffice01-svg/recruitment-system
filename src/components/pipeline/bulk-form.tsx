@@ -56,7 +56,7 @@ export function BulkForm({ locale, reasons, stages, messageTemplates, empty, chi
   }
 
   return (
-    <form onChange={onChange} onSubmit={onSubmit} className="space-y-3">
+    <form action={dispatch} onChange={onChange} onSubmit={onSubmit} className="space-y-3">
       <input type="hidden" name="locale" value={locale} />
       {empty ? null : (
       <div className="flex flex-wrap items-center gap-2 rounded-xl border border-slate-200 p-3 text-sm dark:border-slate-800" data-bulk-bar>

@@ -8,6 +8,7 @@ import { Field, FormError, buttonClass, secondaryButtonClass } from "@/component
 import { Select } from "@/components/ui-extra";
 import { CONDITION_STAGE_KINDS, CUSTOM_EVENTS, CUSTOM_EVENT_KEYS, type CustomRuleInput } from "@/lib/custom-rules";
 import type { CustomRuleAction, CustomRuleEvent } from "@/generated/prisma/enums";
+import { useReady } from "@/components/use-ready";
 
 export type SavedRule = CustomRuleInput & { id: string; version: string };
 
@@ -19,6 +20,7 @@ const submit = (dispatch: (formData: FormData) => void) => (event: FormEvent<HTM
 
 export function CustomRuleForm({ locale, companyId, rule, departments }: { locale: string; companyId: string | null; rule?: SavedRule; departments: { id: string; name: string }[] }) {
   const t = useTranslations("Automation");
+  const ready = useReady();
   const [state, dispatch, pending] = useActionState(saveCustomRuleAction, undefined);
   const [event, setEvent] = useState<CustomRuleEvent>(rule?.event ?? "APPLICATION_RECEIVED");
   const [picked, setAction] = useState<CustomRuleAction>(rule?.action ?? "NOTIFY_TEAM");
@@ -28,7 +30,7 @@ export function CustomRuleForm({ locale, companyId, rule, departments }: { local
   const extra: readonly string[] = CUSTOM_EVENTS[event].conditions;
   const c = rule?.conditions;
   return (
-    <form data-custom-form onSubmit={submit(dispatch)} className="space-y-5">
+    <form action={dispatch} data-custom-form onSubmit={submit(dispatch)} className="space-y-5">
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="companyId" value={companyId ?? ""} />
       {rule ? (
@@ -88,7 +90,7 @@ export function CustomRuleForm({ locale, companyId, rule, departments }: { local
         </div>
         <p className="text-sm text-slate-600 dark:text-slate-400">{t(`custom.actionHints.${action}`)}</p>
       </fieldset>
-      <button type="submit" disabled={pending} className={buttonClass}>{t("save")}</button>
+      <button type="submit" disabled={!ready || pending} className={buttonClass}>{t("save")}</button>
     </form>
   );
 }
@@ -109,7 +111,7 @@ export function CustomRuleControls({ locale, companyId, id, version, active, cur
     <div className="space-y-3">
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
       <div className="flex flex-wrap gap-3">
-        <form onSubmit={submit(dispatch)} className="flex flex-wrap gap-3">
+        <form action={dispatch} onSubmit={submit(dispatch)} className="flex flex-wrap gap-3">
           {hidden}
           {active ? (
             <button type="submit" name="change" value="stop" disabled={pending} className={secondaryButtonClass}>{t("custom.stop")}</button>
@@ -120,7 +122,7 @@ export function CustomRuleControls({ locale, companyId, id, version, active, cur
             </>
           )}
         </form>
-        <form onSubmit={submit(dispatch)}>
+        <form action={dispatch} onSubmit={submit(dispatch)}>
           {hidden}
           <input type="hidden" name="change" value="archive" />
           <ConfirmButton message={t("custom.archiveConfirm")}>{t("custom.archive")}</ConfirmButton>

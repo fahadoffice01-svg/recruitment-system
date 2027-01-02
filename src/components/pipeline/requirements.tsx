@@ -20,7 +20,7 @@ export function RequirementActions({ locale, applicationId, requirementId, versi
     const label = t(isCheck && decision === "accept" ? "requirementAction.done" : `requirementAction.${decision}`);
     const withReason = decision === "reject" || decision === "waive";
     const body = (
-      <form key={decision} onSubmit={onSubmit} className={withReason ? "mt-2 space-y-2" : undefined}>
+      <form action={dispatch} key={decision} onSubmit={onSubmit} className={withReason ? "mt-2 space-y-2" : undefined}>
         {Object.entries({ locale, applicationId, requirementId, version, decision }).map(([name, value]) => <input key={name} type="hidden" name={name} value={value} />)}
         {withReason ? (
           <label className="block space-y-1 text-sm">

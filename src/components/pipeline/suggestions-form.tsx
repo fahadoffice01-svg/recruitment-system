@@ -11,6 +11,7 @@ export function SuggestionsForm({ locale, empty, children }: { locale: string; e
   const [state, action, pending] = useActionState(decideSuggestionsAction, undefined);
   return (
     <form
+      action={action}
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();

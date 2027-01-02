@@ -40,6 +40,7 @@ export function ApplyForm({
 
   return (
     <form
+      action={action}
       className="space-y-6"
       // نرسل يدويًا حتى لا تُمسح الإجابات عند ظهور خطأ
       onSubmit={(event) => {

@@ -17,6 +17,7 @@ export function MessageTemplateForm({ locale, companyId, template }: { locale: s
   }, undefined);
   return (
     <form
+      action={dispatch}
       className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault();

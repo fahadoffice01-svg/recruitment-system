@@ -12,6 +12,7 @@ export function TemplateForm({ locale, companyId, event, values }: { locale: str
   const [state, dispatch, pending] = useActionState(saveEmailTemplateAction, undefined);
   return (
     <form
+      action={dispatch}
       className="space-y-3"
       onSubmit={(e) => {
         e.preventDefault();

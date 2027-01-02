@@ -8,6 +8,7 @@ import { ConfirmButton } from "@/components/confirm-button";
 import { Field, FormError, buttonClass, inputClass, secondaryButtonClass } from "@/components/ui";
 import { MAX_LOGO_BYTES } from "@/lib/logo-type";
 import { POOL_MONTHS } from "@/lib/validation";
+import { useReady } from "@/components/use-ready";
 
 export function CompanyForm({ company }: { company?: { id: string; version: string; nameAr: string; nameEn: string; requireRequisition: boolean; talentPoolMonths: number } }) {
   const t = useTranslations("Companies");
@@ -60,11 +61,13 @@ export function ArchiveForm({ companyId, archived }: { companyId: string; archiv
 export function LogoForm({ companyId, logo, name }: { companyId: string; logo: string | null; name: string }) {
   const t = useTranslations("Companies");
   const locale = useLocale();
+  const ready = useReady();
   const [state, dispatch, pending] = useActionState(setLogoAction, undefined);
   const [tooLarge, setTooLarge] = useState(false);
   const error = tooLarge ? "logoTooLarge" : state?.error;
   return (
     <form
+      action={dispatch}
       data-logo-form
       className="space-y-3"
       onSubmit={(e) => {
@@ -91,7 +94,7 @@ export function LogoForm({ companyId, logo, name }: { companyId: string; logo: s
         <span className="block text-xs text-slate-500">{t("logoHint", { kb: MAX_LOGO_BYTES / 1024 })}</span>
       </label>
       <div className="flex flex-wrap gap-3">
-        <button type="submit" name="change" value="set" disabled={pending} className={buttonClass}>{t("logoSave")}</button>
+        <button type="submit" name="change" value="set" disabled={!ready || pending} className={buttonClass}>{t("logoSave")}</button>
         {logo ? <button type="submit" name="change" value="remove" disabled={pending} className={secondaryButtonClass}>{t("logoRemove")}</button> : null}
       </div>
     </form>

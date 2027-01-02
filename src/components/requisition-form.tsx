@@ -9,6 +9,7 @@ import { OtherCitiesField } from "@/components/other-cities-field";
 import { Field, FormError, buttonClass, secondaryButtonClass } from "@/components/ui";
 import { Section, Select, TextArea } from "@/components/ui-extra";
 import { Link } from "@/i18n/navigation";
+import { useReady } from "@/components/use-ready";
 
 export type RequisitionValues = {
   jobId?: string;
@@ -58,6 +59,7 @@ function RequisitionFields({
   const tJobs = useTranslations("Jobs");
   const tEnums = useTranslations("Enums");
   const locale = useLocale();
+  const ready = useReady();
   const [state, action, pending] = useActionState(saveRequisitionAction, undefined);
   const [companyId, setCompanyId] = useState(companies.some((c) => c.id === initial.companyId) ? initial.companyId : (companies[0]?.id ?? ""));
 
@@ -69,6 +71,7 @@ function RequisitionFields({
 
   return (
     <form
+      action={action}
       className="space-y-6"
       // نرسل يدويًا حتى لا يمسح React الحقول عند ظهور خطأ تحقق
       onSubmit={(event) => {
@@ -124,7 +127,7 @@ function RequisitionFields({
         <TextArea label={t("justification")} name="justification" required minLength={10} maxLength={2000} defaultValue={initial.justification} placeholder={t("justificationHint")} />
       </Section>
       <div className="flex gap-3">
-        <button type="submit" disabled={pending} className={buttonClass}>{t(initial.jobId ? "resubmit" : "submit")}</button>
+        <button type="submit" disabled={!ready || pending} className={buttonClass}>{t(initial.jobId ? "resubmit" : "submit")}</button>
         <Link href={initial.jobId ? `/dashboard/requisitions/${initial.jobId}` : "/dashboard/requisitions"} className={secondaryButtonClass}>{tJobs("cancel")}</Link>
       </div>
     </form>

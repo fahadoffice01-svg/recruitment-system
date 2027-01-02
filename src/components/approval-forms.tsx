@@ -7,6 +7,7 @@ import { Field, FormError, buttonClass, inputClass, secondaryButtonClass } from 
 import { Select } from "@/components/ui-extra";
 import { APPROVAL_KINDS, MAX_APPROVAL_STEPS } from "@/lib/approval-policy";
 import type { ApprovalKind, ApproverType } from "@/generated/prisma/enums";
+import { useReady } from "@/components/use-ready";
 
 type Option = { id: string; name: string };
 
@@ -18,14 +19,14 @@ function useApprovalForm(action: (prev: ApprovalState, formData: FormData) => Pr
     const formData = new FormData(event.currentTarget, (event.nativeEvent as SubmitEvent).submitter);
     startTransition(() => dispatch(formData));
   };
-  return { state, onSubmit, pending };
+  return { dispatch, state, onSubmit, pending };
 }
 
 export function DecideForm({ locale, stepId }: { locale: string; stepId: string }) {
   const t = useTranslations("Approvals");
-  const { state, onSubmit, pending } = useApprovalForm(decideApprovalAction);
+  const { dispatch, state, onSubmit, pending } = useApprovalForm(decideApprovalAction);
   return (
-    <form onSubmit={onSubmit} className="space-y-3">
+    <form action={dispatch} onSubmit={onSubmit} className="space-y-3">
       <input type="hidden" name="locale" value={locale} />
       <input type="hidden" name="stepId" value={stepId} />
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
@@ -40,9 +41,9 @@ export function DecideForm({ locale, stepId }: { locale: string; stepId: string 
 
 export function DelegateForm({ locale, staff, delegateId, until }: { locale: string; staff: Option[]; delegateId: string; until: string }) {
   const t = useTranslations("Approvals");
-  const { state, onSubmit, pending } = useApprovalForm(saveDelegateAction);
+  const { dispatch, state, onSubmit, pending } = useApprovalForm(saveDelegateAction);
   return (
-    <form onSubmit={onSubmit} className="space-y-3">
+    <form action={dispatch} onSubmit={onSubmit} className="space-y-3">
       <input type="hidden" name="locale" value={locale} />
       <FormError message={state?.error ? t(`errors.${state.error}`) : undefined} />
       {state?.ok ? <p role="status" className="text-sm text-green-700 dark:text-green-400">{t("saved")}</p> : null}
@@ -80,7 +81,8 @@ const stepValue = (s: PolicyValues["steps"][number]) => s.userId ?? s.type;
 
 export function PolicyForm({ locale, initial, companies, departments, staff }: { locale: string; initial: PolicyValues; companies: Option[]; departments: (Option & { companyId: string })[]; staff: (Option & { companyId?: string | null })[] }) {
   const t = useTranslations("Approvals");
-  const { state, onSubmit, pending } = useApprovalForm(savePolicyAction);
+  const ready = useReady();
+  const { dispatch, state, onSubmit, pending } = useApprovalForm(savePolicyAction);
   const [kind, setKind] = useState(initial.kind);
   const [companyId, setCompanyId] = useState(initial.companyId);
   const [departmentId, setDepartmentId] = useState(initial.departmentId);
@@ -92,7 +94,7 @@ export function PolicyForm({ locale, initial, companies, departments, staff }: {
   const swap = (i: number, j: number) => setSteps((list) => list.map((s, k) => (k === i ? list[j] : k === j ? list[i] : s)));
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
+    <form action={dispatch} inert={!ready} onSubmit={onSubmit} className="space-y-4">
       <input type="hidden" name="locale" value={locale} />
       {initial.id ? (
         <>
@@ -175,7 +177,7 @@ export function PolicyForm({ locale, initial, companies, departments, staff }: {
           <button type="button" className={secondaryButtonClass} onClick={() => setSteps((list) => [...list, { key: Math.max(...list.map((s) => s.key)) + 1, value: "HR_MANAGER" }])}>{t("addStep")}</button>
         ) : null}
       </fieldset>
-      <button type="submit" disabled={pending} className={buttonClass}>{t(initial.id ? "save" : "createPolicy")}</button>
+      <button type="submit" disabled={!ready || pending} className={buttonClass}>{t(initial.id ? "save" : "createPolicy")}</button>
     </form>
   );
 }

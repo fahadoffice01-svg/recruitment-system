@@ -31,6 +31,7 @@ export function InterviewActions({ locale, interviewId, version, confirmed }: { 
       <FormError message={confirmState?.error ? t(`errors.${confirmState.error}`) : undefined} />
       {open && !state?.ok ? (
         <form
+          action={dispatch}
           className="space-y-2"
           onSubmit={(event) => {
             event.preventDefault();
