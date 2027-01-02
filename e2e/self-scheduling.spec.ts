@@ -26,7 +26,10 @@ test("candidates pick a shared interview time, nobody is double-booked and confl
   const mine = nora.locator('form[data-hours="mine"]');
   await expect(nora.locator('form[data-hours="company"]')).toHaveCount(0);
   await mine.locator("input[name=useCompany]").uncheck();
+  // مهلة 24 ساعة تُسقط بعض مواعيد الغد إن جرى الاختبار بين العاشرة والثانية عشرة، فلا تعمل نورة غدًا
+  const tomorrow = new Date(Date.now() + (24 + 3) * 3_600_000).getUTCDay();
   for (const d of [0, 1, 2, 3, 4]) {
+    await mine.locator(`input[name=day_${d}]`).setChecked(d !== tomorrow);
     await mine.locator(`input[name=start_${d}]`).fill("10:00");
     await mine.locator(`input[name=end_${d}]`).fill("12:00");
   }

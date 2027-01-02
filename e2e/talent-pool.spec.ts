@@ -109,7 +109,7 @@ test("optional talent pool consent, search, invitation and leaving", async ({ br
 
   // الموافقة مع التقديم، منفصلة عن موافقة الطلب
   await cand.goto(`/ar/careers/${second.slug}/apply?source=talent-pool`);
-  await cand.locator("input[name=resumeId]").first().check();
+  await cand.locator("input[type=radio][name=resumeId]").first().check();
   await cand.check('input[name^="q_"][value=yes]');
   await cand.fill('input[type=number][name^="q_"]', "5");
   await cand.locator("input[name=consent]").filter({ visible: true }).check();
