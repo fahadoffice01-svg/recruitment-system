@@ -131,6 +131,8 @@ async function loadInterview(interviewId: string) {
   });
 }
 
+export const interviewPlace = (iv: { location: string | null; meetingUrl: string | null }) => [iv.location, iv.meetingUrl].filter(Boolean).join(" · ");
+
 type InterviewEvent = "interview.scheduled" | "interview.rescheduled" | "interview.cancelled" | "interview.reminder";
 
 /** رسالة للمتقدم ولكل مقيّم، مع ملف التقويم عند الجدولة والتذكير */
@@ -147,7 +149,7 @@ export async function notifyInterview(
     job: title(iv.application.job, l),
     type: INTERVIEW_TYPE[l][iv.type],
     when: formatWhen(iv.scheduledAt, l),
-    place: [iv.location, iv.meetingUrl].filter(Boolean).join(" · "),
+    place: interviewPlace(iv),
     link,
   });
   // ملف التقويم يُرفق دائمًا؛ في الإلغاء يحمل حالة CANCELLED فيُحذف الموعد من التقويم
@@ -165,7 +167,7 @@ export async function notifyInterview(
         interviewId: attach,
       })),
   ];
-  await send(iv.application.job, jobs);
+  await send(iv.application.job, jobs.map((j) => ({ ...j, startsAt: iv.scheduledAt.toISOString() })));
 }
 
 export async function notifyRescheduleRequested(interviewId: string) {
@@ -199,7 +201,7 @@ export async function notifyOffer(applicationId: string, event: "offer.sent" | "
     await send(app.job, jobsFor(event, await hiringTeam(app.jobId), (l) => ({ candidate: name, job: title(app.job, l), link: `${appUrl()}/${l}/dashboard/applications/${app.id}` })));
     return;
   }
-  await send(app.job, jobsFor(event, [c], (l) => ({ name, job: title(app.job, l), deadline: deadlineLine(l, offer.expiresAt), link: `${appUrl()}/${l}/account` })));
+  await send(app.job, jobsFor(event, [c], (l) => ({ name, job: title(app.job, l), deadline: deadlineLine(l, offer.expiresAt), link: `${appUrl()}/${l}/account` })).map((j) => ({ ...j, offerFor: applicationId, offerUntil: offer.expiresAt?.toISOString() })));
 }
 
 /** المستندات التي تنتظر المتقدم في المراحل التي بلغها: طلبها، ثم التذكير بالإلزامي منها */
@@ -306,7 +308,7 @@ export async function notifyInvite(inviteId: string, event: "interview.invite" |
   }
   await send(
     app.job,
-    jobsFor(event, [c], (l) => ({ name, job: title(app.job, l), type: INTERVIEW_TYPE[l][invite.type], deadline: formatWhen(invite.expiresAt, l), link: `${appUrl()}/${l}/account` })),
+    jobsFor(event, [c], (l) => ({ name, job: title(app.job, l), type: INTERVIEW_TYPE[l][invite.type], deadline: formatWhen(invite.expiresAt, l), link: `${appUrl()}/${l}/account` })).map((j) => ({ ...j, inviteId })),
   );
 }
 

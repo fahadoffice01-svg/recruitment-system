@@ -36,6 +36,7 @@ export async function DashboardNav() {
     items.push({ href: "/dashboard/settings/privacy", label: t("privacy") });
     items.push({ href: "/dashboard/data-requests", label: t("dataRequests") });
     items.push({ href: "/dashboard/integrations", label: t("integrations") });
+    items.push({ href: "/dashboard/system", label: t("system") });
   }
 
   items.push({ href: "/account/security", label: t("security") });

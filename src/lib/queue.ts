@@ -21,6 +21,15 @@ export type EmailJob = {
   messageId?: string;
   /** رسالة من بنك المواهب: لا تُرسل إن انتهت الموافقة قبل وصول دورها */
   pool?: { consentId?: string; companyId?: string };
+  /** دعوة أو عرض تخصهما الرسالة: إن تأخرت فوق انتهائهما لا تُرسل */
+  inviteId?: string;
+  /** موعد المقابلة كما كُتب في الرسالة */
+  startsAt?: string;
+  offerFor?: string;
+  /** مهلة العرض كما كُتبت في الرسالة */
+  offerUntil?: string;
+  /** أعاد مدير النظام إرسالها: متى أُضيفت أول مرة */
+  resentFrom?: string;
 };
 
 const globalForBoss = globalThis as unknown as { boss?: Promise<PgBoss> };
@@ -61,9 +70,11 @@ export async function enqueueEmails(jobs: EmailJob[], options: { delaySeconds?: 
       EMAIL_QUEUE,
       jobs.map((data) => ({
         data,
-        retryLimit: 5,
+        // نحو سبع ساعات: تعطل خادم البريد في الليل لا يُسقط الرسائل
+        retryLimit: 12,
         retryDelay: 60,
         retryBackoff: true,
+        retryDelayMax: 3600,
         priority: emailPriority(data.event),
         ...(options.delaySeconds ? { startAfter: new Date(Date.now() + options.delaySeconds * 1000) } : {}),
       })),
@@ -73,4 +84,11 @@ export async function enqueueEmails(jobs: EmailJob[], options: { delaySeconds?: 
     console.error("[queue] enqueue failed", error);
     return false;
   }
+}
+
+/** رسائل تعثر إرسالها وستُعاد تلقائيًا */
+export async function emailsWaiting(): Promise<number> {
+  const boss = await getBoss();
+  const { rows } = await boss.getDb().executeSql("SELECT count(*)::int AS n FROM pgboss.job WHERE name = $1 AND state = 'retry'", [EMAIL_QUEUE]);
+  return rows[0]?.n ?? 0;
 }

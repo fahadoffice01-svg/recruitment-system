@@ -2,6 +2,7 @@ import "server-only";
 import {
   DeleteObjectsCommand,
   GetObjectCommand,
+  HeadBucketCommand,
   ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
@@ -21,6 +22,13 @@ const client = new S3Client({
 });
 
 const bucket = () => process.env.S3_BUCKET ?? "resumes";
+
+/** هل يرد التخزين الآن؟ */
+export const storageAnswers = () =>
+  client.send(new HeadBucketCommand({ Bucket: bucket() }), { abortSignal: AbortSignal.timeout(4_000) }).then(
+    () => true,
+    () => false,
+  );
 
 export async function putObject(key: string, body: Uint8Array, contentType: string) {
   await client.send(
