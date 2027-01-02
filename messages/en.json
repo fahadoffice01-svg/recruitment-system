@@ -118,7 +118,8 @@
       "privacy": "Privacy notice",
       "dataRequests": "Data requests",
       "security": "Account security",
-      "messageTemplates": "Message templates"
+      "messageTemplates": "Message templates",
+      "system": "System status"
     },
     "welcome": "Welcome, {name}",
     "roleLabel": "Your role: {role}",
@@ -206,7 +207,10 @@
         "title": "Replies from candidates",
         "hint": "Answer them, or close those that need no reply"
       }
-    }
+    },
+    "systemUndelivered": "{count, plural, one {# email was} other {# emails were}} not delivered.",
+    "systemAlert": "Part of the system needs your attention.",
+    "systemOpen": "System status"
   },
   "Users": {
     "title": "User management",
@@ -2318,5 +2322,74 @@
     "failed": "Search failed. Try again.",
     "more": "Show more",
     "count": "{count, plural, one {# result} other {# results}}"
+  },
+  "System": {
+    "title": "System status",
+    "intro": "What is working now and what needs you. Only system administrators see this page.",
+    "states": {
+      "ok": "Working",
+      "bad": "Needs attention",
+      "unknown": "Nothing recorded yet"
+    },
+    "checks": {
+      "mail": {
+        "name": "Email",
+        "ok": "The mail server accepted the latest message.",
+        "bad": "Messages could not be sent through the mail server."
+      },
+      "worker": {
+        "name": "Automatic tasks",
+        "ok": "Automation and reminders run every minute.",
+        "bad": "Automation, reminders and email have stopped. Restart the application, and if that doesn't help, contact whoever runs the server."
+      },
+      "storage": {
+        "name": "Resumes and documents",
+        "ok": "The file storage is responding.",
+        "bad": "The file storage is not responding, so resumes can't be opened or uploaded. Contact whoever runs the server."
+      },
+      "backup": {
+        "name": "Backup",
+        "ok": "The latest backup finished on time.",
+        "bad": "No backup has finished for more than a day. Contact whoever runs the server."
+      },
+      "maintenance": {
+        "name": "Daily maintenance",
+        "ok": "Expired data was removed and legal deadlines were checked.",
+        "bad": "The latest maintenance failed or is late. Expired data may still be stored, so contact whoever runs the server."
+      }
+    },
+    "nothingYet": "Nothing has been recorded since this feature was added.",
+    "lastTime": "Last recorded: {time}",
+    "waiting": "{count, plural, one {# message failed} other {# messages failed}} and will be retried automatically for about seven hours.",
+    "reasons": {
+      "connection": "The mail server is not responding. Check its address and port, and that it is running.",
+      "auth": "The mail server refused the username or password.",
+      "recipient": "The recipient's address was refused. Check that it is correct.",
+      "rejected": "The mail server refused the message.",
+      "other": "Unknown reason. The application logs have the details."
+    },
+    "testTitle": "Test email",
+    "testHint": "A short message goes to your address:",
+    "test": "Send a test message",
+    "tested": "The mail server accepted the message. Check that it reached your inbox.",
+    "testSubject": "Test message from the recruitment system",
+    "testBody": "This message arrived, so email is working.",
+    "undeliveredTitle": "Undelivered messages",
+    "undeliveredHint": "Messages given up on after every retry. They stay here for {days} days. Messages that are out of date are not sent even if you resend them, such as a past interview or an expired offer.",
+    "allDelivered": "No undelivered messages.",
+    "resend": "Resend",
+    "dismiss": "Dismiss",
+    "resendAll": "Resend all ({count})",
+    "dismissAll": "Dismiss all",
+    "dismissAllConfirm": "{count, plural, one {# message} other {# messages}} will not be sent. Dismiss?",
+    "resent": "{count, plural, one {# message is} other {# messages are}} being sent again. If sending fails again, they will show up here.",
+    "dismissed": "{count, plural, one {# message} other {# messages}} dismissed.",
+    "showing": "Showing the latest {shown} of {total}.",
+    "otherEvent": "System notice",
+    "errors": {
+      "tooMany": "You have sent many test messages. Try again in an hour.",
+      "none": "These messages are no longer in the list.",
+      "queue": "Messages can't be sent right now and are still in the list. Try again shortly."
+    }
   }
 }

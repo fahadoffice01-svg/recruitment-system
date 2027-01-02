@@ -63,6 +63,7 @@ model User {
   feedbacks        InterviewFeedback[]
   notes            Note[]
   messages         Message[]
+  emailFailures    EmailFailure[]
   activities       ActivityLog[]
   automationRuns   AutomationRun[]
   customRules      CustomRule[]
@@ -1490,4 +1491,28 @@ model WebhookDelivery {
   @@index([endpointId, status, nextAttemptAt])
   @@index([endpointId, createdAt])
   @@index([createdAt])
+}
+
+/// رسالة بريد تُركت بعد كل المحاولات، فتظهر لمدير النظام ليعيد إرسالها. تُحذف بعد أسبوعين
+model EmailFailure {
+  id       String   @id @default(cuid())
+  userId   String
+  event    String
+  // مهمة البريد كما كانت في الطابور
+  data     Json
+  reason   String
+  queuedAt DateTime
+  failedAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([failedAt])
+  @@index([userId])
+}
+
+/// آخر مرة عمل فيها جزء من النظام أو تعثر: المهام التلقائية، والبريد، والصيانة اليومية، والنسخ الاحتياطي
+model SystemMark {
+  key    String   @id
+  at     DateTime
+  detail String?
 }

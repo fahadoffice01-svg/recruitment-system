@@ -4,6 +4,7 @@ import { connection } from "next/server";
 import { requireRole } from "@/lib/dal";
 import { STAFF_ROLES } from "@/lib/roles";
 import { getWorkQueues, type QueueKey } from "@/lib/overview";
+import { systemNeedsAttention } from "@/lib/system";
 import { slaDays } from "@/lib/sla";
 import { Link } from "@/i18n/navigation";
 
@@ -14,11 +15,12 @@ export default async function DashboardPage() {
   const locale = await rootLocale();
   const user = await requireRole(locale, STAFF_ROLES);
   await connection();
-  const [t, tRoles, format, queues] = await Promise.all([
+  const [t, tRoles, format, queues, system] = await Promise.all([
     getTranslations("Dashboard"),
     getTranslations("Roles"),
     getFormatter(),
     getWorkQueues(user),
+    user.role === "ADMIN" ? systemNeedsAttention() : null,
   ]);
   const ar = locale === "ar";
 
@@ -28,6 +30,11 @@ export default async function DashboardPage() {
         <h1 className="text-3xl font-bold">{t("welcome", { name: user.name ?? user.email })}</h1>
         <p className="mt-2 text-slate-600 dark:text-slate-400">{t("roleLabel", { role: user.customRole ? (ar ? user.customRole.nameAr : user.customRole.nameEn) : tRoles(user.role) })}</p>
       </div>
+      {system?.attention ? (
+        <p data-system-alert className="rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-900 dark:border-red-900 dark:bg-red-950 dark:text-red-200">
+          {system.undelivered ? t("systemUndelivered", { count: system.undelivered }) : t("systemAlert")} <Link href="/dashboard/system" className="font-medium underline">{t("systemOpen")}</Link>
+        </p>
+      ) : null}
       {queues.length === 0 ? (
         <p className="rounded-xl border border-dashed border-slate-300 p-6 text-slate-600 dark:border-slate-700 dark:text-slate-400">{t("allClear")}</p>
       ) : (
